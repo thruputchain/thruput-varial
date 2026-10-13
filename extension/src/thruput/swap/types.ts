@@ -68,7 +68,16 @@ export interface SwapProgress extends Omit<
 }
 
 export interface SwapInfo {
-  deployment: SwapDeployment | null;
-  balances: [string, string] | null;
+  pools: SwapPoolInfo[];
   records: SwapProgress[];
+}
+
+export interface SwapPoolInfo {
+  deployment: SwapDeployment;
+  balances: [string, string] | null;
+}
+
+export interface SwapPair {
+  tokenIn: string;
+  tokenOut: string;
 }

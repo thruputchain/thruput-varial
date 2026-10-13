@@ -9,6 +9,32 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 describe("local swap build opt-in", () => {
+  it("loads a public multi-pool catalog without allowing arbitrary extra fields", () => {
+    const address = `0x${"1".repeat(64)}`;
+    const pool = {
+      version: 1,
+      network: "localnet",
+      networkHash: "0".repeat(64),
+      factory: address,
+      router: address,
+      handler: address,
+      driver: address,
+      tokens: [
+        { address, symbol: "A", decimals: 6 },
+        { address: `0x${"2".repeat(64)}`, symbol: "B", decimals: 6 },
+      ],
+    };
+    const catalog = { version: 2, pools: [pool] };
+    process.env.THRUPUT_LOCAL_SWAP_CONFIG = "/fixture.json";
+    jest.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(catalog));
+    expect(load({})).toEqual(catalog);
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(
+        JSON.stringify({ ...catalog, privateKey: "not-public-config" }),
+      );
+    expect(() => load({})).toThrow("Invalid public local swap deployment");
+  });
   it("does not load a fixture by default", () => {
     delete process.env.THRUPUT_LOCAL_SWAP_CONFIG;
     expect(load({})).toBeNull();

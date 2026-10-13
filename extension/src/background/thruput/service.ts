@@ -787,15 +787,15 @@ const ui = async (
     case ThruputUiAction.SWAP_INFO:
       return swaps.info(data, account);
     case ThruputUiAction.SWAP_QUOTE:
-      if (
-        (message.inputIndex !== 0 && message.inputIndex !== 1) ||
-        typeof message.slippageBps !== "number"
-      )
+      if (typeof message.slippageBps !== "number")
         throw new WalletProviderError(-32602, "Invalid swap parameters");
       return swaps.quote(
         data,
         account,
-        message.inputIndex,
+        {
+          tokenIn: parseWalletHex32(message.tokenIn),
+          tokenOut: parseWalletHex32(message.tokenOut),
+        },
         requestText(message.amount, 100),
         message.slippageBps,
         value.epoch,

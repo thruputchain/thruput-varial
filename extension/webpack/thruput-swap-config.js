@@ -21,18 +21,19 @@ module.exports = (env) => {
     "driver",
     "tokens",
   ];
-  if (
-    !value ||
-    Object.keys(value).some((key) => !keys.includes(key)) ||
-    value.version !== 1 ||
-    value.network !== "localnet" ||
-    !/^[0-9a-f]{64}$/.test(value.networkHash) ||
-    ![value.factory, value.router, value.handler, value.driver].every(
-      (address) => /^0x[0-9a-f]{64}$/.test(address),
-    ) ||
-    !Array.isArray(value.tokens) ||
-    value.tokens.length !== 2 ||
-    !value.tokens.every(
+  const validPool = (pool) =>
+    pool &&
+    !Array.isArray(pool) &&
+    Object.keys(pool).every((key) => keys.includes(key)) &&
+    pool.version === 1 &&
+    pool.network === "localnet" &&
+    /^[0-9a-f]{64}$/.test(pool.networkHash) &&
+    [pool.factory, pool.router, pool.handler, pool.driver].every((address) =>
+      /^0x[0-9a-f]{64}$/.test(address),
+    ) &&
+    Array.isArray(pool.tokens) &&
+    pool.tokens.length === 2 &&
+    pool.tokens.every(
       (token) =>
         token &&
         Object.keys(token).every((key) =>
@@ -45,8 +46,15 @@ module.exports = (env) => {
         Number.isInteger(token.decimals) &&
         token.decimals >= 0 &&
         token.decimals <= 18,
-    )
-  )
-    throw new Error("Invalid public local swap deployment");
+    );
+  const valid =
+    value?.version === 2
+      ? Object.keys(value).every((key) => ["version", "pools"].includes(key)) &&
+        Array.isArray(value.pools) &&
+        value.pools.length > 0 &&
+        value.pools.length <= 16 &&
+        value.pools.every(validPool)
+      : validPool(value);
+  if (!valid) throw new Error("Invalid public local swap deployment");
   return value;
 };

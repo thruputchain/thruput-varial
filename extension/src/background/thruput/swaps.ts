@@ -8,7 +8,7 @@ import {
 } from "@groundhogchain/client";
 import type { WalletAccount } from "@groundhogchain/client/provider";
 import { ExecResult } from "@groundhogchain/protocol";
-import { getSwapDeployment, swapDeploymentKey } from "thruput/swap/deployment";
+import { getSwapDeployments, swapDeploymentKey } from "thruput/swap/deployment";
 import { quoteExactInput } from "thruput/swap/quote";
 import { isSwapTerminal, blocksSwap } from "thruput/swap/record";
 import {
@@ -18,6 +18,8 @@ import {
   type SwapProgress,
   type SwapQuote,
   type SwapRecord,
+  type SwapPair,
+  type SwapPoolInfo,
 } from "thruput/swap/types";
 import type { ThruputNetworkSelection } from "thruput/networks";
 import { ThruputOutcome } from "thruput/types";
@@ -38,7 +40,7 @@ type Authorize = () => Promise<string>;
 const defaults = {
   connect: connectThruput,
   sign: signThruputTransaction,
-  deployment: getSwapDeployment,
+  deployments: getSwapDeployments,
   snapshot: readSwapSnapshot,
   enqueue: prepareSwapEnqueue,
   crank: prepareSwapCrank,
@@ -113,42 +115,52 @@ export class ThruputSwaps {
       }),
     );
     const recordsView = observed.map((record) => this.progress(record));
-    const deployment = this.deps.deployment(selection);
-    if (!deployment)
-      return { deployment: null, balances: null, records: recordsView };
-    try {
-      const client = await this.deps.connect(deployment);
-      const snapshot = await this.deps.snapshot(
-        client,
-        deployment,
-        account.address,
-        0,
-      );
-      return {
-        deployment,
-        balances: [
-          snapshot.balances[0].toString(),
-          snapshot.balances[1].toString(),
-        ],
-        records: recordsView,
-      };
-    } catch {
-      return { deployment: null, balances: null, records: recordsView };
-    }
+    const pools = await Promise.all(
+      this.deps
+        .deployments(selection)
+        .map(async (deployment): Promise<SwapPoolInfo> => {
+          try {
+            const client = await this.deps.connect(deployment);
+            const snapshot = await this.deps.snapshot(
+              client,
+              deployment,
+              account.address,
+              0,
+            );
+            return {
+              deployment,
+              balances: [
+                snapshot.balances[0].toString(),
+                snapshot.balances[1].toString(),
+              ],
+            };
+          } catch {
+            return { deployment, balances: null };
+          }
+        }),
+    );
+    return { pools, records: recordsView };
   }
 
   async quote(
     selection: ThruputNetworkSelection,
     account: WalletAccount,
-    inputIndex: 0 | 1,
+    pair: SwapPair,
     amount: string,
     slippageBps: number,
     epoch: number,
   ): Promise<SwapQuote> {
-    const deployment = this.deps.deployment(selection);
-    if (!deployment) throw new Error("Swaps are unavailable on this network");
-    if (inputIndex !== 0 && inputIndex !== 1)
-      throw new Error("Invalid swap asset");
+    const deployment = this.deps
+      .deployments(selection)
+      .find(
+        (pool) =>
+          pair.tokenIn !== pair.tokenOut &&
+          pool.tokens.some((token) => token.address === pair.tokenIn) &&
+          pool.tokens.some((token) => token.address === pair.tokenOut),
+      );
+    if (!deployment)
+      throw new Error("No direct pool is available for this pair");
+    const inputIndex = deployment.tokens[0].address === pair.tokenIn ? 0 : 1;
     const client = await this.deps.connect(deployment);
     const snapshot = await this.deps.snapshot(
       client,
@@ -183,12 +195,11 @@ export class ThruputSwaps {
       expiresAt: Date.now() + QUOTE_TTL_MS,
     };
     for (const [id, entry] of this.quotes)
-      if (
-        entry.quote.account === account.address ||
-        entry.quote.expiresAt < Date.now()
-      )
-        this.quotes.delete(id);
-    if (this.quotes.size >= 32) throw new Error("Too many swap reviews");
+      if (entry.quote.expiresAt < Date.now()) this.quotes.delete(id);
+    // Live requests may complete out of order. Retain recent quotes so an older
+    // response cannot invalidate the newer quote currently displayed by the UI.
+    if (this.quotes.size >= 64)
+      this.quotes.delete(this.quotes.keys().next().value!);
     this.quotes.set(quote.id, { quote, epoch });
     return structuredClone(quote);
   }
@@ -208,7 +219,7 @@ export class ThruputSwaps {
       entry.quote.account !== account.address ||
       entry.quote.expiresAt < Date.now()
     )
-      throw new Error("Swap quote expired. Review again.");
+      throw new Error("Swap quote expired. Wait for an updated quote.");
     const { quote } = entry;
     this.requireDeployment(selection, quote.deployment);
     await authorize();
@@ -231,7 +242,9 @@ export class ThruputSwaps {
       current.balances[quote.inputIndex] < BigInt(quote.amountIn) ||
       fresh.amountOut < BigInt(quote.minimumOut)
     )
-      throw new Error("Swap conditions changed. Review again.");
+      throw new Error(
+        "Swap conditions changed. Check the updated quote and try again.",
+      );
     await authorize();
     const record: SwapRecord = {
       id,
@@ -281,8 +294,12 @@ export class ThruputSwaps {
     selection: ThruputNetworkSelection,
     expected: SwapDeployment,
   ) {
-    const active = this.deps.deployment(selection);
-    if (!active || swapDeploymentKey(active) !== swapDeploymentKey(expected))
+    const active = this.deps.deployments(selection);
+    if (
+      !active.some(
+        (pool) => swapDeploymentKey(pool) === swapDeploymentKey(expected),
+      )
+    )
       throw new Error("Select the original swap deployment to continue");
   }
 

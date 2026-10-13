@@ -173,7 +173,7 @@ export const Dashboard = ({
   return (
     <>
       <HomeHeader
-        swapEnabled={!!swapInfo?.deployment}
+        swapEnabled={!!swapInfo?.pools.some((pool) => pool.balances !== null)}
         state={state}
         account={account}
         balance={hogBalance}

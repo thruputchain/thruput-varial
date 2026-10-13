@@ -1,5 +1,9 @@
 import { quoteExactInput } from "../quote";
-import { parseSwapDeployment, swapDeploymentKey } from "../deployment";
+import {
+  parseSwapDeployment,
+  parseSwapCatalog,
+  swapDeploymentKey,
+} from "../deployment";
 import { blocksSwap } from "../record";
 import { SwapPhase } from "../types";
 
@@ -34,6 +38,34 @@ describe("Thruput swap quotes", () => {
       version: original.version,
     });
     expect(swapDeploymentKey(reordered)).toBe(swapDeploymentKey(original));
+    const second = {
+      ...original,
+      handler: address("a"),
+      driver: address("b"),
+      tokens: [
+        original.tokens[0],
+        { address: address("7"), symbol: "C", decimals: 6 },
+      ],
+    };
+    expect(parseSwapCatalog(original)).toEqual([original]);
+    expect(
+      parseSwapCatalog({ version: 2, pools: [original, second] }),
+    ).toHaveLength(2);
+    expect(() =>
+      parseSwapCatalog({ version: 2, pools: [original, reordered] }),
+    ).toThrow("Duplicate swap pair");
+    expect(() =>
+      parseSwapCatalog({
+        version: 2,
+        pools: [
+          original,
+          {
+            ...second,
+            tokens: [{ ...original.tokens[0], decimals: 9 }, second.tokens[1]],
+          },
+        ],
+      }),
+    ).toThrow("Conflicting swap token metadata");
     const pending = {
       phase: SwapPhase.ENQUEUE_UNKNOWN,
       quote: { deployment: original },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { resolve, join } from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import {
   createGroundhogClient,
   HttpTransport,
@@ -117,31 +117,59 @@ try {
   );
   await wallet.goto(`chrome-extension://${extensionId}/index.html#/`);
   assert.ok(
-    (await call("swapInfo")).deployment,
+    (await call("swapInfo")).pools.some((pool) => pool.balances !== null),
     "local swap deployment is verified",
   );
   await wallet.getByRole("button", { name: "Swap", exact: true }).click();
+  await wallet
+    .getByLabel("Pay asset", { exact: true })
+    .selectOption(fixture.deployment.tokens[0].address);
+  await wallet
+    .getByLabel("Receive asset", { exact: true })
+    .selectOption(fixture.deployment.tokens[1].address);
   await wallet.getByLabel("You pay", { exact: true }).fill("1");
-  await wallet
-    .getByRole("button", { name: "Review swap", exact: true })
-    .click();
-  await wallet
-    .getByRole("button", { name: "Confirm swap", exact: true })
-    .waitFor();
+  await expect(wallet.getByLabel("You receive", { exact: true })).toHaveValue(
+    /^\d/,
+  );
+  const firstOutput = await wallet
+    .getByLabel("You receive", { exact: true })
+    .inputValue();
+  await wallet.getByLabel("You pay", { exact: true }).fill("2");
+  await expect(wallet.getByLabel("You receive", { exact: true })).toHaveValue(
+    /^\d/,
+  );
+  assert.notEqual(
+    await wallet.getByLabel("You receive", { exact: true }).inputValue(),
+    firstOutput,
+  );
+  await wallet.getByLabel("You pay", { exact: true }).fill("1");
+  await expect(
+    wallet.getByRole("button", { name: "Swap", exact: true }),
+  ).toBeEnabled();
+  assert.equal(
+    await wallet
+      .getByRole("button", { name: "Review swap", exact: true })
+      .count(),
+    0,
+  );
+  assert.ok(
+    (await wallet
+      .getByLabel("Receive asset", { exact: true })
+      .locator("option")
+      .count()) >= 2,
+  );
   await wallet
     .getByText(
-      "This confirms the swap request and one separate queue-processing transaction. Tokens arrive only after the swap executes.",
+      "Swap authorizes the token allowance shown and one separate queue-processing transaction.",
       { exact: true },
     )
     .waitFor();
   await wallet.screenshot({
-    path: join(pointer.directory, "native-swap-review.png"),
+    path: join(pointer.directory, "native-swap-live-quote.png"),
     fullPage: true,
   });
   const pages = context.pages().length;
-  await wallet
-    .getByRole("button", { name: "Confirm swap", exact: true })
-    .click();
+  await wallet.getByRole("button", { name: "Swap", exact: true }).click();
   try {
     await wallet
       .getByRole("heading", { name: "Swap completed", exact: true })
@@ -154,7 +182,7 @@ try {
   assert.equal(
     context.pages().length,
     pages,
-    "one internal review covers both transactions",
+    "one Swap action covers both transactions",
   );
   const { records } = await call("swapInfo");
   assert.equal(records.length, 1);
@@ -211,12 +239,10 @@ try {
     });
   });
   await wallet.getByLabel("You pay", { exact: true }).fill("1");
-  await wallet
-    .getByRole("button", { name: "Review swap", exact: true })
-    .click();
-  await wallet
-    .getByRole("button", { name: "Confirm swap", exact: true })
-    .click();
+  await expect(
+    wallet.getByRole("button", { name: "Swap", exact: true }),
+  ).toBeEnabled();
+  await wallet.getByRole("button", { name: "Swap", exact: true }).click();
   await wallet.getByRole("button", { name: "Unlock", exact: true }).waitFor();
   const paused = await wallet.evaluate(async () => {
     const data = (await chrome.storage.local.get("thruputWallet.v1"))[
@@ -330,9 +356,9 @@ try {
       "abb9cdbc56285d0e71c9845273ca06211fedf7ee2f58c43cfac6060f9402aa0f";
     await chrome.storage.local.set({ "thruputWallet.v1": data });
   });
-  assert.equal((await call("swapInfo")).deployment, null);
+  assert.equal((await call("swapInfo")).pools.length, 0);
   console.log(
-    "PASS: native swap quote/review, two persisted transactions, correlated execution, balances, popup recovery, and devnet gating",
+    "PASS: native live quote and direct Swap action, two persisted transactions, correlated execution, balances, popup recovery, and devnet gating",
   );
 } finally {
   await context.close();

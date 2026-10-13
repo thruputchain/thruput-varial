@@ -4,15 +4,53 @@ Tracking: GH-498, under GH-484.
 
 ## Scope
 
-The first integration supports exact-input swaps in one configured demo ERC20
-pool. It does not include pool creation or liquidity management. Normal builds
+The integration supports exact-input swaps across configured direct ERC20 pools.
+Both asset selectors show the union of their tokens. A pair without a configured
+direct pool cannot be submitted; multi-hop routing is not included. The local
+fixture starts with gUSD/gEUR. Pool creation and liquidity management are not part
+of the wallet. Normal builds
 keep localnet swaps disabled. Development builds can load a public deployment
 file through `THRUPUT_LOCAL_SWAP_CONFIG`. Production and beta builds ignore that
 override. Devnet activation remains a separate deployment/qualification step.
 
+### Adding pools to the wallet configuration
+
+The original version-1 single-pool deployment file still works. For multiple
+pools, use a version-2 catalog whose `pools` array contains full version-1
+deployment objects:
+
+```json
+{
+  "version": 2,
+  "pools": [
+    {
+      "version": 1,
+      "network": "localnet",
+      "networkHash": "...",
+      "factory": "0x...",
+      "router": "0x...",
+      "handler": "0x...",
+      "driver": "0x...",
+      "tokens": [
+        { "address": "0x...", "symbol": "gUSD", "decimals": 6 },
+        { "address": "0x...", "symbol": "gEUR", "decimals": 6 }
+      ]
+    }
+  ]
+}
+```
+
+Replace the placeholders with deployed addresses and retain ascending token
+address order inside each pool. Add another complete pool entry for each pair,
+then rebuild with this file as `THRUPUT_LOCAL_SWAP_CONFIG`. Both dropdowns include
+every distinct token address in the catalog. Shared tokens must have consistent
+metadata, and each pair must have one configured route. The catalog is bounded
+to 16 pools. Pool contracts and token metadata are verified before quoting or
+signing; temporarily unavailable pools cannot be submitted.
+
 ## Authorization and execution
 
-One wallet review authorizes a fixed input amount, minimum output, recipient,
+The Swap action authorizes the displayed input amount, minimum output, recipient,
 allowance adjustment, and one follow-up queue-processing transaction. The
 background constructs both transactions. Approval plus enqueue is atomic;
 processing is submitted only after enqueue commitment. The wallet confirms a
@@ -20,6 +58,10 @@ swap only from its correlated terminal contract event, not an enqueue or crank
 receipt alone.
 
 Quotes are short-lived and bound to the account, network, deployment, and session.
+The output updates after a 250 ms typing debounce and refreshes every 10 seconds.
+Outdated responses cannot replace a newer quote. The button is disabled during
+quote changes or expiry. Details appear below Swap on the same screen; there is
+no separate review page.
 Before signing, the background checks the deployment again and rejects changed
 allowances or a quote below the reviewed minimum. A lock, account/network change,
 or worker restart revokes in-memory execution authorization. Public recovery
@@ -102,12 +144,13 @@ Fund that address with native test tokens and 100 each of the seeded demo tokens
 node scripts/thruput-swap-fixture.mjs fund 0xYOUR_ADDRESS
 ```
 
-Open Swap, start with 1 gUSD, review the minimum received, and confirm. The wallet
+Open Swap, start with 1 gUSD, check the live output and minimum received, and press
+Swap. The wallet
 tracks both assets after confirmation. The hosted local Swap app is available at
 `http://127.0.0.1:5174`; Launchpad is at `http://127.0.0.1:5173`.
 
 The automated check creates its own disposable browser wallet. It exercises the
-existing Swap app, the native swap flow, receipt-height-qualified balances,
+existing Swap app, the native live-quote flow, receipt-height-qualified balances,
 popup recovery, lock after enqueue, actual service-worker termination, and
 explicit processing resume with the original enqueue hash:
 

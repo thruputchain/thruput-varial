@@ -59,17 +59,49 @@ export const swapDeploymentKey = (deployment: SwapDeployment) =>
     ]),
   ]);
 
-export const getSwapDeployment = (
+export const parseSwapCatalog = (raw: unknown): SwapDeployment[] => {
+  const catalog = raw as { version?: number; pools?: unknown[] } | null;
+  if (catalog?.version === 1) return [parseSwapDeployment(raw)];
+  if (
+    !catalog ||
+    catalog.version !== 2 ||
+    !Array.isArray(catalog.pools) ||
+    !catalog.pools.length ||
+    catalog.pools.length > 16
+  )
+    throw new Error("Invalid swap pool catalog");
+  const pools = catalog.pools.map(parseSwapDeployment);
+  const pairs = new Set<string>();
+  const tokens = new Map<string, string>();
+  for (const pool of pools) {
+    const pair = JSON.stringify([
+      pool.networkHash,
+      ...pool.tokens.map((token) => token.address),
+    ]);
+    if (pairs.has(pair)) throw new Error("Duplicate swap pair");
+    pairs.add(pair);
+    for (const token of pool.tokens) {
+      const key = `${pool.networkHash}:${token.address}`;
+      const metadata = JSON.stringify([token.symbol, token.decimals]);
+      if (tokens.has(key) && tokens.get(key) !== metadata)
+        throw new Error("Conflicting swap token metadata");
+      tokens.set(key, metadata);
+    }
+  }
+  return pools;
+};
+
+export const getSwapDeployments = (
   selection: ThruputNetworkSelection,
-): SwapDeployment | null => {
+): SwapDeployment[] => {
   if (
     typeof THRUPUT_SWAP_DEPLOYMENT === "undefined" ||
     THRUPUT_SWAP_DEPLOYMENT === null
   )
-    return null;
-  const deployment = parseSwapDeployment(THRUPUT_SWAP_DEPLOYMENT);
-  return selection.network === deployment.network &&
-    selection.networkHash === deployment.networkHash
-    ? deployment
-    : null;
+    return [];
+  return parseSwapCatalog(THRUPUT_SWAP_DEPLOYMENT).filter(
+    (deployment) =>
+      selection.network === deployment.network &&
+      selection.networkHash === deployment.networkHash,
+  );
 };

@@ -48,6 +48,10 @@ const deployment: SwapDeployment = {
     { address: hex("6"), symbol: "B", decimals: 2 },
   ],
 };
+const pair = {
+  tokenIn: deployment.tokens[0].address,
+  tokenOut: deployment.tokens[1].address,
+};
 const transaction = (
   nonce: bigint,
   invocation = processingInvocation(wire.address, deployment),
@@ -105,7 +109,7 @@ const fixture = () => {
     getTransactionStatus: jest.fn(async () => ({ status: "unknown" as const })),
   };
   const deps = {
-    deployment: jest.fn(() => structuredClone(deployment)),
+    deployments: jest.fn(() => [structuredClone(deployment)]),
     connect: jest.fn(async () => client as unknown as GroundhogClient),
     snapshot: jest.fn(async () => ({
       height: 1n,
@@ -116,7 +120,17 @@ const fixture = () => {
     enqueue: jest.fn(async (_client, _account, quote: SwapQuote) =>
       transaction(1n, swapInvocation(quote)),
     ),
-    crank: jest.fn(async () => transaction(2n)),
+    crank: jest.fn(
+      async (
+        _client,
+        selectedAccount: { address: string },
+        selectedPool: SwapDeployment,
+      ) =>
+        transaction(
+          2n,
+          processingInvocation(selectedAccount.address, selectedPool),
+        ),
+    ),
     sign: jest.fn(async (tx) => {
       const signed = await signTransaction(
         tx,
@@ -157,9 +171,69 @@ beforeEach(() => {
 });
 
 describe("native Thruput swap authorization and recovery", () => {
+  it("selects and executes the configured pool for the requested token pair", async () => {
+    const f = fixture();
+    const other: SwapDeployment = {
+      ...deployment,
+      handler: hex("a"),
+      driver: hex("b"),
+      tokens: [
+        deployment.tokens[0],
+        { address: hex("8"), symbol: "C", decimals: 2 },
+      ],
+    };
+    f.deps.deployments.mockReturnValue([deployment, other]);
+    const quoted = await f.engine.quote(
+      deployment,
+      wire,
+      { tokenIn: hex("5"), tokenOut: hex("8") },
+      "1",
+      50,
+      1,
+    );
+    expect(quoted.deployment).toEqual(other);
+    expect(
+      (await f.engine.confirm(deployment, wire, quoted.id, 1, f.authorize))
+        .phase,
+    ).toBe(SwapPhase.COMPLETED);
+    expect(f.deps.crank).toHaveBeenCalledWith(expect.anything(), wire, other);
+    await expect(
+      f.engine.quote(
+        deployment,
+        wire,
+        { tokenIn: hex("6"), tokenOut: hex("8") },
+        "1",
+        50,
+        1,
+      ),
+    ).rejects.toThrow("No direct pool");
+  });
+
+  it("keeps the latest displayed quote valid when an older request finishes last", async () => {
+    const f = fixture();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const snapshot = f.deps.snapshot.getMockImplementation()!;
+    f.deps.snapshot.mockImplementationOnce(async () => {
+      await gate;
+      return snapshot();
+    });
+    const old = f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    // Let the first call reach its deliberately delayed snapshot.
+    await Promise.resolve();
+    const latest = await f.engine.quote(deployment, wire, pair, "2", 50, 1);
+    release();
+    await old;
+    expect(
+      (await f.engine.confirm(deployment, wire, latest.id, 1, f.authorize))
+        .phase,
+    ).toBe(SwapPhase.COMPLETED);
+  });
   it("persists both hashes before broadcast and signs two steps for one review", async () => {
     const f = fixture();
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const result = await f.engine.confirm(
       deployment,
       wire,
@@ -181,7 +255,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("does not report an enqueue or processing receipt as swap completion", async () => {
     const f = fixture();
     f.deps.execution.mockResolvedValue({});
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     expect(
       (await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize))
         .phase,
@@ -201,7 +275,7 @@ describe("native Thruput swap authorization and recovery", () => {
       if (locked) throw new Error("Wallet locked");
       return "session";
     });
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const paused = await f.engine.confirm(
       deployment,
       wire,
@@ -225,7 +299,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("keeps a lost submission unresolved and never automatically replaces it", async () => {
     const f = fixture();
     f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const result = await f.engine.confirm(
       deployment,
       wire,
@@ -239,7 +313,7 @@ describe("native Thruput swap authorization and recovery", () => {
     await expect(
       restarted.resume(deployment, wire, result.id, f.authorize),
     ).rejects.toThrow("original transaction");
-    const next = await restarted.quote(deployment, wire, 0, "1", 50, 2);
+    const next = await restarted.quote(deployment, wire, pair, "1", 50, 2);
     await expect(
       restarted.confirm(deployment, wire, next.id, 2, f.authorize),
     ).rejects.toThrow("pending swap");
@@ -249,11 +323,11 @@ describe("native Thruput swap authorization and recovery", () => {
 
   it("rejects stale session, account, and allowance before signing", async () => {
     const f = fixture();
-    let quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    let quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     await expect(
       f.engine.confirm(deployment, wire, quote.id, 2, f.authorize),
     ).rejects.toThrow("expired");
-    quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     await expect(
       f.engine.confirm(
         deployment,
@@ -263,7 +337,7 @@ describe("native Thruput swap authorization and recovery", () => {
         f.authorize,
       ),
     ).rejects.toThrow("expired");
-    quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     f.deps.snapshot.mockResolvedValue({
       height: 1n,
       reserves: [1000000n, 1000000n],
@@ -280,7 +354,7 @@ describe("native Thruput swap authorization and recovery", () => {
     const f = fixture();
     const send = f.client.sendTransaction.getMockImplementation()!;
     f.client.sendTransaction.mockRejectedValueOnce(new Error("Response lost"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const unknown = await f.engine.confirm(
       deployment,
       wire,
@@ -311,7 +385,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("keeps an expired unknown hash and refuses to create a replacement", async () => {
     const f = fixture();
     f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const unknown = await f.engine.confirm(
       deployment,
       wire,
@@ -353,7 +427,7 @@ describe("native Thruput swap authorization and recovery", () => {
           }
         : {},
     );
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const queued = await f.engine.confirm(
       deployment,
       wire,
@@ -371,9 +445,11 @@ describe("native Thruput swap authorization and recovery", () => {
 
   it("fails closed when deployment validation fails after a quote", async () => {
     const f = fixture();
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     f.deps.snapshot.mockRejectedValue(new Error("Deployment reset"));
-    expect((await f.engine.info(deployment, wire)).deployment).toBeNull();
+    expect(
+      (await f.engine.info(deployment, wire)).pools[0].balances,
+    ).toBeNull();
     await expect(
       f.engine.confirm(deployment, wire, quote.id, 1, f.authorize),
     ).rejects.toThrow("Deployment reset");
@@ -383,7 +459,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("rejects damaged signed recovery evidence instead of broadcasting it", async () => {
     const f = fixture();
     f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
     f.disk().swaps![0].enqueue!.hash = hex("9");
     await expect(f.store.read()).rejects.toThrow("evidence is damaged");
@@ -392,7 +468,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("rejects a recovery review that no longer describes its signed transaction", async () => {
     const f = fixture();
     f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
     f.disk().swaps![0].quote.amountIn = "101";
     await expect(f.store.read()).rejects.toThrow("recorded intent");
@@ -401,7 +477,7 @@ describe("native Thruput swap authorization and recovery", () => {
   it("allows only one concurrent queue-processing recovery", async () => {
     const f = fixture();
     f.deps.crank.mockRejectedValueOnce(new Error("Temporarily unavailable"));
-    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     const queued = await f.engine.confirm(
       deployment,
       wire,
