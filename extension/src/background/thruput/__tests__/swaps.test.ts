@@ -1,0 +1,436 @@
+import { randomUUID } from "node:crypto";
+import { Keypair } from "stellar-sdk";
+import {
+  createPubkeyAccount,
+  createTransaction,
+  PrivateKeySigner,
+  signTransaction,
+  serializeSignedTransaction,
+  hashSignedTransaction,
+  toHex0x,
+  type GroundhogClient,
+} from "@groundhogchain/client";
+import {
+  blockHeight,
+  gasAmount,
+  networkHash,
+  sha256Hash,
+  ExecResult,
+} from "@groundhogchain/protocol";
+import { thruputAccount } from "thruput/accounts";
+import { ThruputNetwork } from "thruput/networks";
+import {
+  SwapPhase,
+  type SwapDeployment,
+  type SwapQuote,
+} from "thruput/swap/types";
+import { swapInvocation, processingInvocation } from "thruput/swap/invocations";
+import { ThruputSwaps } from "../swaps";
+import { ThruputStore, defaultThruputStorage } from "../storage";
+
+const hex = (byte: string) => `0x${byte.repeat(64)}`;
+const seed = new Uint8Array(32).fill(7);
+const account = createPubkeyAccount({ signer: new PrivateKeySigner(seed) });
+const wire = thruputAccount(
+  Keypair.fromRawEd25519Seed(Buffer.from(seed)).publicKey(),
+  "Fixture",
+);
+const deployment: SwapDeployment = {
+  version: 1,
+  network: ThruputNetwork.LOCALNET,
+  networkHash: "0".repeat(64),
+  factory: hex("1"),
+  router: hex("2"),
+  handler: hex("3"),
+  driver: hex("4"),
+  tokens: [
+    { address: hex("5"), symbol: "A", decimals: 2 },
+    { address: hex("6"), symbol: "B", decimals: 2 },
+  ],
+};
+const transaction = (
+  nonce: bigint,
+  invocation = processingInvocation(wire.address, deployment),
+) =>
+  createTransaction({
+    invocation,
+    uniquifier: { nonce, block_expiry_height: blockHeight(100n) },
+    contracts_to_deploy: [],
+    auth_claim: account.authClaim,
+  });
+const receipt = (hash: Uint8Array) => ({
+  txHash: sha256Hash(hash),
+  height: blockHeight(2n),
+  execResult: ExecResult.ExecResultOK,
+  events: [],
+  returnData: null,
+  abortData: null,
+  gasUsed: gasAmount(1n),
+});
+
+const fixture = () => {
+  let disk = {
+    ...defaultThruputStorage(),
+    network: ThruputNetwork.LOCALNET,
+    networkHash: deployment.networkHash,
+  };
+  const store = new ThruputStore({
+    read: async () => structuredClone(disk),
+    write: async (next) => {
+      disk = structuredClone(next);
+    },
+  });
+  const committed = new Set<string>();
+  const client = {
+    getChainTip: jest.fn(async () => ({ height: 1n })),
+    sendTransaction: jest.fn(async (tx) => {
+      const hash = hashSignedTransaction(tx);
+      expect(disk.outgoing.some((item) => item.hash === toHex0x(hash))).toBe(
+        true,
+      );
+      expect(
+        disk.swaps?.some(
+          (item) =>
+            item.enqueue?.hash === toHex0x(hash) ||
+            item.processing.some((step) => step.hash === toHex0x(hash)),
+        ),
+      ).toBe(true);
+      committed.add(toHex0x(hash));
+      return hash;
+    }),
+    waitForTransactionReceipt: jest.fn(async (hash) => receipt(hash)),
+    getTransactionReceipt: jest.fn(async (hash) =>
+      committed.has(toHex0x(hash)) ? receipt(hash) : null,
+    ),
+    getTransactionStatus: jest.fn(async () => ({ status: "unknown" as const })),
+  };
+  const deps = {
+    deployment: jest.fn(() => structuredClone(deployment)),
+    connect: jest.fn(async () => client as unknown as GroundhogClient),
+    snapshot: jest.fn(async () => ({
+      height: 1n,
+      reserves: [1000000n, 1000000n] as const,
+      balances: [10000n, 10000n] as const,
+      allowance: 0n,
+    })),
+    enqueue: jest.fn(async (_client, _account, quote: SwapQuote) =>
+      transaction(1n, swapInvocation(quote)),
+    ),
+    crank: jest.fn(async () => transaction(2n)),
+    sign: jest.fn(async (tx) => {
+      const signed = await signTransaction(
+        tx,
+        account.signers,
+        networkHash(sha256Hash(new Uint8Array(32))),
+      );
+      return {
+        signedTransaction: toHex0x(serializeSignedTransaction(signed)),
+        hash: toHex0x(hashSignedTransaction(signed)),
+      };
+    }),
+    queuedId: jest.fn(() => hex("7")),
+    execution: jest.fn(async (_client, record) =>
+      record.processing.length
+        ? {
+            phase: SwapPhase.COMPLETED,
+            outputAmount: record.quote.amountOut,
+            executionHash: record.processing[0].hash,
+          }
+        : {},
+    ),
+  };
+  const engine = new ThruputSwaps(store, deps);
+  return {
+    engine,
+    deps,
+    client,
+    store,
+    disk: () => disk,
+    authorize: jest.fn(async () => "session"),
+  };
+};
+beforeEach(() => {
+  Object.defineProperty(crypto, "randomUUID", {
+    value: randomUUID,
+    configurable: true,
+  });
+});
+
+describe("native Thruput swap authorization and recovery", () => {
+  it("persists both hashes before broadcast and signs two steps for one review", async () => {
+    const f = fixture();
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const result = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.COMPLETED);
+    expect(result.processingHashes).toHaveLength(1);
+    expect(f.deps.sign).toHaveBeenCalledTimes(2);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(2);
+    expect(result).not.toHaveProperty("enqueue");
+    expect(result).not.toHaveProperty("processing");
+    await expect(
+      f.engine.confirm(deployment, wire, quote.id, 1, f.authorize),
+    ).rejects.toThrow("expired");
+  });
+
+  it("does not report an enqueue or processing receipt as swap completion", async () => {
+    const f = fixture();
+    f.deps.execution.mockResolvedValue({});
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    expect(
+      (await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize))
+        .phase,
+    ).toBe(SwapPhase.QUEUED);
+  });
+
+  it("pauses after lock and resumes only processing after a worker restart", async () => {
+    const f = fixture();
+    let locked = false;
+    const submit = f.client.sendTransaction.getMockImplementation()!;
+    f.client.sendTransaction.mockImplementation(async (tx) => {
+      const hash = await submit(tx);
+      locked = true;
+      return hash;
+    });
+    f.authorize.mockImplementation(async () => {
+      if (locked) throw new Error("Wallet locked");
+      return "session";
+    });
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const paused = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(paused.phase).toBe(SwapPhase.QUEUED);
+    expect(f.deps.sign).toHaveBeenCalledTimes(1);
+    const restarted = new ThruputSwaps(f.store, f.deps);
+    await restarted.info(deployment, wire);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+    locked = false;
+    expect(
+      (await restarted.resume(deployment, wire, paused.id, f.authorize)).phase,
+    ).toBe(SwapPhase.COMPLETED);
+    expect(f.deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a lost submission unresolved and never automatically replaces it", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const result = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.ENQUEUE_UNKNOWN);
+    const restarted = new ThruputSwaps(f.store, f.deps);
+    await restarted.info(deployment, wire);
+    await expect(
+      restarted.resume(deployment, wire, result.id, f.authorize),
+    ).rejects.toThrow("original transaction");
+    const next = await restarted.quote(deployment, wire, 0, "1", 50, 2);
+    await expect(
+      restarted.confirm(deployment, wire, next.id, 2, f.authorize),
+    ).rejects.toThrow("pending swap");
+    expect(f.deps.sign).toHaveBeenCalledTimes(1);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects stale session, account, and allowance before signing", async () => {
+    const f = fixture();
+    let quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    await expect(
+      f.engine.confirm(deployment, wire, quote.id, 2, f.authorize),
+    ).rejects.toThrow("expired");
+    quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    await expect(
+      f.engine.confirm(
+        deployment,
+        { ...wire, address: hex("9") },
+        quote.id,
+        1,
+        f.authorize,
+      ),
+    ).rejects.toThrow("expired");
+    quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    f.deps.snapshot.mockResolvedValue({
+      height: 1n,
+      reserves: [1000000n, 1000000n],
+      balances: [10000n, 10000n],
+      allowance: 1n,
+    });
+    await expect(
+      f.engine.confirm(deployment, wire, quote.id, 1, f.authorize),
+    ).rejects.toThrow("conditions changed");
+    expect(f.deps.sign).not.toHaveBeenCalled();
+  });
+
+  it("retries only the original signed bytes after an explicit new confirmation", async () => {
+    const f = fixture();
+    const send = f.client.sendTransaction.getMockImplementation()!;
+    f.client.sendTransaction.mockRejectedValueOnce(new Error("Response lost"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const unknown = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(unknown.phase).toBe(SwapPhase.ENQUEUE_UNKNOWN);
+    f.client.sendTransaction.mockImplementation(send);
+    const restored = new ThruputSwaps(f.store, f.deps);
+    const result = await restored.retry(
+      deployment,
+      wire,
+      unknown.id,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.COMPLETED);
+    expect(result.enqueueHash).toBe(unknown.enqueueHash);
+    expect(f.deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.deps.sign).toHaveBeenCalledTimes(2);
+    expect(
+      toHex0x(hashSignedTransaction(f.client.sendTransaction.mock.calls[0][0])),
+    ).toBe(
+      toHex0x(hashSignedTransaction(f.client.sendTransaction.mock.calls[1][0])),
+    );
+  });
+
+  it("keeps an expired unknown hash and refuses to create a replacement", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const unknown = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    f.client.getChainTip.mockResolvedValue({ height: 101n });
+    const result = await f.engine.retry(
+      deployment,
+      wire,
+      unknown.id,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.ENQUEUE_UNKNOWN);
+    expect(result.diagnostic).toMatch(/expired/);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+    expect(f.deps.enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a failed crank queued and prepares no second swap when processing is retried", async () => {
+    const f = fixture();
+    f.deps.crank
+      .mockResolvedValueOnce(transaction(2n))
+      .mockResolvedValueOnce(transaction(3n));
+    const getReceipt = f.client.getTransactionReceipt.getMockImplementation()!;
+    f.client.getTransactionReceipt.mockImplementation(async (hash) => {
+      const result = await getReceipt(hash);
+      return result && f.client.sendTransaction.mock.calls.length === 2
+        ? { ...result, execResult: ExecResult.ExecResultTxRootFrameReverted }
+        : result;
+    });
+    f.deps.execution.mockImplementation(async (_client, record) =>
+      record.processing.length > 1
+        ? {
+            phase: SwapPhase.COMPLETED,
+            outputAmount: record.quote.amountOut,
+            executionHash: record.processing[1].hash,
+          }
+        : {},
+    );
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const queued = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(queued.phase).toBe(SwapPhase.QUEUED);
+    expect(
+      (await f.engine.resume(deployment, wire, queued.id, f.authorize)).phase,
+    ).toBe(SwapPhase.COMPLETED);
+    expect(f.deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.deps.crank).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed when deployment validation fails after a quote", async () => {
+    const f = fixture();
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    f.deps.snapshot.mockRejectedValue(new Error("Deployment reset"));
+    expect((await f.engine.info(deployment, wire)).deployment).toBeNull();
+    await expect(
+      f.engine.confirm(deployment, wire, quote.id, 1, f.authorize),
+    ).rejects.toThrow("Deployment reset");
+    expect(f.deps.sign).not.toHaveBeenCalled();
+  });
+
+  it("rejects damaged signed recovery evidence instead of broadcasting it", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
+    f.disk().swaps![0].enqueue!.hash = hex("9");
+    await expect(f.store.read()).rejects.toThrow("evidence is damaged");
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
+  it("rejects a recovery review that no longer describes its signed transaction", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
+    f.disk().swaps![0].quote.amountIn = "101";
+    await expect(f.store.read()).rejects.toThrow("recorded intent");
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
+  it("allows only one concurrent queue-processing recovery", async () => {
+    const f = fixture();
+    f.deps.crank.mockRejectedValueOnce(new Error("Temporarily unavailable"));
+    const quote = await f.engine.quote(deployment, wire, 0, "1", 50, 1);
+    const queued = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(queued.phase).toBe(SwapPhase.QUEUED);
+    let release!: () => void;
+    let reached!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const snapshot = f.deps.snapshot.getMockImplementation()!;
+    f.deps.snapshot.mockImplementationOnce(async () => {
+      reached();
+      await gate;
+      return snapshot();
+    });
+    const first = f.engine.resume(deployment, wire, queued.id, f.authorize);
+    await ready;
+    await expect(
+      f.engine.resume(deployment, wire, queued.id, f.authorize),
+    ).rejects.toThrow("already processing");
+    release();
+    expect((await first).phase).toBe(SwapPhase.COMPLETED);
+    expect(f.deps.sign).toHaveBeenCalledTimes(2);
+  });
+});

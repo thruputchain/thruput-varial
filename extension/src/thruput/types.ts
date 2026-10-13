@@ -75,6 +75,12 @@ export interface ThruputPendingReview {
 }
 
 export enum ThruputUiAction {
+  SWAP_INFO = "swapInfo",
+  SWAP_QUOTE = "swapQuote",
+  SWAP_CONFIRM = "swapConfirm",
+  SWAP_RESUME = "swapResume",
+  SWAP_RETRY = "swapRetry",
+  SWAP_DISMISS = "swapDismiss",
   SELECT_ACCOUNT = "selectAccount",
   IMPORT = "import",
   STATE = "state",

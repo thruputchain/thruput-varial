@@ -27,6 +27,8 @@ import {
 } from "thruput/types";
 import { HomeHeader, ThruputPanel } from "./HomeHeader";
 import { ImportAccount } from "./ImportAccount";
+import { Swap } from "./Swap";
+import type { SwapInfo } from "thruput/swap/types";
 
 const recoveryKey = (record: ThruputOutgoing) =>
   `${record.networkHash}:${record.hash}`;
@@ -45,6 +47,20 @@ export const Dashboard = ({
     asset.address === HOG_TOKEN.address ? t("Thruput tokens") : asset.symbol;
   const navigate = useNavigate();
   const [panel, setPanel] = useState(ThruputPanel.TOKENS);
+  const [swapInfo, setSwapInfo] = useState<SwapInfo | null>(null);
+  useEffect(() => {
+    let active = true;
+    void thruputRequest<SwapInfo>(ThruputUiAction.SWAP_INFO, {
+      account: account.address,
+    })
+      .then((info) => {
+        if (active) setSwapInfo(info);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [account.address]);
   const [balances, setBalances] = useState<ThruputBalance[]>();
   const [history, setHistory] = useState<ThruputHistoryPage>();
   const [busy, setBusy] = useState(false);
@@ -157,6 +173,7 @@ export const Dashboard = ({
   return (
     <>
       <HomeHeader
+        swapEnabled={!!swapInfo?.deployment}
         state={state}
         account={account}
         balance={hogBalance}
@@ -174,6 +191,19 @@ export const Dashboard = ({
       />
       <View.Content hasNoTopPadding>
         <main className="Thruput ThruputHome" aria-busy={busy}>
+          {panel === ThruputPanel.SWAP ? (
+            <Swap
+              account={account.address}
+              onChanged={async () => {
+                await updateBalances();
+                const info = await thruputRequest<SwapInfo>(
+                  ThruputUiAction.SWAP_INFO,
+                  { account: account.address },
+                );
+                if (live.current) setSwapInfo(info);
+              }}
+            />
+          ) : null}
           {panel === ThruputPanel.SETTINGS ? (
             <>
               <div className="Thruput__selector">
@@ -488,6 +518,16 @@ export const Dashboard = ({
           ) : null}
           {panel === ThruputPanel.ACTIVITY ? (
             <>
+              {swapInfo?.records.length ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setPanel(ThruputPanel.SWAP)}
+                >
+                  {t("Swap activity")}
+                </Button>
+              ) : null}
               <section>
                 <h2>{t("Transaction recovery")}</h2>
                 <p className="Thruput__muted">

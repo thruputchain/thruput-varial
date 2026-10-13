@@ -20,6 +20,7 @@ export enum ThruputPanel {
   SEND = "send",
   ACTIVITY = "activity",
   SETTINGS = "settings",
+  SWAP = "swap",
 }
 
 export const HomeHeader = ({
@@ -30,6 +31,7 @@ export const HomeHeader = ({
   onPanel,
   onAccount,
   busy,
+  swapEnabled = false,
 }: {
   state: ThruputState;
   account: ThruputAccount;
@@ -38,6 +40,7 @@ export const HomeHeader = ({
   onPanel: (panel: ThruputPanel) => void;
   onAccount: (account: string) => void;
   busy: boolean;
+  swapEnabled?: boolean;
 }) => {
   const { t } = useTranslation();
   const titles = {
@@ -47,6 +50,7 @@ export const HomeHeader = ({
     [ThruputPanel.SEND]: t("Send"),
     [ThruputPanel.ACTIVITY]: t("Recent activity"),
     [ThruputPanel.SETTINGS]: t("Settings"),
+    [ThruputPanel.SWAP]: t("Swap"),
   };
   if (panel !== ThruputPanel.TOKENS)
     return (
@@ -138,7 +142,12 @@ export const HomeHeader = ({
               >
                 <AccountAction icon={<Icon.ArrowUp />} label={t("Send")} />
               </button>
-              <button type="button" className="ThruputHome__action" disabled>
+              <button
+                type="button"
+                className="ThruputHome__action"
+                disabled={!swapEnabled}
+                onClick={() => onPanel(ThruputPanel.SWAP)}
+              >
                 <AccountAction icon={<Icon.RefreshCw02 />} label={t("Swap")} />
               </button>
             </>

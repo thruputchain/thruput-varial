@@ -9,6 +9,7 @@ const webpack = require("webpack");
 
 const { DEFAULT_STATS } = require("../config/webpack");
 const packageJson = require("./package.json");
+const localSwapConfig = require("./webpack/thruput-swap-config");
 
 const BUILD_PATH = path.resolve(__dirname, "./build");
 
@@ -178,6 +179,7 @@ const commonConfig = (
       filename: `${BUILD_PATH}/index.html`,
     }),
     new webpack.DefinePlugin({
+      THRUPUT_SWAP_DEPLOYMENT: JSON.stringify(localSwapConfig(env)),
       EXPERIMENTAL: env.EXPERIMENTAL,
       AMPLITUDE_KEY: JSON.stringify(env.AMPLITUDE_KEY),
       AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY: JSON.stringify(

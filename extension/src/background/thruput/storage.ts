@@ -14,6 +14,8 @@ import {
   type ThruputApproval,
   type ThruputOutgoing,
 } from "thruput/types";
+import type { SwapRecord } from "thruput/swap/types";
+import { validateSwapRecord } from "thruput/swap/record";
 
 export const THRUPUT_STORAGE_KEY = "thruputWallet.v1";
 
@@ -24,6 +26,7 @@ export interface ThruputStorage extends ThruputNetworkSelection {
   outgoing: ThruputOutgoing[];
   airdrops: Record<string, string>;
   selectedAccounts?: Record<string, string>;
+  swaps?: SwapRecord[];
 }
 
 export const defaultThruputStorage = (): ThruputStorage => ({
@@ -35,6 +38,7 @@ export const defaultThruputStorage = (): ThruputStorage => ({
   outgoing: [],
   airdrops: {},
   selectedAccounts: {},
+  swaps: [],
 });
 
 /** Corrupt recovery data is preserved on disk and blocks mutation. */
@@ -59,6 +63,15 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     throw new Error("Unsupported or damaged Thruput storage");
   }
   parseWalletNetworkHash(data.networkHash);
+  if (data.swaps !== undefined) {
+    if (
+      !Array.isArray(data.swaps) ||
+      data.swaps.length > 128 ||
+      new Set(data.swaps.map((record) => record.id)).size !== data.swaps.length
+    )
+      throw new Error("Swap recovery data is damaged");
+    data.swaps.forEach(validateSwapRecord);
+  }
   if (data.selectedAccounts !== undefined) {
     if (
       !data.selectedAccounts ||

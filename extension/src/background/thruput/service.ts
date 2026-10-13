@@ -46,6 +46,7 @@ import {
 } from "thruput/types";
 import { getThruputVault, signThruputTransaction } from "./vault";
 import { importThruputAccount } from "./importAccount";
+import { ThruputSwaps } from "./swaps";
 import { loadThruputHistory, parseHistoryCursors } from "./history";
 import {
   connectThruput,
@@ -94,6 +95,7 @@ const store = new ThruputStore({
     browser.storage.local.set({ [THRUPUT_STORAGE_KEY]: value }),
 });
 const ownOrigin = () => browser.runtime.getURL("");
+const swaps = new ThruputSwaps(store);
 const approvalScope = (
   a: Pick<ThruputApproval, "origin" | "account" | "networkHash">,
 ) => JSON.stringify([a.origin, a.account, a.networkHash]);
@@ -160,6 +162,7 @@ const cancel = (
 
 const invalidate = (preserveConnect = false) => {
   epoch++;
+  swaps.invalidate();
   grants.clear();
   eligible.clear();
   for (const item of pending.values()) {
@@ -773,6 +776,67 @@ const ui = async (
     return null;
   }
   const account = accountFor(value, parseWalletHex32(message.account));
+  const authorizeSwap = async () => {
+    const current = await assertCurrent(value.epoch);
+    accountFor(current, account.address);
+    if (!current.vault.sessionKey)
+      throw new WalletProviderError(4100, "Unlock the wallet first");
+    return current.vault.sessionKey;
+  };
+  switch (message.action) {
+    case ThruputUiAction.SWAP_INFO:
+      return swaps.info(data, account);
+    case ThruputUiAction.SWAP_QUOTE:
+      if (
+        (message.inputIndex !== 0 && message.inputIndex !== 1) ||
+        typeof message.slippageBps !== "number"
+      )
+        throw new WalletProviderError(-32602, "Invalid swap parameters");
+      return swaps.quote(
+        data,
+        account,
+        message.inputIndex,
+        requestText(message.amount, 100),
+        message.slippageBps,
+        value.epoch,
+      );
+    case ThruputUiAction.SWAP_CONFIRM:
+      if (message.accepted !== true)
+        throw new WalletProviderError(4001, "Swap confirmation required");
+      return swaps.confirm(
+        data,
+        account,
+        requestText(message.id, 36),
+        value.epoch,
+        authorizeSwap,
+      );
+    case ThruputUiAction.SWAP_RESUME:
+      if (message.accepted !== true)
+        throw new WalletProviderError(
+          4001,
+          "Queue processing confirmation required",
+        );
+      return swaps.resume(
+        data,
+        account,
+        requestText(message.id, 36),
+        authorizeSwap,
+      );
+    case ThruputUiAction.SWAP_RETRY:
+      if (message.accepted !== true)
+        throw new WalletProviderError(4001, "Swap confirmation required");
+      return swaps.retry(
+        data,
+        account,
+        requestText(message.id, 36),
+        authorizeSwap,
+      );
+    case ThruputUiAction.SWAP_DISMISS:
+      await swaps.dismiss(account.address, requestText(message.id, 36));
+      return null;
+    default:
+      break;
+  }
   const client = await connectThruput(data);
   await assertCurrent(value.epoch);
   const tokens = [
