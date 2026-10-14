@@ -4540,10 +4540,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@noble/ciphers@npm:2.4.0":
+  version: 2.4.0
+  resolution: "@noble/ciphers@npm:2.4.0"
+  checksum: 10c0/f8c0cfec0c96554a379385e0a851e4f4eb3ceb1ac645885d8f94f6e75b8d56233e4a434413cb2bf37ec08960cc05dad1ddf98d25311e990ea6505c56a1c1ca95
+  languageName: node
+  linkType: hard
+
 "@noble/ciphers@npm:^1.3.0":
   version: 1.3.0
   resolution: "@noble/ciphers@npm:1.3.0"
   checksum: 10c0/3ba6da645ce45e2f35e3b2e5c87ceba86b21dfa62b9466ede9edfb397f8116dae284f06652c0cd81d99445a2262b606632e868103d54ecc99fd946ae1af8cd37
+  languageName: node
+  linkType: hard
+
+"@noble/curves@npm:2.4.0":
+  version: 2.4.0
+  resolution: "@noble/curves@npm:2.4.0"
+  dependencies:
+    "@noble/hashes": "npm:2.4.0"
+  checksum: 10c0/b60b737f65cc4e128dd94fea467df1ed73c5c0c089ef1bdb61614a0897db1fa7151d7f95bb7205854a9030d3f80a879e00f3bb74990befde061184ae43dfaec6
   languageName: node
   linkType: hard
 
@@ -4581,6 +4597,24 @@ __metadata:
   version: 2.2.0
   resolution: "@noble/hashes@npm:2.2.0"
   checksum: 10c0/cad8630c504d6b9271984f685cd0af9101b40988fc2dfbe17ccdf068a9941f95cc5c9957d89e9ca4b7ca94c15cb35f93510c5d53a09fbcc83ee503b93d0a1034
+  languageName: node
+  linkType: hard
+
+"@noble/hashes@npm:2.4.0":
+  version: 2.4.0
+  resolution: "@noble/hashes@npm:2.4.0"
+  checksum: 10c0/f5820a38c52886073a69722a030688ad188bbacb822d01554545371259961c2b916266c57c013c2ce5a0d78aec977142fc68fd2a79be4c97b0644fcee9bb35f6
+  languageName: node
+  linkType: hard
+
+"@noble/post-quantum@npm:^0.7.1":
+  version: 0.7.1
+  resolution: "@noble/post-quantum@npm:0.7.1"
+  dependencies:
+    "@noble/ciphers": "npm:2.4.0"
+    "@noble/curves": "npm:2.4.0"
+    "@noble/hashes": "npm:2.4.0"
+  checksum: 10c0/8e9014875a0e3b20b6d0f513f3f721d09a3f8c143765f241036b04b1fa003deca82558efd4021e776b178635373a98609588d0ff395579c082da5b2debec17ea
   languageName: node
   linkType: hard
 
@@ -6390,43 +6424,44 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@thruputchain/client@npm:0.18.0":
-  version: 0.18.0
-  resolution: "@thruputchain/client@npm:0.18.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fclient%2F0.18.0%2F7d905dbeac88c382804cfa8e89aa0fe760da99e7"
+"@thruputchain/client@npm:0.19.0":
+  version: 0.19.0
+  resolution: "@thruputchain/client@npm:0.19.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fclient%2F0.19.0%2F3671c56548c80e628a1092a4e9129d6fc0864b6a"
   dependencies:
     "@noble/ed25519": "npm:^3.1.0"
     "@noble/hashes": "npm:^2.2.0"
-    "@thruputchain/contract-spec": "npm:0.15.0"
-    "@thruputchain/protocol": "npm:0.15.0"
-    "@thruputchain/xdr": "npm:0.15.0"
-  checksum: 10c0/04b64811ebcd0e3e4904ebee79dc813d227764e796b3eef3920feded29c6a89298958f77ac54129d4ad1dd1410d7506f4c41c65706482c701fbc8f6a8abc155f
+    "@noble/post-quantum": "npm:^0.7.1"
+    "@thruputchain/contract-spec": "npm:0.16.0"
+    "@thruputchain/protocol": "npm:0.16.0"
+    "@thruputchain/xdr": "npm:0.16.0"
+  checksum: 10c0/bc61a38f858d30bab2023466fff82f56472acec2ab53c880b3c75ac7ba9d5185a3d25b8a4b19d2334ebe16a3e45e369b18f1c8f4f0a402348571c7d9a8e143e4
   languageName: node
   linkType: hard
 
-"@thruputchain/contract-spec@npm:0.15.0":
-  version: 0.15.0
-  resolution: "@thruputchain/contract-spec@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fcontract-spec%2F0.15.0%2F747111b9cbd267ac6b777398f193892224f068f3"
+"@thruputchain/contract-spec@npm:0.16.0":
+  version: 0.16.0
+  resolution: "@thruputchain/contract-spec@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fcontract-spec%2F0.16.0%2F495766c0f60041c3d75e12016d76f6fb67d53c7d"
   dependencies:
-    "@thruputchain/protocol": "npm:0.15.0"
-    "@thruputchain/xdr": "npm:0.15.0"
-  checksum: 10c0/cc8e91d8796b463237d34551f9e1c54f9094582a8c776e47e4aebc18f078035b13936ad3dde3a034d3da986ea1140be6b38161107abebda080f19765b93d5865
+    "@thruputchain/protocol": "npm:0.16.0"
+    "@thruputchain/xdr": "npm:0.16.0"
+  checksum: 10c0/02fd12a600a9cd9f78b4fa226afe1f6a2bb75767ab921b93477a8353531157eb488d9dfea55548955417ce6590c66258415dc397d60ea47b70a13c065e43f2de
   languageName: node
   linkType: hard
 
-"@thruputchain/protocol@npm:0.15.0":
-  version: 0.15.0
-  resolution: "@thruputchain/protocol@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fprotocol%2F0.15.0%2F072fd8ac5d647b863e7fb67abbe58f2bbd959a9a"
+"@thruputchain/protocol@npm:0.16.0":
+  version: 0.16.0
+  resolution: "@thruputchain/protocol@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fprotocol%2F0.16.0%2F941951058af63a615bb89fae620be41c30676f67"
   dependencies:
     "@noble/hashes": "npm:2.2.0"
-    "@thruputchain/xdr": "npm:0.15.0"
-  checksum: 10c0/17f61d98406636f912741d0beede8c767997430f62b365353998ecd503b78dd3f6ea261db207440a167fdf6961c1ab971d5b7ce2707d2a42539de90e6d027ff0
+    "@thruputchain/xdr": "npm:0.16.0"
+  checksum: 10c0/a4ecf62bf715b51f0335a0afca46052d8ee6d8ef74b171a7db98d2212771687b5ec90d55cd92929368f3c5b92394a04034c3956bec7011fa25ec736621fab073
   languageName: node
   linkType: hard
 
-"@thruputchain/xdr@npm:0.15.0":
-  version: 0.15.0
-  resolution: "@thruputchain/xdr@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fxdr%2F0.15.0%2Fa4988e034ef7520c89481de2597bffd20700acc8"
-  checksum: 10c0/6a2e0e807b11fe4c07186d25f2bc2f406204c6b64c9a2dbe7d2626f7f3225f5ad331218266ec59bf2f1472e3dfac2f1e2a3793fc2ac89bb0f486cbdc5503c809
+"@thruputchain/xdr@npm:0.16.0":
+  version: 0.16.0
+  resolution: "@thruputchain/xdr@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fxdr%2F0.16.0%2F2e6d3d481fad1e61d6e7b344f0cdf427e2161886"
+  checksum: 10c0/75a525c4e49f37fc7c4c95e4b074c4fb15a74ea0a3ee7a4cb0ff739a734e2fdf535dd7f12b20213a6e674d4b9981831cf3b271cbddb64bfe904e82802041d86c
   languageName: node
   linkType: hard
 
@@ -12350,8 +12385,8 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.3.1"
     "@testing-library/react": "npm:16.3.2"
     "@testing-library/user-event": "npm:14.6.1"
-    "@thruputchain/client": "npm:0.18.0"
-    "@thruputchain/protocol": "npm:0.15.0"
+    "@thruputchain/client": "npm:0.19.0"
+    "@thruputchain/protocol": "npm:0.16.0"
     "@types/chrome": "npm:0.1.43"
     "@types/js-yaml": "npm:4.0.9"
     "@types/jsdom": "npm:21.1.7"
