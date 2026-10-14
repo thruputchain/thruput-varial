@@ -2,7 +2,7 @@ import type {
   WalletProvider,
   WalletSession,
   ProviderRequest,
-} from "@groundhogchain/client/provider";
+} from "@thruputchain/client/provider";
 import {
   THRUPUT_REQUEST_CHANNEL,
   THRUPUT_RESPONSE_CHANNEL,

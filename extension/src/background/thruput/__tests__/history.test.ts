@@ -2,7 +2,7 @@ import { loadThruputHistory, parseHistoryCursors } from "../history";
 import { HOG_TOKEN } from "thruput/networks";
 import { mergeThruputHistory } from "thruput/history";
 import { ThruputHistoryKind } from "thruput/types";
-import { sha256Hash, blockHeight } from "@groundhogchain/protocol";
+import { sha256Hash, blockHeight } from "@thruputchain/protocol";
 
 const owner = `0x${"11".repeat(32)}`;
 const hash = sha256Hash(new Uint8Array(32).fill(1));

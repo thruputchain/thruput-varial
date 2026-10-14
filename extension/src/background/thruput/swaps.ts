@@ -5,9 +5,9 @@ import {
   parseUnits,
   toHex0x,
   type Transaction,
-} from "@groundhogchain/client";
-import type { WalletAccount } from "@groundhogchain/client/provider";
-import { ExecResult } from "@groundhogchain/protocol";
+} from "@thruputchain/client";
+import type { WalletAccount } from "@thruputchain/client/provider";
+import { ExecResult } from "@thruputchain/protocol";
 import { getSwapDeployments, swapDeploymentKey } from "thruput/swap/deployment";
 import { quoteExactInput } from "thruput/swap/quote";
 import { isSwapTerminal, blocksSwap } from "thruput/swap/record";

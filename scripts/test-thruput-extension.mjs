@@ -6,7 +6,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { chromium } from "@playwright/test";
 import {
-  createGroundhogClient,
+  createThruputClient,
   HttpTransport,
   prepareTransaction,
   defaultWalletAdapter,
@@ -18,20 +18,20 @@ import {
   ExecResult,
   deriveEntrypointID,
   prepareContractDeployment,
-} from "@groundhogchain/client";
+} from "@thruputchain/client";
 import {
   defineContractMethod,
   createContractCodecContext,
   ContractTypeKind,
-} from "@groundhogchain/client/contract";
-import { ERC20, DefaultWallet } from "@groundhogchain/client/contracts";
-import { verifySignTransactionResult } from "@groundhogchain/client/provider";
+} from "@thruputchain/client/contract";
+import { ERC20, DefaultWallet } from "@thruputchain/client/contracts";
+import { verifySignTransactionResult } from "@thruputchain/client/provider";
 import {
   AuthClaimType,
   CryptographicScheme,
   ed25519PublicKey,
   gasAmount,
-} from "@groundhogchain/protocol";
+} from "@thruputchain/protocol";
 
 // Disposable browser profile and test funds only. Never use a user's wallet.
 const hosted = process.argv.includes("--devnet");
@@ -68,7 +68,7 @@ node?.stdout.on("data", (chunk) => {
 node?.stderr.on("data", (chunk) => {
   nodeLog = (nodeLog + chunk).slice(-16000);
 });
-const client = await createGroundhogClient({
+const client = await createThruputClient({
   transport: new HttpTransport(
     hosted ? "https://rpc.thruput.network" : "http://127.0.0.1:9545",
     { timeoutMs: hosted ? 15000 : 2000 },

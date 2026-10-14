@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import {
-  createGroundhogClient,
+  createThruputClient,
   localnet,
   HttpTransport,
   createPubkeyAccount,
@@ -22,9 +22,9 @@ import {
   addressFromHex,
   toHex0x,
   parseUnits,
-} from "@groundhogchain/client";
-import { ERC20 } from "@groundhogchain/client/contracts";
-import { gasAmount } from "@groundhogchain/protocol";
+} from "@thruputchain/client";
+import { ERC20 } from "@thruputchain/client/contracts";
+import { gasAmount } from "@thruputchain/protocol";
 import {
   swapStateDirectory,
   swapFixturePointer,
@@ -108,7 +108,7 @@ if (command === "start") {
     signer: new PrivateKeySigner(new Uint8Array(key)),
   });
   key.fill(0);
-  const client = await createGroundhogClient({
+  const client = await createThruputClient({
     cluster: localnet({ rpcUrl: state.rpcUrl }),
     transport: new HttpTransport(state.rpcUrl),
   });

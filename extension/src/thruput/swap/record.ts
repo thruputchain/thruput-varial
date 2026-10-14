@@ -1,14 +1,14 @@
 import {
   parseWalletHex32,
   parseSignedTransactionHex,
-} from "@groundhogchain/client/provider";
+} from "@thruputchain/client/provider";
 import {
   deserializeSignedTransaction,
   fromHex0x,
   hashSignedTransaction,
   toHex0x,
   serializeTransaction,
-} from "@groundhogchain/client";
+} from "@thruputchain/client";
 import { swapInvocation, processingInvocation } from "./invocations";
 import { parseSwapDeployment } from "./deployment";
 import { SwapPhase, type SwapRecord, type SwapDeployment } from "./types";

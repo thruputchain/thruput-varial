@@ -1,10 +1,7 @@
 import { StrKey } from "stellar-sdk";
-import { derivePubkeyAccountAddress, toHex0x } from "@groundhogchain/client";
-import {
-  CryptographicScheme,
-  ed25519PublicKey,
-} from "@groundhogchain/protocol";
-import type { WalletAccount } from "@groundhogchain/client/provider";
+import { derivePubkeyAccountAddress, toHex0x } from "@thruputchain/client";
+import { CryptographicScheme, ed25519PublicKey } from "@thruputchain/protocol";
+import type { WalletAccount } from "@thruputchain/client/provider";
 import type { Account } from "@shared/api/types";
 
 /** One signer can control distinct addresses on Stellar and Thruput. */

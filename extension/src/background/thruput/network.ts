@@ -1,18 +1,18 @@
 import {
-  createGroundhogClient,
+  createThruputClient,
   HttpTransport,
   toHex0x,
   type Transaction,
-  type CoreGroundhogClient,
-} from "@groundhogchain/client";
+  type CoreThruputClient,
+} from "@thruputchain/client";
 import {
   WalletProviderError,
   type WalletAccount,
-} from "@groundhogchain/client/provider";
+} from "@thruputchain/client/provider";
 import type {
   Transport,
   TransportRequestOptions,
-} from "@groundhogchain/client/transport";
+} from "@thruputchain/client/transport";
 import semver from "semver";
 import {
   THRUPUT_NETWORKS,
@@ -20,7 +20,7 @@ import {
 } from "thruput/networks";
 
 export const requireThruputCompatibility = async (
-  client: Pick<CoreGroundhogClient, "getVersion">,
+  client: Pick<CoreThruputClient, "getVersion">,
 ) => {
   const version = await client.getVersion();
   if (
@@ -36,7 +36,7 @@ export const requireThruputCompatibility = async (
 
 /** Never learn a new signing identity implicitly from an RPC response. */
 export const connectThruput = async (selection: ThruputNetworkSelection) => {
-  const client = await createGroundhogClient({
+  const client = await createThruputClient({
     transport: new HttpTransport(THRUPUT_NETWORKS[selection.network].rpcUrl, {
       timeoutMs: 15000,
     }),
@@ -95,7 +95,7 @@ export const simulateThruput = async (
       );
     },
   };
-  const client = await createGroundhogClient({ transport });
+  const client = await createThruputClient({ transport });
   return client.view({
     contract: transaction.invocation.invoked_address,
     entrypoint: transaction.invocation.entrypoint,

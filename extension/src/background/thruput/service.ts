@@ -1,13 +1,13 @@
 import browser from "webextension-polyfill";
 import {
   addressFromHex,
-  createGroundhogClient,
+  createThruputClient,
   deserializeSignedTransaction,
   fromHex0x,
   hashFromHex,
   HttpTransport,
   toHex0x,
-} from "@groundhogchain/client";
+} from "@thruputchain/client";
 import {
   parseProviderRequest,
   parseWalletHex32,
@@ -16,9 +16,9 @@ import {
   type ProviderRequest,
   type WalletSession,
   type WalletProviderErrorCode,
-} from "@groundhogchain/client/provider";
-import { ExecResult } from "@groundhogchain/protocol";
-import { requestAirdrop } from "@groundhogchain/client/actions";
+} from "@thruputchain/client/provider";
+import { ExecResult } from "@thruputchain/protocol";
+import { requestAirdrop } from "@thruputchain/client/actions";
 
 import {
   SERVICE_TYPES,
@@ -711,7 +711,7 @@ const ui = async (
     const network = requestText(message.network) as ThruputNetwork;
     if (!Object.values(ThruputNetwork).includes(network))
       throw new WalletProviderError(-32602, "Unsupported network");
-    const client = await createGroundhogClient({
+    const client = await createThruputClient({
       transport: new HttpTransport(THRUPUT_NETWORKS[network].rpcUrl, {
         timeoutMs: 15000,
       }),

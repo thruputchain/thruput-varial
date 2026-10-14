@@ -4,7 +4,7 @@ import {
   serializeSignedTransaction,
   hashSignedTransaction,
   toHex0x,
-} from "@groundhogchain/client";
+} from "@thruputchain/client";
 import {
   CryptographicScheme,
   ed25519PublicKey,
@@ -12,8 +12,8 @@ import {
   networkHash,
   sha256Hash,
   type Transaction,
-} from "@groundhogchain/protocol";
-import { WalletProviderError } from "@groundhogchain/client/provider";
+} from "@thruputchain/protocol";
+import { WalletProviderError } from "@thruputchain/client/provider";
 
 import { buildStore } from "background/store";
 import {

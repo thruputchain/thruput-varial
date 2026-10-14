@@ -1,5 +1,5 @@
 import browser from "webextension-polyfill";
-import { WalletProviderError } from "@groundhogchain/client/provider";
+import { WalletProviderError } from "@thruputchain/client/provider";
 
 export type ThruputSender = browser.Runtime.MessageSender & {
   documentId?: string;

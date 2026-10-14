@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { Button, Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
-import { formatUnits, parseUnits } from "@groundhogchain/client";
+import { formatUnits, parseUnits } from "@thruputchain/client";
 import { thruputRequest } from "popup/helpers/thruput";
 import { ThruputUiAction } from "thruput/types";
 import { blocksSwap } from "thruput/swap/record";

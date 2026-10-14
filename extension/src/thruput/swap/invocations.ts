@@ -1,5 +1,5 @@
-import { addressFromHex, defaultWalletAdapter } from "@groundhogchain/client";
-import { gasAmount } from "@groundhogchain/protocol";
+import { addressFromHex, defaultWalletAdapter } from "@thruputchain/client";
+import { gasAmount } from "@thruputchain/protocol";
 import { ERC20 } from "./generated/erc20";
 import { SwapRouter } from "./generated/swap-router";
 import { SwapDriver } from "./generated/swap-driver";

@@ -2,7 +2,7 @@ import {
   parseWalletHex32,
   parseWalletNetworkHash,
   parseSignedTransactionHex,
-} from "@groundhogchain/client/provider";
+} from "@thruputchain/client/provider";
 import {
   ThruputNetwork,
   THRUPUT_NETWORKS,

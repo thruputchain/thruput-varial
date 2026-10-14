@@ -1,13 +1,13 @@
-import { toHex0x, formatUnits, type Transaction } from "@groundhogchain/client";
-import { DefaultWallet, ERC20 } from "@groundhogchain/client/contracts";
-import { deriveContractAddress } from "@groundhogchain/client/contract";
+import { toHex0x, formatUnits, type Transaction } from "@thruputchain/client";
+import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
+import { deriveContractAddress } from "@thruputchain/client/contract";
 import {
   assertWalletTransaction,
   parseTransactionHex,
   WalletProviderError,
   type WalletAccount,
-} from "@groundhogchain/client/provider";
-import { codec, serialize, sha256Hash } from "@groundhogchain/protocol";
+} from "@thruputchain/client/provider";
+import { codec, serialize, sha256Hash } from "@thruputchain/protocol";
 import { toProviderAccount } from "./accounts";
 import type { ThruputToken } from "./networks";
 

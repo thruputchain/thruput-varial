@@ -1,9 +1,9 @@
-import { addressFromHex, fromHex0x, toHex0x } from "@groundhogchain/client";
-import { groundhog_erc20_if } from "@groundhogchain/client/contracts";
+import { addressFromHex, fromHex0x, toHex0x } from "@thruputchain/client";
+import { groundhog_erc20_if } from "@thruputchain/client/contracts";
 import {
   WalletProviderError,
   parseWalletHex32,
-} from "@groundhogchain/client/provider";
+} from "@thruputchain/client/provider";
 import type { ThruputToken } from "thruput/networks";
 import {
   ThruputHistoryKind,

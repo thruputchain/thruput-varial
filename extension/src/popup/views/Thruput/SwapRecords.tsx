@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Button } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
-import { formatUnits } from "@groundhogchain/client";
+import { formatUnits } from "@thruputchain/client";
 import { thruputRequest } from "popup/helpers/thruput";
 import { ThruputUiAction } from "thruput/types";
 import { isSwapTerminal } from "thruput/swap/record";

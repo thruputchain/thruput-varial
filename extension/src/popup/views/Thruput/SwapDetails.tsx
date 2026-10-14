@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { formatUnits } from "@groundhogchain/client";
+import { formatUnits } from "@thruputchain/client";
 import {
   SWAP_EXECUTION_BUDGET,
   QUEUE_EXECUTION_BUDGET,

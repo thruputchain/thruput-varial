@@ -3,8 +3,8 @@ import {
   createPubkeyAccount,
   PrivateKeySigner,
   toHex0x,
-} from "@groundhogchain/client";
-import { parseWalletAccount } from "@groundhogchain/client/provider";
+} from "@thruputchain/client";
+import { parseWalletAccount } from "@thruputchain/client/provider";
 import { thruputAccount } from "../accounts";
 
 describe("Thruput identity for Freighter software keys", () => {

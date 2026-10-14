@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, CopyText } from "@stellar/design-system";
 import { QRCodeSVG } from "qrcode.react";
-import { formatUnits } from "@groundhogchain/client";
+import { formatUnits } from "@thruputchain/client";
 import { useNavigate } from "react-router-dom";
 import { View } from "popup/basics/layout/View";
 import { ROUTES } from "popup/constants/routes";

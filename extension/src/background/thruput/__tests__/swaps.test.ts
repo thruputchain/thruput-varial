@@ -8,15 +8,15 @@ import {
   serializeSignedTransaction,
   hashSignedTransaction,
   toHex0x,
-  type GroundhogClient,
-} from "@groundhogchain/client";
+  type ThruputClient,
+} from "@thruputchain/client";
 import {
   blockHeight,
   gasAmount,
   networkHash,
   sha256Hash,
   ExecResult,
-} from "@groundhogchain/protocol";
+} from "@thruputchain/protocol";
 import { thruputAccount } from "thruput/accounts";
 import { ThruputOutcome } from "thruput/types";
 import { ThruputNetwork } from "thruput/networks";
@@ -108,13 +108,13 @@ const fixture = () => {
       committed.has(toHex0x(hash)) ? receipt(hash) : null,
     ),
     getTransactionStatus: jest.fn<
-      ReturnType<GroundhogClient["getTransactionStatus"]>,
-      Parameters<GroundhogClient["getTransactionStatus"]>
+      ReturnType<ThruputClient["getTransactionStatus"]>,
+      Parameters<ThruputClient["getTransactionStatus"]>
     >(async () => ({ status: "unknown" })),
   };
   const deps = {
     deployments: jest.fn(() => [structuredClone(deployment)]),
-    connect: jest.fn(async () => client as unknown as GroundhogClient),
+    connect: jest.fn(async () => client as unknown as ThruputClient),
     snapshot: jest.fn(async () => ({
       height: 1n,
       reserves: [1000000n, 1000000n] as const,

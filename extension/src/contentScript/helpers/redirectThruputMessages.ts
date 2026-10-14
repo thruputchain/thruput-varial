@@ -1,5 +1,5 @@
 import browser from "webextension-polyfill";
-import { parseProviderRequest } from "@groundhogchain/client/provider";
+import { parseProviderRequest } from "@thruputchain/client/provider";
 import { EXTERNAL_SERVICE_TYPES } from "@shared/constants/services";
 import {
   THRUPUT_REQUEST_CHANNEL,

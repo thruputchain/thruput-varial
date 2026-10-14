@@ -4,12 +4,12 @@ import { execFileSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import {
-  createGroundhogClient,
+  createThruputClient,
   HttpTransport,
   addressFromHex,
   hashFromHex,
-} from "@groundhogchain/client";
-import { ERC20 } from "@groundhogchain/client/contracts";
+} from "@thruputchain/client";
+import { ERC20 } from "@thruputchain/client/contracts";
 import { testExternalSwapApp } from "./helpers/thruput-swap-app.mjs";
 import {
   swapStateDirectory,
@@ -91,7 +91,7 @@ try {
     [join(root, "scripts/thruput-swap-fixture.mjs"), "fund", address],
     { stdio: "inherit" },
   );
-  const client = await createGroundhogClient({
+  const client = await createThruputClient({
     transport: new HttpTransport(fixture.rpcUrl),
   });
   const balance = async (token, minHeight = 0n) => {

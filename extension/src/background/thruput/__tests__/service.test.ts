@@ -11,14 +11,14 @@ import {
   signTransaction,
   hashSignedTransaction,
   toHex0x,
-} from "@groundhogchain/client";
-import { ERC20 } from "@groundhogchain/client/contracts";
+} from "@thruputchain/client";
+import { ERC20 } from "@thruputchain/client/contracts";
 import {
   blockHeight,
   gasAmount,
   networkHash,
   sha256Hash,
-} from "@groundhogchain/protocol";
+} from "@thruputchain/protocol";
 import {
   EXTERNAL_SERVICE_TYPES,
   SERVICE_TYPES,

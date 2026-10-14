@@ -50,7 +50,7 @@ Upstream baseline: `a701189d930bee1c75ba2c50059e158197ae17c3` (`master`). Local
 
 Initial dependency qualification uses client 0.17.0 and protocol 0.13.0. The
 GitHub Packages scope requires a read-packages token supplied through
-`GROUNDHOG_NPM_TOKEN`; credentials must not enter tracked files.
+`THRUPUT_NPM_TOKEN`; credentials must not enter tracked files.
 
 Build the public Stellar SDK before the full Jest suite, as the Node compatibility
 test imports its compiled package. Use Corepack when the local Yarn shim is not

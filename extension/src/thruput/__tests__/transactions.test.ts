@@ -6,14 +6,14 @@ import {
   PrivateKeySigner,
   serializeTransaction,
   toHex0x,
-} from "@groundhogchain/client";
-import { DefaultWallet, ERC20 } from "@groundhogchain/client/contracts";
+} from "@thruputchain/client";
+import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
 import {
   blockHeight,
   contractAddress,
   contractEntrypointID,
   gasAmount,
-} from "@groundhogchain/protocol";
+} from "@thruputchain/protocol";
 import { thruputAccount } from "../accounts";
 import { inspectThruputTransaction } from "../transactions";
 

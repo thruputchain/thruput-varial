@@ -3,12 +3,12 @@ import {
   fromHex0x,
   toHex0x,
   prepareTransaction,
-  type CoreGroundhogClient,
+  type CoreThruputClient,
   type ContractViewOutcome,
   type TransactionReceipt,
-} from "@groundhogchain/client";
+} from "@thruputchain/client";
 import { ERC20, ERC20Metadata } from "thruput/swap/generated/erc20";
-import type { WalletAccount } from "@groundhogchain/client/provider";
+import type { WalletAccount } from "@thruputchain/client/provider";
 import { SwapFactory } from "thruput/swap/generated/swap-factory";
 import { SwapHandler, swap_if } from "thruput/swap/generated/swap-handler";
 import { batch_driver } from "thruput/swap/generated/swap-driver";
@@ -28,7 +28,7 @@ const value = <T>(result: ContractViewOutcome<T, unknown>): T => {
 };
 
 export const readSwapSnapshot = async (
-  client: CoreGroundhogClient,
+  client: CoreThruputClient,
   deployment: SwapDeployment,
   owner: string,
   inputIndex: 0 | 1,
@@ -120,7 +120,7 @@ export const readSwapSnapshot = async (
 };
 
 export const prepareSwapEnqueue = async (
-  client: CoreGroundhogClient,
+  client: CoreThruputClient,
   account: WalletAccount,
   quote: SwapQuote,
 ) => {
@@ -131,7 +131,7 @@ export const prepareSwapEnqueue = async (
 };
 
 export const prepareSwapCrank = (
-  client: CoreGroundhogClient,
+  client: CoreThruputClient,
   account: WalletAccount,
   deployment: SwapDeployment,
 ) =>
@@ -155,7 +155,7 @@ export const queuedRequestId = (
 
 // Scan retained history by request ID. An empty/partial scan never proves success.
 export const observeSwapExecution = async (
-  client: CoreGroundhogClient,
+  client: CoreThruputClient,
   record: SwapRecord,
 ): Promise<Partial<SwapRecord>> => {
   if (!record.requestId || record.receiptHeight === undefined) return {};

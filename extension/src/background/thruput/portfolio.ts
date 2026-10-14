@@ -6,15 +6,15 @@ import {
   serializeTransaction,
   toHex0x,
   fromHex0x,
-} from "@groundhogchain/client";
-import { ERC20, ERC20Metadata } from "@groundhogchain/client/contracts";
+} from "@thruputchain/client";
+import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
 import {
   AuthClaimType,
   CryptographicScheme,
   ed25519PublicKey,
   gasAmount,
-} from "@groundhogchain/protocol";
-import type { WalletAccount } from "@groundhogchain/client/provider";
+} from "@thruputchain/protocol";
+import type { WalletAccount } from "@thruputchain/client/provider";
 import { HOG_ADDRESS, type ThruputToken } from "thruput/networks";
 import type { ThruputBalance } from "thruput/types";
 import type { connectThruput } from "./network";

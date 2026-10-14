@@ -3632,47 +3632,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@groundhogchain/client@npm:0.17.0":
-  version: 0.17.0
-  resolution: "@groundhogchain/client@npm:0.17.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40groundhogchain%2Fclient%2F0.17.0%2Fc87b77409d467f2bee1c6161a052e347d6dca447"
-  dependencies:
-    "@groundhogchain/contract-spec": "npm:0.13.0"
-    "@groundhogchain/protocol": "npm:0.13.0"
-    "@groundhogchain/xdr": "npm:0.13.0"
-    "@noble/ed25519": "npm:^3.1.0"
-    "@noble/hashes": "npm:^2.2.0"
-    smol-toml: "npm:1.8.0"
-  checksum: 10c0/34f53074e9b9bbe4291b8be48ac1af18a85ae429757d06b1073bc979d68379642fe28094eac4d432657527d080de548db8c7ad53425afdd3f1dcae0dd6713b73
-  languageName: node
-  linkType: hard
-
-"@groundhogchain/contract-spec@npm:0.13.0":
-  version: 0.13.0
-  resolution: "@groundhogchain/contract-spec@npm:0.13.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40groundhogchain%2Fcontract-spec%2F0.13.0%2F336b205f514844c78aef18395712a59fdd958a7a"
-  dependencies:
-    "@groundhogchain/protocol": "npm:0.13.0"
-    "@groundhogchain/xdr": "npm:0.13.0"
-  checksum: 10c0/d3fd30af06e30d39766085b6bcd637f02b078943ce0f2416542d8dbcbf85b3eb663fc3e5cb37e01338cefc420052fc98ed19c9c7bee91d2c70ca906fcc34f66f
-  languageName: node
-  linkType: hard
-
-"@groundhogchain/protocol@npm:0.13.0":
-  version: 0.13.0
-  resolution: "@groundhogchain/protocol@npm:0.13.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40groundhogchain%2Fprotocol%2F0.13.0%2F281be8f89928e593e3c05b287dcb6c31d0455741"
-  dependencies:
-    "@groundhogchain/xdr": "npm:0.13.0"
-    "@noble/hashes": "npm:2.2.0"
-  checksum: 10c0/cb92b7f1a310247cc073a6cb7e45f5ce62e9c4bff8962a0a679f1db2fc23aa76fa3e47019bdcd366bb2ceb31c897514ac2d81d970cded61fda4ff3ab2fdee01e
-  languageName: node
-  linkType: hard
-
-"@groundhogchain/xdr@npm:0.13.0":
-  version: 0.13.0
-  resolution: "@groundhogchain/xdr@npm:0.13.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40groundhogchain%2Fxdr%2F0.13.0%2F0fd06b74872234b3aec13b813ab66d9fc9808751"
-  checksum: 10c0/fd2d1471bd92820c9b9f67422a37c7fff0282693a8fee162e98ccf59f762e28c3710482c353426cc8719c79011a15a5a609099e84b522df2350e730a340a7adf
-  languageName: node
-  linkType: hard
-
 "@gulpjs/to-absolute-glob@npm:^4.0.0":
   version: 4.0.0
   resolution: "@gulpjs/to-absolute-glob@npm:4.0.0"
@@ -6428,6 +6387,46 @@ __metadata:
   peerDependencies:
     "@testing-library/dom": ">=7.21.4"
   checksum: 10c0/75fea130a52bf320d35d46ed54f3eec77e71a56911b8b69a3fe29497b0b9947b2dc80d30f04054ad4ce7f577856ae3e5397ea7dff0ef14944d3909784c7a93fe
+  languageName: node
+  linkType: hard
+
+"@thruputchain/client@npm:0.18.0":
+  version: 0.18.0
+  resolution: "@thruputchain/client@npm:0.18.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fclient%2F0.18.0%2F7d905dbeac88c382804cfa8e89aa0fe760da99e7"
+  dependencies:
+    "@noble/ed25519": "npm:^3.1.0"
+    "@noble/hashes": "npm:^2.2.0"
+    "@thruputchain/contract-spec": "npm:0.15.0"
+    "@thruputchain/protocol": "npm:0.15.0"
+    "@thruputchain/xdr": "npm:0.15.0"
+  checksum: 10c0/04b64811ebcd0e3e4904ebee79dc813d227764e796b3eef3920feded29c6a89298958f77ac54129d4ad1dd1410d7506f4c41c65706482c701fbc8f6a8abc155f
+  languageName: node
+  linkType: hard
+
+"@thruputchain/contract-spec@npm:0.15.0":
+  version: 0.15.0
+  resolution: "@thruputchain/contract-spec@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fcontract-spec%2F0.15.0%2F747111b9cbd267ac6b777398f193892224f068f3"
+  dependencies:
+    "@thruputchain/protocol": "npm:0.15.0"
+    "@thruputchain/xdr": "npm:0.15.0"
+  checksum: 10c0/cc8e91d8796b463237d34551f9e1c54f9094582a8c776e47e4aebc18f078035b13936ad3dde3a034d3da986ea1140be6b38161107abebda080f19765b93d5865
+  languageName: node
+  linkType: hard
+
+"@thruputchain/protocol@npm:0.15.0":
+  version: 0.15.0
+  resolution: "@thruputchain/protocol@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fprotocol%2F0.15.0%2F072fd8ac5d647b863e7fb67abbe58f2bbd959a9a"
+  dependencies:
+    "@noble/hashes": "npm:2.2.0"
+    "@thruputchain/xdr": "npm:0.15.0"
+  checksum: 10c0/17f61d98406636f912741d0beede8c767997430f62b365353998ecd503b78dd3f6ea261db207440a167fdf6961c1ab971d5b7ce2707d2a42539de90e6d027ff0
+  languageName: node
+  linkType: hard
+
+"@thruputchain/xdr@npm:0.15.0":
+  version: 0.15.0
+  resolution: "@thruputchain/xdr@npm:0.15.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fxdr%2F0.15.0%2Fa4988e034ef7520c89481de2597bffd20700acc8"
+  checksum: 10c0/6a2e0e807b11fe4c07186d25f2bc2f406204c6b64c9a2dbe7d2626f7f3225f5ad331218266ec59bf2f1472e3dfac2f1e2a3793fc2ac89bb0f486cbdc5503c809
   languageName: node
   linkType: hard
 
@@ -12333,8 +12332,6 @@ __metadata:
   dependencies:
     "@amplitude/analytics-browser": "npm:2.44.4"
     "@amplitude/experiment-js-client": "npm:1.21.2"
-    "@groundhogchain/client": "npm:0.17.0"
-    "@groundhogchain/protocol": "npm:0.13.0"
     "@lavamoat/allow-scripts": "npm:5.1.0"
     "@ledgerhq/hw-app-str": "npm:7.7.4"
     "@ledgerhq/hw-transport-webhid": "npm:6.35.4"
@@ -12353,6 +12350,8 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.3.1"
     "@testing-library/react": "npm:16.3.2"
     "@testing-library/user-event": "npm:14.6.1"
+    "@thruputchain/client": "npm:0.18.0"
+    "@thruputchain/protocol": "npm:0.15.0"
     "@types/chrome": "npm:0.1.43"
     "@types/js-yaml": "npm:4.0.9"
     "@types/jsdom": "npm:21.1.7"
@@ -22019,13 +22018,6 @@ __metadata:
   version: 4.2.0
   resolution: "smart-buffer@npm:4.2.0"
   checksum: 10c0/a16775323e1404dd43fabafe7460be13a471e021637bc7889468eb45ce6a6b207261f454e4e530a19500cc962c4cc5348583520843b363f4193cee5c00e1e539
-  languageName: node
-  linkType: hard
-
-"smol-toml@npm:1.8.0":
-  version: 1.8.0
-  resolution: "smol-toml@npm:1.8.0"
-  checksum: 10c0/4e01dbfb7c7af142176b037ebedaccccafb8229cc873feaa47c184ee31073d86e30b4b1b0fe9a5a6d083ed3ce21615eda9e81d1f5d779ad8b2e2e9459b900aea
   languageName: node
   linkType: hard
 
