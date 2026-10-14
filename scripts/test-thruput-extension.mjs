@@ -18,6 +18,7 @@ import {
   ExecResult,
   deriveEntrypointID,
   prepareContractDeployment,
+  pubkeyAccountPreimage,
 } from "@thruputchain/client";
 import {
   defineContractMethod,
@@ -233,9 +234,12 @@ try {
   const imported = (await callWallet("state")).accounts.find(
     (item) =>
       item.address ===
-      "0x78f75ea743648e5cba16f3d49314d7b17a7e96fa80d49811218713df036c63d6",
+      "0x239d7857a310629019f15816cfd0fbb95e1efd091e39ad9eb5eed69a5bc49569",
   );
-  assert.ok(imported, "prototype import recovers the original address");
+  assert.ok(
+    imported,
+    "prototype import recovers the key-hash pubkey-account address",
+  );
   assert.equal(imported.importSource.derivationPath, "m/44'/1'/0'");
   assert.equal(
     originalBackup === (await backup()),
@@ -448,13 +452,13 @@ try {
     address: addressFromHex(account.address),
     authClaim: {
       claim_type: AuthClaimType.kPubkeySignature,
-      pubkey_preimage: {
-        pubkey: {
+      pubkey_preimage: pubkeyAccountPreimage(
+        {
           scheme: CryptographicScheme.Ed25519,
           ed25519: ed25519PublicKey(fromHex0x(account.publicKey)),
         },
-        nonce: 0n,
-      },
+        0n,
+      ),
     },
   };
   const approveAndSubmit = async (transaction, expectSuccess = true) => {
