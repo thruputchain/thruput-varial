@@ -1,0 +1,84 @@
+.ThruputSwap {
+  &__amount-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: 1rem;
+    background: var(--sds-clr-gray-03);
+  }
+  &__amount-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    input {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  &__quote-status {
+    color: var(--sds-clr-gray-11);
+    font-size: 0.875rem;
+    &:empty {
+      display: none;
+    }
+  }
+  &__settings {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  &__details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  &__direction {
+    align-self: center;
+    display: flex;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sds-clr-gray-03);
+    color: var(--sds-clr-lilac-11);
+    padding: 0.5rem;
+    cursor: pointer;
+  }
+  &__record {
+    border-top: 1px solid var(--sds-clr-gray-06);
+    padding-top: 1rem;
+  }
+}
+
+.Thruput .ThruputSwap input.ThruputSwap__amount-input {
+  font-size: 1.5rem;
+}
+
+.Thruput .ThruputSwap__amount-row select {
+  width: auto;
+  max-width: 45%;
+}
+
+.Thruput .ThruputSwap__settings {
+  label {
+    white-space: nowrap;
+  }
+  select {
+    width: auto;
+    min-width: 6rem;
+  }
+}
+
+.Thruput .ThruputSwap__details > dl {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+  dt,
+  dd {
+    margin: 0;
+  }
+  dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+}
