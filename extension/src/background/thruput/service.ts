@@ -53,7 +53,12 @@ import {
   simulateThruput,
   requireThruputCompatibility,
 } from "./network";
-import { THRUPUT_STORAGE_KEY, ThruputStore } from "./storage";
+import {
+  migrateLegacyThruputStorage,
+  THRUPUT_LEGACY_STORAGE_KEY,
+  THRUPUT_STORAGE_KEY,
+  ThruputStore,
+} from "./storage";
 import {
   requestRecord,
   requestText,
@@ -89,8 +94,16 @@ interface Pending {
 }
 
 const store = new ThruputStore({
-  read: async () =>
-    (await browser.storage.local.get(THRUPUT_STORAGE_KEY))[THRUPUT_STORAGE_KEY],
+  read: async () => {
+    const saved = await browser.storage.local.get([
+      THRUPUT_STORAGE_KEY,
+      THRUPUT_LEGACY_STORAGE_KEY,
+    ]);
+    return (
+      saved[THRUPUT_STORAGE_KEY] ??
+      migrateLegacyThruputStorage(saved[THRUPUT_LEGACY_STORAGE_KEY])
+    );
+  },
   write: async (value) =>
     browser.storage.local.set({ [THRUPUT_STORAGE_KEY]: value }),
 });
