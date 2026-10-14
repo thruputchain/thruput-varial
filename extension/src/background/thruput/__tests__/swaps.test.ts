@@ -18,6 +18,7 @@ import {
   ExecResult,
 } from "@groundhogchain/protocol";
 import { thruputAccount } from "thruput/accounts";
+import { ThruputOutcome } from "thruput/types";
 import { ThruputNetwork } from "thruput/networks";
 import {
   SwapPhase,
@@ -106,7 +107,10 @@ const fixture = () => {
     getTransactionReceipt: jest.fn(async (hash) =>
       committed.has(toHex0x(hash)) ? receipt(hash) : null,
     ),
-    getTransactionStatus: jest.fn(async () => ({ status: "unknown" as const })),
+    getTransactionStatus: jest.fn<
+      ReturnType<GroundhogClient["getTransactionStatus"]>,
+      Parameters<GroundhogClient["getTransactionStatus"]>
+    >(async () => ({ status: "unknown" })),
   };
   const deps = {
     deployments: jest.fn(() => [structuredClone(deployment)]),
@@ -171,6 +175,53 @@ beforeEach(() => {
 });
 
 describe("native Thruput swap authorization and recovery", () => {
+  it.each([false, true])(
+    "marks invalid outgoing transactions failed (processing: %s)",
+    async (processing) => {
+      const f = fixture();
+      const send = f.client.sendTransaction.getMockImplementation()!;
+      f.client.sendTransaction.mockImplementation(async (tx) => {
+        if (!processing || f.deps.crank.mock.calls.length)
+          throw new Error("Submission outcome unknown");
+        return send(tx);
+      });
+      const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+      const pending = await f.engine.confirm(
+        deployment,
+        wire,
+        quote.id,
+        1,
+        f.authorize,
+      );
+      expect(pending.phase).toBe(
+        processing ? SwapPhase.PROCESSING_UNKNOWN : SwapPhase.ENQUEUE_UNKNOWN,
+      );
+      const hash = processing
+        ? pending.processingHashes[0]
+        : pending.enqueueHash;
+      expect(
+        f.disk().outgoing.find((item) => item.hash === hash)?.outcome,
+      ).toBe(ThruputOutcome.UNKNOWN);
+      f.client.getTransactionStatus.mockResolvedValue({
+        status: "invalid",
+        reason: "Transaction expired",
+      });
+      f.deps.execution.mockResolvedValue({});
+      const observed = await f.engine.observe(quote.id);
+      expect(observed.phase).toBe(
+        processing ? SwapPhase.QUEUED : SwapPhase.FAILED,
+      );
+      expect(
+        f.disk().outgoing.find((item) => item.hash === hash)?.outcome,
+      ).toBe(ThruputOutcome.FAILED);
+      expect(
+        f
+          .disk()
+          .outgoing.some((item) => item.outcome === ThruputOutcome.UNKNOWN),
+      ).toBe(false);
+    },
+  );
+
   it("selects and executes the configured pool for the requested token pair", async () => {
     const f = fixture();
     const other: SwapDeployment = {

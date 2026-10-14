@@ -541,13 +541,22 @@ export class ThruputSwaps {
         );
       } else {
         const status = await client.getTransactionStatus(hashFromHex(tx.hash));
-        if (status.status === "invalid")
+        if (status.status === "invalid") {
+          await this.store.update((next) => {
+            const outgoing = next.outgoing.find(
+              (item) =>
+                item.hash === tx.hash &&
+                item.networkHash === record.quote.deployment.networkHash,
+            );
+            if (outgoing) outgoing.outcome = ThruputOutcome.FAILED;
+          });
           record = await this.patch(record, {
             phase: processing ? SwapPhase.QUEUED : SwapPhase.FAILED,
             diagnostic: processing
               ? "Queue processing failed. Review processing to retry."
               : "Swap submission failed",
           });
+        }
       }
     }
     if (record.requestId && !isSwapTerminal(record)) {
