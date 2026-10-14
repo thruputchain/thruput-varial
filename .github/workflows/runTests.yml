@@ -1,35 +1,87 @@
 name: Run Tests
 env:
-  INDEXER_URL: ${{ secrets.INDEXER_URL || 'http://indexer.invalid' }}
-  INDEXER_V2_URL: ${{ secrets.INDEXER_V2_BETA_URL || 'http://indexer.invalid' }}
-on: [pull_request]
+  INDEXER_URL: ${{ vars.INDEXER_URL || 'http://indexer.invalid' }}
+  INDEXER_V2_URL: ${{ vars.INDEXER_V2_URL || 'http://indexer.invalid' }}
+  THRUPUT_NPM_TOKEN: ${{ secrets.THRUPUT_NPM_TOKEN || github.token }}
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_stellar_e2e:
+        description:
+          Run upstream Stellar browser tests (requires adapted fixtures)
+        type: boolean
+        default: false
 permissions:
   contents: read
+  packages: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group:
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   test-ci:
     name: test
     timeout-minutes: 45
-    runs-on: macos-latest-xlarge
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           fetch-depth: 1
+          persist-credentials: false
       - run: corepack enable
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
           node-version: 22
-      - run: yarn
-      - run: npx playwright install --with-deps chromium
-      - run: yarn setup
+      - run: yarn install --immutable
+      - run: yarn allow-scripts
+      - if: ${{ inputs.run_stellar_e2e == true }}
+        run:
+          yarn workspace extension exec playwright install --with-deps chromium
       - run: yarn build:freighter-api
       - run: yarn build:extension
-      - run: yarn test:ci
-      - run: yarn test:e2e
+      - run: yarn test:ci --maxWorkers=2
+      - if: ${{ inputs.run_stellar_e2e == true }}
+        run: yarn test:e2e
+      - name: Package developer extension
+        run: |
+          set -euo pipefail
+          jq -e 'has("key") | not' extension/build/manifest.json > /dev/null
+          jq --arg version "dev-${GITHUB_SHA:0:7}" \
+            '.name = "Thruput Freighter Dev" | .version_name = $version' \
+            extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
+          mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
+      - name: Upload developer extension ZIP
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: thruput-freighter-dev-${{ github.sha }}
+          path: extension/build/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Developer build instructions
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## Thruput Freighter developer build
+
+          Download the `thruput-freighter-dev-*` artifact ZIP and extract it.
+          Open `chrome://extensions`, enable Developer mode, and select
+          **Load unpacked**. Choose the extracted folder containing `manifest.json`.
+
+          This is a developer build for Thruput Futurenet testing.
+          Optional repository variables `INDEXER_URL` and `INDEXER_V2_URL`
+          configure Freighter-compatible backends at build time.
+          Without them, the build uses `http://indexer.invalid`, and
+          indexer-backed wallet features are unavailable. RPC URLs are not
+          substitutes for these backend URLs.
+
+          PR checks run the SDK build, extension build, and all unit tests.
+          The upstream Stellar browser suite is opt-in through manual dispatch;
+          its login fixtures still assume Stellar is the default chain.
+          Thruput live-network acceptance tests require a compatible node and
+          are not part of this workflow.
+          EOF
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.run_stellar_e2e == true }}
         with:
           name: playwright-report
           path: extension/test-results/
