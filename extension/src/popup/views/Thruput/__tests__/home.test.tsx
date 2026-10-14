@@ -61,6 +61,7 @@ const mount = () =>
   );
 
 beforeEach(() => {
+  sessionStorage.clear();
   jest.clearAllMocks();
   mockState.mockReturnValue({
     state,
