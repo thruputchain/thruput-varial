@@ -98,8 +98,8 @@ machine, the tested ordinary-node command is:
 ```
 
 The older `target/debug/groundhog` binary reports CLI 0.22.1 and RPC wire 8.1.0.
-The pinned wallet SDK requires wire `>=11.1.0 <12.0.0`; the local release binary
-is CLI 0.27.0. A node can start successfully while exposing an incompatible RPC.
+The pinned wallet SDK requires wire `>=12.0.0 <13.0.0` (hash-based pubkey
+claims); wire 11.x nodes use the old account format and are rejected. A node can start successfully while exposing an incompatible RPC.
 Use the newer binary rather than removing the wallet's compatibility check.
 
 The ordinary managed node passes the basic wallet browser acceptance check.
@@ -155,9 +155,8 @@ REQUIRE_THRUPUT_SIMULATION=1 THRUPUT_CLI=/absolute/path/to/thruput \
 ```
 
 This requires an RPC and runtime that both preserve simulated authorization.
-The published client 0.17.0 predates that optional request field; the wallet's
-transport adapter adds the public pubkey claim while retaining SDK view decoding.
-Remove that adapter when a qualified published client provides the field.
+The wallet passes the transaction's verified pubkey claim (key hash and nonce)
+as the client's `authClaim` view field.
 RPC wire 11.2 alone is not evidence that the underlying runtime has the matching
 implementation. Managed hog-devnode 0.1.31-rc.2 rejected the valid wallet claim in
 the qualification run; the basic signing/submission smoke passed independently.

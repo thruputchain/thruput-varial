@@ -2,6 +2,7 @@ import {
   addressFromHex,
   defaultWalletAdapter,
   prepareTransaction,
+  pubkeyAccountPreimage,
   parseUnits,
   serializeTransaction,
   toHex0x,
@@ -25,13 +26,13 @@ export const publicThruputAccount = (account: WalletAccount) => ({
   address: addressFromHex(account.address),
   authClaim: {
     claim_type: AuthClaimType.kPubkeySignature,
-    pubkey_preimage: {
-      pubkey: {
+    pubkey_preimage: pubkeyAccountPreimage(
+      {
         scheme: CryptographicScheme.Ed25519,
         ed25519: ed25519PublicKey(fromHex0x(account.publicKey)),
       },
-      nonce: BigInt(account.nonce),
-    },
+      BigInt(account.nonce),
+    ),
   } as const,
 });
 

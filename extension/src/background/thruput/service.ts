@@ -968,7 +968,7 @@ const ui = async (
           4200,
           "Attached contract code is not supported by invocation simulation",
         );
-      const result = await simulateThruput(data, transaction, account);
+      const result = await simulateThruput(data, transaction);
       await assertCurrent(item.epoch);
       return JSON.parse(
         JSON.stringify(result, (_, entry: unknown) =>

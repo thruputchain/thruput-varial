@@ -1,5 +1,9 @@
 import { StrKey } from "stellar-sdk";
-import { derivePubkeyAccountAddress, toHex0x } from "@thruputchain/client";
+import {
+  derivePubkeyAccountAddress,
+  pubkeyAccountPreimage,
+  toHex0x,
+} from "@thruputchain/client";
 import { CryptographicScheme, ed25519PublicKey } from "@thruputchain/protocol";
 import type { WalletAccount } from "@thruputchain/client/provider";
 import type { Account } from "@shared/api/types";
@@ -31,10 +35,12 @@ export const thruputAccount = (
     publicKey: toHex0x(key),
     nonce: "0",
     address: toHex0x(
-      derivePubkeyAccountAddress({
-        pubkey: { scheme: CryptographicScheme.Ed25519, ed25519: key },
-        nonce: 0n,
-      }),
+      derivePubkeyAccountAddress(
+        pubkeyAccountPreimage(
+          { scheme: CryptographicScheme.Ed25519, ed25519: key },
+          0n,
+        ),
+      ),
     ),
   };
 };
