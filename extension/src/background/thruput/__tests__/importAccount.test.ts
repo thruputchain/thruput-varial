@@ -21,7 +21,7 @@ const phrase =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 describe("explicit prototype recovery", () => {
-  it("matches the existing prototype's independently generated public account vector", () => {
+  it("recovers the prototype's public key and its key-hash pubkey-account address", () => {
     const { key, importSource } = deriveThruputImport({
       kind: "thruput-prototype-v1",
       mnemonic: phrase,
@@ -32,7 +32,7 @@ describe("explicit prototype recovery", () => {
       "0xa90eb13b090b4d4c31ae87d864c0cd8db25216c90c1ce6fbfd04ddcdc1aa110c",
     );
     expect(account.address).toBe(
-      "0x78f75ea743648e5cba16f3d49314d7b17a7e96fa80d49811218713df036c63d6",
+      "0x239d7857a310629019f15816cfd0fbb95e1efd091e39ad9eb5eed69a5bc49569",
     );
     expect(importSource).toEqual({
       kind: "thruput-prototype-v1",

@@ -823,7 +823,7 @@
   "This transaction was flagged as malicious (override active)": "This transaction was flagged as malicious (override active)",
   "This transaction was flagged as suspicious": "This transaction was flagged as suspicious",
   "This transaction was flagged as suspicious (override active)": "This transaction was flagged as suspicious (override active)",
-  "This wallet requires RPC wire 11.x, version 11.1 or newer. Update your Thruput CLI or choose a compatible endpoint.": "This wallet requires RPC wire 11.x, version 11.1 or newer. Update your Thruput CLI or choose a compatible endpoint.",
+  "This wallet requires RPC wire 12.x. Update your Thruput CLI or choose a compatible endpoint.": "This wallet requires RPC wire 12.x. Update your Thruput CLI or choose a compatible endpoint.",
   "This will add a trustline to {{code}}": "This will add a trustline to {{code}}",
   "This will be used to unlock your wallet": "This will be used to unlock your wallet",
   "Thruput": "Thruput",
