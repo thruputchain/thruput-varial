@@ -224,7 +224,7 @@ try {
   await wallet.evaluate(() => {
     let armed = true;
     chrome.storage.onChanged.addListener((changes, area) => {
-      const records = changes["thruputWallet.v2"]?.newValue?.swaps;
+      const records = changes["thruputWallet.v1"]?.newValue?.swaps;
       if (
         armed &&
         area === "local" &&
@@ -245,8 +245,8 @@ try {
   await wallet.getByRole("button", { name: "Swap", exact: true }).click();
   await wallet.getByRole("button", { name: "Unlock", exact: true }).waitFor();
   const paused = await wallet.evaluate(async () => {
-    const data = (await chrome.storage.local.get("thruputWallet.v2"))[
-      "thruputWallet.v2"
+    const data = (await chrome.storage.local.get("thruputWallet.v1"))[
+      "thruputWallet.v1"
     ];
     const record = data.swaps.at(-1);
     return {
@@ -348,13 +348,13 @@ try {
   );
   // Exercise the local-only build gate without contacting hosted devnet.
   await wallet.evaluate(async () => {
-    const data = (await chrome.storage.local.get("thruputWallet.v2"))[
-      "thruputWallet.v2"
+    const data = (await chrome.storage.local.get("thruputWallet.v1"))[
+      "thruputWallet.v1"
     ];
     data.network = "devnet";
     data.networkHash =
       "abb9cdbc56285d0e71c9845273ca06211fedf7ee2f58c43cfac6060f9402aa0f";
-    await chrome.storage.local.set({ "thruputWallet.v2": data });
+    await chrome.storage.local.set({ "thruputWallet.v1": data });
   });
   assert.equal((await call("swapInfo")).pools.length, 0);
   console.log(

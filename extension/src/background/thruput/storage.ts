@@ -17,9 +17,7 @@ import {
 import type { SwapRecord } from "thruput/swap/types";
 import { validateSwapRecord } from "thruput/swap/record";
 
-export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
-/** Pre key-hash account format; left on disk, never parsed as current state. */
-export const THRUPUT_LEGACY_STORAGE_KEY = "thruputWallet.v1";
+export const THRUPUT_STORAGE_KEY = "thruputWallet.v1";
 
 export interface ThruputStorage extends ThruputNetworkSelection {
   version: 1;
@@ -129,30 +127,6 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     }
   }
   return structuredClone(data);
-};
-
-/**
- * Seeds current storage from the pre key-hash format. Its approvals, swap
- * records, outgoing history, funding nonces and account selections name old
- * addresses or carry envelopes without `pubkey_claim_key`, so only the network
- * and token settings move. The legacy value itself stays on disk untouched.
- */
-export const migrateLegacyThruputStorage = (
-  legacy: unknown,
-): ThruputStorage | undefined => {
-  if (!legacy || typeof legacy !== "object" || Array.isArray(legacy))
-    return undefined;
-  const { network, networkHash, tokens } = legacy as Partial<ThruputStorage>;
-  try {
-    return parseThruputStorage({
-      ...defaultThruputStorage(),
-      network,
-      networkHash,
-      tokens,
-    });
-  } catch {
-    return undefined;
-  }
 };
 
 export interface ThruputStorageBackend {

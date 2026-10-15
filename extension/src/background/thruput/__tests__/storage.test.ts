@@ -1,8 +1,4 @@
-import {
-  ThruputStore,
-  defaultThruputStorage,
-  migrateLegacyThruputStorage,
-} from "../storage";
+import { ThruputStore, defaultThruputStorage } from "../storage";
 
 describe("Thruput storage transactions", () => {
   it("does not replace committed state after a failed write and recovers the queue", async () => {
@@ -49,43 +45,5 @@ describe("Thruput storage transactions", () => {
     const store = new ThruputStore({ read: async () => disk, write });
     await expect(store.update(() => {})).rejects.toThrow();
     expect(write).not.toHaveBeenCalled();
-  });
-
-  it("moves only network and token settings out of pre key-hash storage", async () => {
-    const token = {
-      address: `0x${"1".repeat(64)}`,
-      symbol: "TKN",
-      decimals: 7,
-    };
-    const networkHash = "3".repeat(64);
-    // Envelopes without pubkey_claim_key no longer parse; they must not block reads.
-    const legacy = {
-      ...defaultThruputStorage(),
-      networkHash,
-      tokens: { [networkHash]: [token] },
-      approvals: [{ signedTransaction: "0x00" }],
-      swaps: [{ id: "pre-key-hash" }],
-      outgoing: [{ hash: "pre-key-hash" }],
-      airdrops: { scope: "4".repeat(32) },
-      selectedAccounts: { [networkHash]: `0x${"5".repeat(64)}` },
-    };
-    const migrated = migrateLegacyThruputStorage(legacy);
-    expect(migrated).toEqual({
-      ...defaultThruputStorage(),
-      networkHash,
-      tokens: { [networkHash]: [token] },
-    });
-    const store = new ThruputStore({
-      read: async () => migrated,
-      write: async () => {},
-    });
-    await expect(store.read()).resolves.toEqual(migrated);
-  });
-
-  it("starts fresh when legacy settings are absent or damaged", () => {
-    expect(migrateLegacyThruputStorage(undefined)).toBeUndefined();
-    expect(
-      migrateLegacyThruputStorage({ ...defaultThruputStorage(), tokens: [] }),
-    ).toBeUndefined();
   });
 });
