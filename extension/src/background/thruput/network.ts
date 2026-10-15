@@ -5,14 +5,7 @@ import {
   type Transaction,
   type CoreThruputClient,
 } from "@thruputchain/client";
-import {
-  WalletProviderError,
-  type WalletAccount,
-} from "@thruputchain/client/provider";
-import type {
-  Transport,
-  TransportRequestOptions,
-} from "@thruputchain/client/transport";
+import { WalletProviderError } from "@thruputchain/client/provider";
 import semver from "semver";
 import {
   THRUPUT_NETWORKS,
@@ -25,11 +18,11 @@ export const requireThruputCompatibility = async (
   const version = await client.getVersion();
   if (
     !semver.valid(version.wireFormat) ||
-    !semver.satisfies(version.wireFormat, ">=11.1.0 <12.0.0")
+    !semver.satisfies(version.wireFormat, ">=12.0.0 <13.0.0")
   ) {
     throw new WalletProviderError(
       4200,
-      "This wallet requires RPC wire 11.x, version 11.1 or newer. Update your Thruput CLI or choose a compatible endpoint.",
+      "This wallet requires RPC wire 12.x. Update your Thruput CLI or choose a compatible endpoint.",
     );
   }
 };
@@ -49,57 +42,18 @@ export const connectThruput = async (selection: ThruputNetworkSelection) => {
   return client;
 };
 
-/** Published client 0.17 predates the optional view claim on RPC wire 11.2. */
+/** Callers must first check the transaction's pubkey claim against `account`. */
 export const simulateThruput = async (
   selection: ThruputNetworkSelection,
   transaction: Transaction,
-  account: WalletAccount,
 ) => {
-  const verified = await connectThruput(selection);
-  const version = await verified.getVersion();
-  if (
-    !semver.valid(version.wireFormat) ||
-    !semver.gte(version.wireFormat, "11.2.0")
-  ) {
-    throw new WalletProviderError(
-      4200,
-      "This endpoint does not support authorized invocation simulation",
-    );
-  }
-  const http = new HttpTransport(THRUPUT_NETWORKS[selection.network].rpcUrl, {
-    timeoutMs: 15000,
-  });
-  // Keep the SDK's response decoding and gas serialization. Add only the public,
-  // pubkey-account claim this wallet supports; never supply keys or signatures.
-  const transport: Transport = {
-    request<T>(
-      method: string,
-      params?: unknown[],
-      options?: TransportRequestOptions,
-    ): Promise<T> {
-      return http.request<T>(
-        method,
-        method === "groundhog_view"
-          ? [
-              {
-                ...(params?.[0] as object),
-                authClaim: {
-                  kind: "pubkeySignature",
-                  publicKey: account.publicKey,
-                  nonce: account.nonce,
-                },
-              },
-            ]
-          : params,
-        options,
-      );
-    },
-  };
-  const client = await createThruputClient({ transport });
+  const client = await connectThruput(selection);
+  // The claim names the key by hash; the view carries no key or signature.
   return client.view({
     contract: transaction.invocation.invoked_address,
     entrypoint: transaction.invocation.entrypoint,
     calldata: transaction.invocation.calldata,
     gasLimit: transaction.invocation.gas_limit,
+    authClaim: transaction.auth_claim,
   });
 };
