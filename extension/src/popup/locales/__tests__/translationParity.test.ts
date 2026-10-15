@@ -12,6 +12,17 @@ describe("visible translation values", () => {
   });
 });
 
+describe("Thruput RPC compatibility i18n parity", () => {
+  const key =
+    "This wallet requires RPC wire 12.x. Update your Thruput CLI or choose a compatible endpoint.";
+
+  it("defines the current compatibility error in en and pt", () => {
+    expect(en).toHaveProperty([key], key);
+    expect(pt).toHaveProperty([key]);
+    expect(pt[key]).not.toBe(key);
+  });
+});
+
 const swapKeys = [
   "Quote has expired, please try again to get a new quote",
   "Token discovery is temporarily unavailable. You can still swap between tokens you already hold.",
