@@ -1,5 +1,5 @@
 import {
-  parseWalletHex32,
+  parseWalletIdentifier,
   parseWalletNetworkHash,
   parseSignedTransactionHex,
 } from "@thruputchain/client/provider";
@@ -17,10 +17,10 @@ import {
 import type { SwapRecord } from "thruput/swap/types";
 import { validateSwapRecord } from "thruput/swap/record";
 
-export const THRUPUT_STORAGE_KEY = "thruputWallet.v1";
+export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
 
 export interface ThruputStorage extends ThruputNetworkSelection {
-  version: 1;
+  version: 2;
   tokens: Record<string, ThruputToken[]>;
   approvals: ThruputApproval[];
   outgoing: ThruputOutgoing[];
@@ -30,9 +30,9 @@ export interface ThruputStorage extends ThruputNetworkSelection {
 }
 
 export const defaultThruputStorage = (): ThruputStorage => ({
-  version: 1,
-  network: ThruputNetwork.DEVNET,
-  networkHash: THRUPUT_NETWORKS.devnet.networkHash,
+  version: 2,
+  network: ThruputNetwork.LOCALNET,
+  networkHash: THRUPUT_NETWORKS.localnet.networkHash,
   tokens: {},
   approvals: [],
   outgoing: [],
@@ -49,7 +49,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   }
   const data = input as ThruputStorage;
   if (
-    data.version !== 1 ||
+    data.version !== 2 ||
     !Object.values(ThruputNetwork).includes(data.network) ||
     !Array.isArray(data.approvals) ||
     !Array.isArray(data.outgoing) ||
@@ -81,7 +81,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       throw new Error("Thruput account selection is damaged");
     for (const [network, account] of Object.entries(data.selectedAccounts)) {
       parseWalletNetworkHash(network);
-      parseWalletHex32(account);
+      parseWalletIdentifier(account);
     }
   }
   for (const [network, tokens] of Object.entries(data.tokens)) {
@@ -89,7 +89,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     if (!Array.isArray(tokens))
       throw new Error("Thruput token storage is damaged");
     for (const token of tokens) {
-      parseWalletHex32(token.address);
+      parseWalletIdentifier(token.address);
       if (
         typeof token.symbol !== "string" ||
         token.symbol.length > 32 ||
@@ -101,8 +101,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     }
   }
   for (const item of data.outgoing) {
-    parseWalletHex32(item.hash);
-    parseWalletHex32(item.account);
+    parseWalletIdentifier(item.hash);
+    parseWalletIdentifier(item.account);
     parseWalletNetworkHash(item.networkHash);
     if (
       !Object.values(ThruputNetwork).includes(item.network) ||
@@ -114,8 +114,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       throw new Error("Thruput recovery data is damaged");
   }
   for (const approval of data.approvals) {
-    parseWalletHex32(approval.hash);
-    parseWalletHex32(approval.account);
+    parseWalletIdentifier(approval.hash);
+    parseWalletIdentifier(approval.account);
     parseWalletNetworkHash(approval.networkHash);
     parseSignedTransactionHex(approval.signedTransaction);
     if (typeof approval.origin !== "string")

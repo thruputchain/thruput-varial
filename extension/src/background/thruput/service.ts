@@ -1,16 +1,18 @@
 import browser from "webextension-polyfill";
 import {
-  addressFromHex,
+  addressFromBase58,
   createThruputClient,
   deserializeSignedTransaction,
   fromHex0x,
-  hashFromHex,
+  hashFromBase58,
+  fixedFromBase58,
+  toBase58,
   HttpTransport,
   toHex0x,
 } from "@thruputchain/client";
 import {
   parseProviderRequest,
-  parseWalletHex32,
+  parseWalletIdentifier,
   parseWalletNetworkHash,
   WalletProviderError,
   type ProviderRequest,
@@ -449,7 +451,7 @@ const decide = async (
       const signed = await signThruputTransaction(
         transaction,
         params.account,
-        fromHex0x(`0x${value.data.networkHash}`),
+        fixedFromBase58(value.data.networkHash, 32),
         value.vault.sessionKey,
       );
       await assertCurrent(item.epoch);
@@ -562,7 +564,7 @@ const submit = async (
     const hash = await client.sendTransaction(
       deserializeSignedTransaction(fromHex0x(params.signedTransaction)),
     );
-    if (toHex0x(hash) !== approved.hash)
+    if (toBase58(hash) !== approved.hash)
       throw new Error("Transaction hash mismatch");
     await store.update((next) => {
       const record = next.outgoing.find(
@@ -661,7 +663,7 @@ const ui = async (
       return decide(
         requestText(message.id),
         message.accepted,
-        message.accounts.map(parseWalletHex32),
+        message.accounts.map(parseWalletIdentifier),
         sender,
       );
     default:
@@ -670,7 +672,7 @@ const ui = async (
   if (!value.vault.sessionKey)
     throw new WalletProviderError(4100, "Unlock the wallet first");
   if (message.action === ThruputUiAction.SELECT_ACCOUNT) {
-    const address = parseWalletHex32(message.account);
+    const address = parseWalletIdentifier(message.account);
     accountFor(value, address);
     invalidate();
     await store.update((next) => {
@@ -719,7 +721,7 @@ const ui = async (
     await requireThruputCompatibility(client);
     const identity = await client.getNetworkInfo();
     await assertCurrent(value.epoch);
-    const networkHash = toHex0x(identity.networkHash).slice(2);
+    const networkHash = toBase58(identity.networkHash);
     if (
       network === ThruputNetwork.LOCALNET &&
       networkHash !== THRUPUT_NETWORKS.localnet.networkHash
@@ -735,14 +737,14 @@ const ui = async (
     return null;
   }
   if (message.action === ThruputUiAction.OBSERVE) {
-    const hash = parseWalletHex32(message.hash),
+    const hash = parseWalletIdentifier(message.hash),
       networkHash = parseWalletNetworkHash(message.networkHash);
     const record = data.outgoing.find(
       (r) => r.hash === hash && r.networkHash === networkHash,
     );
     if (!record) throw new WalletProviderError(-32602, "Unknown transaction");
     const client = await connectThruput(record);
-    const receipt = await client.getTransactionReceipt(hashFromHex(hash));
+    const receipt = await client.getTransactionReceipt(hashFromBase58(hash));
     await store.update((next) => {
       const existing = next.outgoing.find(
         (r) => r.hash === hash && r.networkHash === networkHash,
@@ -766,7 +768,7 @@ const ui = async (
         -32602,
         "Explicit acknowledgement required",
       );
-    const hash = parseWalletHex32(message.hash),
+    const hash = parseWalletIdentifier(message.hash),
       networkHash = parseWalletNetworkHash(message.networkHash);
     await store.update((next) => {
       next.outgoing = next.outgoing.filter(
@@ -775,7 +777,7 @@ const ui = async (
     });
     return null;
   }
-  const account = accountFor(value, parseWalletHex32(message.account));
+  const account = accountFor(value, parseWalletIdentifier(message.account));
   const authorizeSwap = async () => {
     const current = await assertCurrent(value.epoch);
     accountFor(current, account.address);
@@ -793,8 +795,8 @@ const ui = async (
         data,
         account,
         {
-          tokenIn: parseWalletHex32(message.tokenIn),
-          tokenOut: parseWalletHex32(message.tokenOut),
+          tokenIn: parseWalletIdentifier(message.tokenIn),
+          tokenOut: parseWalletIdentifier(message.tokenOut),
         },
         requestText(message.amount, 100),
         message.slippageBps,
@@ -851,7 +853,7 @@ const ui = async (
     case ThruputUiAction.ADD_TOKEN: {
       const token = await loadThruputToken(
         client,
-        parseWalletHex32(message.token),
+        parseWalletIdentifier(message.token),
       );
       await assertCurrent(value.epoch);
       await store.update((next) => {
@@ -868,7 +870,7 @@ const ui = async (
       return token;
     }
     case ThruputUiAction.REMOVE_TOKEN: {
-      const token = parseWalletHex32(message.token);
+      const token = parseWalletIdentifier(message.token);
       await store.update((next) => {
         next.tokens[data.networkHash] = (
           next.tokens[data.networkHash] || []
@@ -888,7 +890,7 @@ const ui = async (
           timeoutMs: 15000,
         }),
         {
-          recipient: addressFromHex(account.address),
+          recipient: addressFromBase58(account.address),
           clientNonce: fromHex0x(`0x${saved.airdrops[scope]}`),
         },
       );
@@ -897,7 +899,7 @@ const ui = async (
       });
       if (result.status.result !== "ok")
         throw new Error("Funding committed but execution failed");
-      return { hash: toHex0x(result.txHash) };
+      return { hash: toBase58(result.txHash) };
     }
     case ThruputUiAction.PREPARE_TRANSFER: {
       if (
@@ -913,14 +915,14 @@ const ui = async (
           "Observe the unresolved transfer before sending again",
         );
       const token = tokens.find(
-        (t) => t.address === parseWalletHex32(message.token),
+        (t) => t.address === parseWalletIdentifier(message.token),
       );
       if (!token) throw new WalletProviderError(-32602, "Add the token first");
       const transaction = await prepareThruputTransfer(
         client,
         account,
         token,
-        parseWalletHex32(message.recipient),
+        parseWalletIdentifier(message.recipient),
         requestText(message.amount, 100),
       );
       await assertCurrent(value.epoch);
@@ -971,12 +973,20 @@ const ui = async (
       const result = await simulateThruput(data, transaction);
       await assertCurrent(item.epoch);
       return JSON.parse(
-        JSON.stringify(result, (_, entry: unknown) =>
-          typeof entry === "bigint"
-            ? entry.toString()
-            : entry instanceof Uint8Array
-              ? toHex0x(entry)
-              : entry,
+        JSON.stringify(
+          {
+            ...result,
+            events: result.events.map((event) => ({
+              ...event,
+              contractAddress: toBase58(event.contractAddress),
+            })),
+          },
+          (_, entry: unknown) =>
+            typeof entry === "bigint"
+              ? entry.toString()
+              : entry instanceof Uint8Array
+                ? toHex0x(entry)
+                : entry,
         ),
       );
     }

@@ -4,7 +4,7 @@ import { mergeThruputHistory } from "thruput/history";
 import { ThruputHistoryKind } from "thruput/types";
 import { sha256Hash, blockHeight } from "@thruputchain/protocol";
 
-const owner = `0x${"11".repeat(32)}`;
+const owner = "11111111111111111111111111111112";
 const hash = sha256Hash(new Uint8Array(32).fill(1));
 const fixture = () => ({
   getTransactionsByAddress: jest.fn(async () => ({

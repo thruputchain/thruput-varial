@@ -1,9 +1,10 @@
 import {
   deserializeSignedTransaction,
   fromHex0x,
-  hashFromHex,
+  hashFromBase58,
+  fixedFromBase58,
+  toBase58,
   parseUnits,
-  toHex0x,
   type Transaction,
 } from "@thruputchain/client";
 import type { WalletAccount } from "@thruputchain/client/provider";
@@ -314,7 +315,7 @@ export class ThruputSwaps {
     const signed = await this.deps.sign(
       tx,
       record.quote.account,
-      fromHex0x(`0x${record.quote.deployment.networkHash}`),
+      fixedFromBase58(record.quote.deployment.networkHash, 32),
       sessionKey,
     );
     await authorize();
@@ -345,7 +346,7 @@ export class ThruputSwaps {
     const hash = await client.sendTransaction(
       deserializeSignedTransaction(fromHex0x(signed.signedTransaction)),
     );
-    if (toHex0x(hash) !== signed.hash)
+    if (toBase58(hash) !== signed.hash)
       throw new Error("Swap submission outcome is unknown. Check its status.");
   }
 
@@ -436,7 +437,9 @@ export class ThruputSwaps {
         const processing = record.phase === SwapPhase.PROCESSING_UNKNOWN;
         const tx = processing ? record.processing.at(-1)! : record.enqueue!;
         const client = await this.deps.connect(record.quote.deployment);
-        const status = await client.getTransactionStatus(hashFromHex(tx.hash));
+        const status = await client.getTransactionStatus(
+          hashFromBase58(tx.hash),
+        );
         if (status.status !== "unknown" && status.status !== "recentFailure")
           throw new Error(
             "Check the original transaction before processing again",
@@ -458,7 +461,7 @@ export class ThruputSwaps {
           record.quote.inputIndex,
         );
         await authorize();
-        if (toHex0x(await client.sendTransaction(signed)) !== tx.hash)
+        if (toBase58(await client.sendTransaction(signed)) !== tx.hash)
           throw new Error("Swap receipt hash mismatch");
         await this.waitForReceipt(id, processing);
       }
@@ -478,7 +481,7 @@ export class ThruputSwaps {
     const tx = processing ? record.processing.at(-1) : record.enqueue;
     if (!tx) throw new Error("Swap transaction evidence is missing");
     const client = await this.deps.connect(record.quote.deployment);
-    await client.waitForTransactionReceipt(hashFromHex(tx.hash), {
+    await client.waitForTransactionReceipt(hashFromBase58(tx.hash), {
       timeoutMs: OBSERVATION_TIMEOUT_MS,
     });
     await this.observe(id);
@@ -499,9 +502,11 @@ export class ThruputSwaps {
     const processing = record.phase === SwapPhase.PROCESSING_UNKNOWN;
     if (record.phase === SwapPhase.ENQUEUE_UNKNOWN || processing) {
       const tx = processing ? record.processing.at(-1)! : record.enqueue!;
-      const receipt = await client.getTransactionReceipt(hashFromHex(tx.hash));
+      const receipt = await client.getTransactionReceipt(
+        hashFromBase58(tx.hash),
+      );
       if (receipt) {
-        if (toHex0x(receipt.txHash) !== tx.hash)
+        if (toBase58(receipt.txHash) !== tx.hash)
           throw new Error("Swap receipt hash mismatch");
         const success = receipt.execResult === ExecResult.ExecResultOK;
         await this.store.update((next) => {
@@ -540,7 +545,9 @@ export class ThruputSwaps {
                 },
         );
       } else {
-        const status = await client.getTransactionStatus(hashFromHex(tx.hash));
+        const status = await client.getTransactionStatus(
+          hashFromBase58(tx.hash),
+        );
         if (status.status === "invalid") {
           await this.store.update((next) => {
             const outgoing = next.outgoing.find(

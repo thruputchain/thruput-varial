@@ -50,7 +50,7 @@ if (window === window.top && ["http:", "https:"].includes(location.protocol)) {
     info: Object.freeze({
       id: "org.groundhogchain.freighter",
       name: "Freighter Thruput",
-      version: "1.0.0" as const,
+      version: "2.0.0" as const,
     }),
     supportedMethods: Object.freeze(["getCapabilities"]),
     request(request: ProviderRequest): Promise<unknown> {

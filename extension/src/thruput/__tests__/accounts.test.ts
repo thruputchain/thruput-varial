@@ -2,7 +2,7 @@ import { Keypair } from "stellar-sdk";
 import {
   createPubkeyAccount,
   PrivateKeySigner,
-  toHex0x,
+  toBase58,
 } from "@thruputchain/client";
 import { parseWalletAccount } from "@thruputchain/client/provider";
 import { thruputAccount } from "../accounts";
@@ -17,8 +17,8 @@ describe("Thruput identity for Freighter software keys", () => {
     });
     const account = thruputAccount(stellar.publicKey(), "Account 1");
     expect(account.stellarPublicKey).toBe(stellar.publicKey());
-    expect(account.address).toBe(toHex0x(expected.address));
-    expect(account.publicKey).toBe(toHex0x(stellar.rawPublicKey()));
+    expect(account.address).toBe(toBase58(expected.address));
+    expect(account.publicKey).toBe(toBase58(stellar.rawPublicKey()));
     expect(
       parseWalletAccount({
         address: account.address,

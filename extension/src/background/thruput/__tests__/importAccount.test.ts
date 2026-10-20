@@ -29,10 +29,10 @@ describe("explicit prototype recovery", () => {
     });
     const account = thruputAccount(key.publicKey(), "Fixture");
     expect(account.publicKey).toBe(
-      "0xa90eb13b090b4d4c31ae87d864c0cd8db25216c90c1ce6fbfd04ddcdc1aa110c",
+      "CNvtuMMzg4xsHrFqyQS4JbPJQAKqsjvfnvcCcwXsPBBH",
     );
     expect(account.address).toBe(
-      "0x239d7857a310629019f15816cfd0fbb95e1efd091e39ad9eb5eed69a5bc49569",
+      "3Q2Y8gJkxitGptHrMyT6ZpKjgpR7kAn7xN7Abe2jHTSQ",
     );
     expect(importSource).toEqual({
       kind: "thruput-prototype-v1",

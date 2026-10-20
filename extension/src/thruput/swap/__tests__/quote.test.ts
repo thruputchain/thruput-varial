@@ -6,14 +6,38 @@ import {
 } from "../deployment";
 import { blocksSwap } from "../record";
 import { SwapPhase } from "../types";
+import { toBase58 } from "@thruputchain/client";
 
 describe("Thruput swap quotes", () => {
+  it("orders tokens by decoded bytes when base58 text order differs", () => {
+    const first = toBase58(new Uint8Array(32).fill(14));
+    const second = toBase58(new Uint8Array(32).fill(15));
+    expect(first > second).toBe(true);
+    const pool = {
+      version: 1,
+      network: "localnet",
+      networkHash: "1".repeat(32),
+      factory: first,
+      router: first,
+      handler: first,
+      driver: first,
+      tokens: [
+        { address: first, symbol: "A", decimals: 6 },
+        { address: second, symbol: "B", decimals: 6 },
+      ],
+    };
+    expect(parseSwapDeployment(pool).tokens).toEqual(pool.tokens);
+    expect(() =>
+      parseSwapDeployment({ ...pool, tokens: [...pool.tokens].reverse() }),
+    ).toThrow("ordered");
+  });
   it("keeps deployment identity stable when browser storage reorders object keys", () => {
-    const address = (value: string) => `0x${value.repeat(64)}`;
+    const address = (value: string) =>
+      toBase58(new Uint8Array(32).fill(parseInt(value.repeat(2), 16)));
     const original = parseSwapDeployment({
       version: 1,
       network: "localnet",
-      networkHash: "0".repeat(64),
+      networkHash: "1".repeat(32),
       factory: address("1"),
       router: address("2"),
       handler: address("3"),
@@ -72,7 +96,7 @@ describe("Thruput swap quotes", () => {
     };
     expect(blocksSwap(pending, reordered)).toBe(true);
     expect(
-      blocksSwap(pending, { ...original, networkHash: "9".repeat(64) }),
+      blocksSwap(pending, { ...original, networkHash: address("9") }),
     ).toBe(false);
     expect(
       blocksSwap(pending, {

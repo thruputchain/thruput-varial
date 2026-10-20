@@ -1,4 +1,4 @@
-import { toHex0x } from "@thruputchain/client";
+import { toBase58, fromHex0x, toHex0x } from "@thruputchain/client";
 import { parseTransactionHex } from "@thruputchain/client/provider";
 import { ThruputNetwork } from "thruput/networks";
 import { requireThruputCompatibility, simulateThruput } from "../network";
@@ -13,11 +13,11 @@ jest.mock("@thruputchain/client", () => ({
       switch (method) {
         case "groundhog_version":
           return Promise.resolve({
-            wireFormat: "12.0.0",
+            wireFormat: "13.0.0",
             implementation: "fixture",
           });
         case "groundhog_networkInfo":
-          return Promise.resolve({ networkHash: `0x${"0".repeat(64)}` });
+          return Promise.resolve({ networkHash: "1".repeat(32) });
         case "groundhog_view":
           return Promise.resolve({
             output: { result: "return", returnData: "0x" },
@@ -33,7 +33,7 @@ jest.mock("@thruputchain/client", () => ({
 }));
 
 describe("Thruput RPC compatibility", () => {
-  it.each(["12.0.0", "12.1.0"])(
+  it.each(["13.0.0", "13.1.0"])(
     "accepts the qualified compatible wire family %s",
     async (wireFormat) => {
       const getVersion = jest.fn(async () => ({
@@ -49,7 +49,7 @@ describe("Thruput RPC compatibility", () => {
       ).resolves.toBeUndefined();
     },
   );
-  it.each(["5.2.0", "11.1.0", "11.2.0", "13.0.0", "unknown"])(
+  it.each(["5.2.0", "11.1.0", "12.1.0", "14.0.0", "unknown"])(
     "rejects incompatible or unknown wire format %s",
     async (wireFormat) => {
       const getVersion = jest.fn(async () => ({
@@ -71,19 +71,21 @@ describe("Thruput RPC compatibility", () => {
       `0x${vectors.ed25519.sign.transaction_xdr}`,
     );
     await simulateThruput(
-      { network: ThruputNetwork.LOCALNET, networkHash: "0".repeat(64) },
+      { network: ThruputNetwork.LOCALNET, networkHash: "1".repeat(32) },
       transaction,
     );
     const view = requests.find((r) => r.method === "groundhog_view");
     expect(view?.params).toEqual([
       expect.objectContaining({
-        contract: toHex0x(transaction.invocation.invoked_address),
+        contract: toBase58(transaction.invocation.invoked_address),
         entrypoint: toHex0x(transaction.invocation.entrypoint),
         calldata: toHex0x(transaction.invocation.calldata),
         gasLimit: transaction.invocation.gas_limit.toString(),
         authClaim: {
           kind: "pubkeySignature",
-          pubkeyHash: `0x${vectors.ed25519.public_key_hash}`,
+          pubkeyHash: toBase58(
+            fromHex0x(`0x${vectors.ed25519.public_key_hash}`),
+          ),
           nonce: "0",
         },
       }),

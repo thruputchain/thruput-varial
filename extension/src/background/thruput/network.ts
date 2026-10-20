@@ -1,7 +1,7 @@
 import {
   createThruputClient,
   HttpTransport,
-  toHex0x,
+  toBase58,
   type Transaction,
   type CoreThruputClient,
 } from "@thruputchain/client";
@@ -18,11 +18,11 @@ export const requireThruputCompatibility = async (
   const version = await client.getVersion();
   if (
     !semver.valid(version.wireFormat) ||
-    !semver.satisfies(version.wireFormat, ">=12.0.0 <13.0.0")
+    !semver.satisfies(version.wireFormat, ">=13.0.0 <14.0.0")
   ) {
     throw new WalletProviderError(
       4200,
-      "This wallet requires RPC wire 12.x. Update your Thruput CLI or choose a compatible endpoint.",
+      "This wallet requires RPC wire 13.x. Use a local node with Thruput CLI 0.32.2 or later. Devnet is not yet supported.",
     );
   }
 };
@@ -36,7 +36,7 @@ export const connectThruput = async (selection: ThruputNetworkSelection) => {
   });
   await requireThruputCompatibility(client);
   const identity = await client.getNetworkInfo();
-  if (toHex0x(identity.networkHash).slice(2) !== selection.networkHash) {
+  if (toBase58(identity.networkHash) !== selection.networkHash) {
     throw new WalletProviderError(4901, "Thruput network identity changed");
   }
   return client;

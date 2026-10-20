@@ -1,8 +1,13 @@
-import { addressFromHex, fromHex0x, toHex0x } from "@thruputchain/client";
+import {
+  addressFromBase58,
+  fromHex0x,
+  toBase58,
+  toHex0x,
+} from "@thruputchain/client";
 import { groundhog_erc20_if } from "@thruputchain/client/contracts";
 import {
   WalletProviderError,
-  parseWalletHex32,
+  parseWalletIdentifier,
 } from "@thruputchain/client/provider";
 import type { ThruputToken } from "thruput/networks";
 import {
@@ -41,7 +46,7 @@ export const parseHistoryCursors = (value: unknown): ThruputHistoryCursors => {
     transactions: cursor(raw.transactions),
     tokens: Object.fromEntries(
       Object.entries(raw.tokens).map(([key, next]) => [
-        parseWalletHex32(key),
+        parseWalletIdentifier(key),
         cursor(next),
       ]),
     ),
@@ -72,7 +77,7 @@ export const loadThruputHistory = async (
       if (input.transactions === null) return;
       try {
         const page = await client.getTransactionsByAddress({
-          address: addressFromHex(owner),
+          address: addressFromBase58(owner),
           anchor: "end",
           order: "descending",
           limit: 20,
@@ -88,9 +93,9 @@ export const loadThruputHistory = async (
           throw new Error("History cursor did not advance");
         result.rows.push(
           ...page.refs.map((record) => ({
-            id: `tx:${toHex0x(record.txHash)}`,
+            id: `tx:${toBase58(record.txHash)}`,
             kind: ThruputHistoryKind.TRANSACTION,
-            hash: toHex0x(record.txHash),
+            hash: toBase58(record.txHash),
             height: record.height.toString(),
           })),
         );
@@ -112,8 +117,8 @@ export const loadThruputHistory = async (
       try {
         const page = await client.getContractEvents({
           event,
-          contractAddresses: [addressFromHex(token.address)],
-          topics: { to: addressFromHex(owner) },
+          contractAddresses: [addressFromBase58(token.address)],
+          topics: { to: addressFromBase58(owner) },
           anchor: "end",
           order: "descending",
           limit: 20,
@@ -123,9 +128,9 @@ export const loadThruputHistory = async (
           throw new Error("Event cursor did not advance");
         result.rows.push(
           ...page.events.map((entry) => ({
-            id: `event:${token.address}:${toHex0x(entry.txHash)}:${entry.sequenceNumber}`,
+            id: `event:${token.address}:${toBase58(entry.txHash)}:${entry.sequenceNumber}`,
             kind: ThruputHistoryKind.RECEIVED,
-            hash: toHex0x(entry.txHash),
+            hash: toBase58(entry.txHash),
             height: entry.blockHeight.toString(),
             token,
             rawAmount: entry.fields.amount.toString(),

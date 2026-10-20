@@ -1,4 +1,5 @@
 import React from "react";
+import { toBase58 } from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
@@ -24,8 +25,8 @@ jest.mock("popup/components/identicons/IdenticonImg", () => ({
 }));
 
 const account = {
-  address: `0x${"12".repeat(32)}`,
-  publicKey: `0x${"34".repeat(32)}`,
+  address: toBase58(new Uint8Array(32).fill(0x12)),
+  publicKey: toBase58(new Uint8Array(32).fill(0x34)),
   stellarPublicKey: "GTEST",
   keyId: "test",
   name: "Account 1",
@@ -34,7 +35,7 @@ const account = {
 const state: ThruputState = {
   accounts: [account],
   network: ThruputNetwork.LOCALNET,
-  networkHash: "0".repeat(64),
+  networkHash: "1".repeat(32),
   sites: [],
   outgoing: [],
   locked: false,

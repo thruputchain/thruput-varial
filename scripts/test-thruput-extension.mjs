@@ -10,11 +10,13 @@ import {
   HttpTransport,
   prepareTransaction,
   defaultWalletAdapter,
-  addressFromHex,
+  addressFromBase58,
+  fixedFromBase58,
+  toBase58,
   fromHex0x,
   serializeTransaction,
   toHex0x,
-  hashFromHex,
+  hashFromBase58,
   ExecResult,
   deriveEntrypointID,
   prepareContractDeployment,
@@ -54,7 +56,15 @@ if (!hosted && !existingLocalnet) {
   await new Promise((accept) => probe.close(accept));
   node = spawn(
     cli,
-    ["--non-interactive", "--json", "node", "--ramdb-bytes", "512M"],
+    [
+      "--non-interactive",
+      "--json",
+      "node",
+      "--hog-devnode-version",
+      "0.1.31-rc.10",
+      "--ramdb-bytes",
+      "256M",
+    ],
     {
       cwd: directory,
       env: { ...process.env, XDG_CONFIG_HOME: join(directory, "config") },
@@ -100,8 +110,8 @@ try {
   }
   if (!hosted)
     assert.equal(
-      toHex0x((await client.getNetworkInfo()).networkHash),
-      `0x${"0".repeat(64)}`,
+      toBase58((await client.getNetworkInfo()).networkHash),
+      "1".repeat(32),
     );
   await new Promise((accept) => site.listen(0, "127.0.0.1", accept));
   context = await chromium.launchPersistentContext(join(directory, "browser"), {
@@ -183,7 +193,7 @@ try {
   const state = await callWallet("state");
   assert.equal(
     state.networkHash,
-    toHex0x((await client.getNetworkInfo()).networkHash).slice(2),
+    toBase58((await client.getNetworkInfo()).networkHash),
   );
   const account = state.accounts[0];
   assert.ok(account.address);
@@ -234,7 +244,11 @@ try {
   const imported = (await callWallet("state")).accounts.find(
     (item) =>
       item.address ===
-      "0x239d7857a310629019f15816cfd0fbb95e1efd091e39ad9eb5eed69a5bc49569",
+      toBase58(
+        fromHex0x(
+          "0x239d7857a310629019f15816cfd0fbb95e1efd091e39ad9eb5eed69a5bc49569",
+        ),
+      ),
   );
   assert.ok(
     imported,
@@ -266,7 +280,8 @@ try {
   await fundingButton.click();
   await wallet.getByText("Test funding confirmed.", { exact: true }).waitFor();
   assert.ok(
-    (await client.getBalance(addressFromHex(account.address))).rawBalance > 0n,
+    (await client.getBalance(addressFromBase58(account.address))).rawBalance >
+      0n,
   );
   await wallet.getByRole("button", { name: "Refresh", exact: true }).click();
   await wallet
@@ -449,13 +464,13 @@ try {
   assert.equal(capability.atomicBatch.maxCalls, 16);
 
   const publicAccount = {
-    address: addressFromHex(account.address),
+    address: addressFromBase58(account.address),
     authClaim: {
       claim_type: AuthClaimType.kPubkeySignature,
       pubkey_preimage: pubkeyAccountPreimage(
         {
           scheme: CryptographicScheme.Ed25519,
-          ed25519: ed25519PublicKey(fromHex0x(account.publicKey)),
+          ed25519: ed25519PublicKey(fixedFromBase58(account.publicKey, 32)),
         },
         0n,
       ),
@@ -494,7 +509,7 @@ try {
     });
     assert.equal(result.hash, signed.hash);
     const receipt = await client.waitForTransactionReceipt(
-      hashFromHex(result.hash),
+      hashFromBase58(result.hash),
       { timeoutMs: 30000 },
     );
     assert.equal(receipt.execResult === ExecResult.ExecResultOK, expectSuccess);
@@ -506,7 +521,7 @@ try {
       {
         gasLimit: gasAmount(1_000_000n),
         invocation: ERC20.v0_1.transfer.invocation(
-          addressFromHex(`0x${"0".repeat(63)}1`),
+          addressFromBase58("11111111111111111111111111111112"),
           gasAmount(500_000n),
           { receiver: publicAccount.address, amount: 1n },
         ),
@@ -558,6 +573,15 @@ try {
       "return",
       "authorized wallet-root simulation returns normally",
     );
+    for (const event of simulation.events) {
+      assert.equal(
+        toBase58(addressFromBase58(event.contractAddress)),
+        event.contractAddress,
+      );
+      assert.match(event.data, /^0x(?:[0-9a-f]{2})*$/);
+      for (const topic of event.topics)
+        assert.match(topic, /^0x(?:[0-9a-f]{2})*$/);
+    }
   }
   await signPopup.getByRole("button", { name: "Approve signature" }).click();
   const signed = await signing;
@@ -582,7 +606,7 @@ try {
   });
   assert.equal(result.hash, signed.hash);
   const receipt = await client.waitForTransactionReceipt(
-    hashFromHex(signed.hash),
+    hashFromBase58(signed.hash),
     { timeoutMs: 30000 },
   );
   assert.equal(receipt.execResult, ExecResult.ExecResultOK);
