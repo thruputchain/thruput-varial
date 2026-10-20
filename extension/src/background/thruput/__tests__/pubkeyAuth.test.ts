@@ -7,6 +7,8 @@ import {
   serializeSignedTransaction,
   signTransaction,
   toHex0x,
+  toBase58,
+  fixedFromBase58,
 } from "@thruputchain/client";
 import {
   parseTransactionHex,
@@ -25,8 +27,12 @@ const account = thruputAccount(key.publicKey(), "Bootstrap 0");
 
 describe("Thruput pubkey auth against the shared protocol vectors", () => {
   it("derives the key-hash pubkey-account address for a Freighter Ed25519 key", () => {
-    expect(account.publicKey).toBe(hex(ed25519.public_key));
-    expect(account.address).toBe(hex(ed25519.accounts[0].address));
+    expect(account.publicKey).toBe(
+      toBase58(fromHex0x(hex(ed25519.public_key))),
+    );
+    expect(account.address).toBe(
+      toBase58(fromHex0x(hex(ed25519.accounts[0].address))),
+    );
   });
 
   it("signs with the account key attached as pubkey_claim_key", async () => {
@@ -38,7 +44,7 @@ describe("Thruput pubkey auth against the shared protocol vectors", () => {
     );
     expect(signed.pubkey_claim_key).toEqual({
       scheme: CryptographicScheme.Ed25519,
-      ed25519: fromHex0x(account.publicKey),
+      ed25519: fixedFromBase58(account.publicKey, 32),
     });
     expect(toHex0x(serializeSignedTransaction(signed))).toBe(
       hex(ed25519.sign.signed_transaction_xdr),
@@ -67,8 +73,8 @@ describe("Thruput pubkey auth against the shared protocol vectors", () => {
   it("does not accept an ML-DSA-65 key as a wallet account", () => {
     expect(() =>
       parseWalletAccount({
-        address: hex(mldsa65.address),
-        publicKey: hex(mldsa65.public_key),
+        address: toBase58(fromHex0x(hex(mldsa65.address))),
+        publicKey: toBase58(fromHex0x(hex(mldsa65.public_key))),
         nonce: "0",
       }),
     ).toThrow(expect.objectContaining({ code: -32602 }));

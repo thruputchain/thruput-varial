@@ -4,6 +4,7 @@ import {
   serializeSignedTransaction,
   hashSignedTransaction,
   toHex0x,
+  toBase58,
 } from "@thruputchain/client";
 import {
   networkHash,
@@ -90,7 +91,7 @@ export const signThruputTransaction = async (
     }
     return {
       signedTransaction: toHex0x(serializeSignedTransaction(signed)),
-      hash: toHex0x(hashSignedTransaction(signed)),
+      hash: toBase58(hashSignedTransaction(signed)),
     };
   }
   throw new WalletProviderError(4100, "Software account is unavailable");

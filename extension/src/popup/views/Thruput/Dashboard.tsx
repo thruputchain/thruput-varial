@@ -222,7 +222,7 @@ export const Dashboard = ({
                     });
                   }}
                 >
-                  <option value={ThruputNetwork.DEVNET}>
+                  <option value={ThruputNetwork.DEVNET} disabled>
                     {t("Thruput Devnet")}
                   </option>
                   <option value={ThruputNetwork.LOCALNET}>
@@ -443,7 +443,7 @@ export const Dashboard = ({
                   disabled={busy}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="0x…"
+                  placeholder={t("Base58 address")}
                 />
                 <p className="Thruput__muted">
                   {t(
@@ -489,7 +489,7 @@ export const Dashboard = ({
                   disabled={busy}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="0x…"
+                  placeholder={t("Base58 address")}
                 />
                 <label htmlFor="thruput-amount">{t("Amount")}</label>
                 <input

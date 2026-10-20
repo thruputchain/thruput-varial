@@ -5522,6 +5522,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@scure/base@npm:2.0.0":
+  version: 2.0.0
+  resolution: "@scure/base@npm:2.0.0"
+  checksum: 10c0/7d999c7bebf053bb49cb706fdc6c5366737cff0f7f7518f52d32d7f7ad7b898904f03673648a2af5c4f22396f5c05f1d8bddbf010d6595052d07ba8163d506ad
+  languageName: node
+  linkType: hard
+
 "@sec-ant/readable-stream@npm:^0.4.1":
   version: 0.4.1
   resolution: "@sec-ant/readable-stream@npm:0.4.1"
@@ -6424,44 +6431,46 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@thruputchain/client@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@thruputchain/client@npm:0.19.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fclient%2F0.19.0%2F3671c56548c80e628a1092a4e9129d6fc0864b6a"
+"@thruputchain/client@npm:0.21.0":
+  version: 0.21.0
+  resolution: "@thruputchain/client@npm:0.21.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fclient%2F0.21.0%2F63160b0f822a2204041db3931f22c4fd1c26d150"
   dependencies:
     "@noble/ed25519": "npm:^3.1.0"
     "@noble/hashes": "npm:^2.2.0"
     "@noble/post-quantum": "npm:^0.7.1"
-    "@thruputchain/contract-spec": "npm:0.16.0"
-    "@thruputchain/protocol": "npm:0.16.0"
-    "@thruputchain/xdr": "npm:0.16.0"
-  checksum: 10c0/bc61a38f858d30bab2023466fff82f56472acec2ab53c880b3c75ac7ba9d5185a3d25b8a4b19d2334ebe16a3e45e369b18f1c8f4f0a402348571c7d9a8e143e4
+    "@scure/base": "npm:2.0.0"
+    "@thruputchain/contract-spec": "npm:0.17.0"
+    "@thruputchain/protocol": "npm:0.17.0"
+    "@thruputchain/xdr": "npm:0.17.0"
+  checksum: 10c0/eea5287ffc79bc09d1852906e71bd70b69c46ec7f44b0c1db35a5bb1616eb1068ced8adf7eb462a780eb5c44db201910bbe51089138497b0a88dbe9e08c0d54d
   languageName: node
   linkType: hard
 
-"@thruputchain/contract-spec@npm:0.16.0":
-  version: 0.16.0
-  resolution: "@thruputchain/contract-spec@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fcontract-spec%2F0.16.0%2F495766c0f60041c3d75e12016d76f6fb67d53c7d"
+"@thruputchain/contract-spec@npm:0.17.0":
+  version: 0.17.0
+  resolution: "@thruputchain/contract-spec@npm:0.17.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fcontract-spec%2F0.17.0%2Fd43f65747ef9db08ab0e28fed6467f4ea98808a9"
   dependencies:
-    "@thruputchain/protocol": "npm:0.16.0"
-    "@thruputchain/xdr": "npm:0.16.0"
-  checksum: 10c0/02fd12a600a9cd9f78b4fa226afe1f6a2bb75767ab921b93477a8353531157eb488d9dfea55548955417ce6590c66258415dc397d60ea47b70a13c065e43f2de
+    "@thruputchain/protocol": "npm:0.17.0"
+    "@thruputchain/xdr": "npm:0.17.0"
+  checksum: 10c0/4f0e3421c6d979851ac91c658d5fcd1555578b28c088b95b342349df496b2034cb02758677fa220ff313fa4fe1f0e9e5fbdbf66c75d90793448bf2d4a959baf3
   languageName: node
   linkType: hard
 
-"@thruputchain/protocol@npm:0.16.0":
-  version: 0.16.0
-  resolution: "@thruputchain/protocol@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fprotocol%2F0.16.0%2F941951058af63a615bb89fae620be41c30676f67"
+"@thruputchain/protocol@npm:0.17.0":
+  version: 0.17.0
+  resolution: "@thruputchain/protocol@npm:0.17.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fprotocol%2F0.17.0%2F5958450bd7e8464a4480ebcbcb452d9faa48693c"
   dependencies:
     "@noble/hashes": "npm:2.2.0"
-    "@thruputchain/xdr": "npm:0.16.0"
-  checksum: 10c0/a4ecf62bf715b51f0335a0afca46052d8ee6d8ef74b171a7db98d2212771687b5ec90d55cd92929368f3c5b92394a04034c3956bec7011fa25ec736621fab073
+    "@scure/base": "npm:2.0.0"
+    "@thruputchain/xdr": "npm:0.17.0"
+  checksum: 10c0/bc97f40a91060a565433af9d0d20938765737a56e411a91770317ca56efe4eea167ab24c374b4aed4e6957fe0102e6ca5f1229fa657d2aaa3d54efda2cba181a
   languageName: node
   linkType: hard
 
-"@thruputchain/xdr@npm:0.16.0":
-  version: 0.16.0
-  resolution: "@thruputchain/xdr@npm:0.16.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fxdr%2F0.16.0%2F2e6d3d481fad1e61d6e7b344f0cdf427e2161886"
-  checksum: 10c0/75a525c4e49f37fc7c4c95e4b074c4fb15a74ea0a3ee7a4cb0ff739a734e2fdf535dd7f12b20213a6e674d4b9981831cf3b271cbddb64bfe904e82802041d86c
+"@thruputchain/xdr@npm:0.17.0":
+  version: 0.17.0
+  resolution: "@thruputchain/xdr@npm:0.17.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40thruputchain%2Fxdr%2F0.17.0%2F471e9af1cdcef1eab0c315c2443715be75c55b10"
+  checksum: 10c0/9552cb7e58200ff89086fd506401f7e790ff5e6940ac93a4d82e550a479af911fcf57a6c84db710cb7d5fff4a44dfb955a726469542a22c6364a6f178c6fb574
   languageName: node
   linkType: hard
 
@@ -12385,8 +12394,8 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.3.1"
     "@testing-library/react": "npm:16.3.2"
     "@testing-library/user-event": "npm:14.6.1"
-    "@thruputchain/client": "npm:0.19.0"
-    "@thruputchain/protocol": "npm:0.16.0"
+    "@thruputchain/client": "npm:0.21.0"
+    "@thruputchain/protocol": "npm:0.17.0"
     "@types/chrome": "npm:0.1.43"
     "@types/js-yaml": "npm:4.0.9"
     "@types/jsdom": "npm:21.1.7"

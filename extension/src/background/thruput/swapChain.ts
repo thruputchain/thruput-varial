@@ -1,5 +1,6 @@
 import {
-  addressFromHex,
+  addressFromBase58,
+  toBase58,
   fromHex0x,
   toHex0x,
   prepareTransaction,
@@ -34,9 +35,9 @@ export const readSwapSnapshot = async (
   inputIndex: 0 | 1,
 ) => {
   const [token0, token1] = deployment.tokens.map((token) =>
-    addressFromHex(token.address),
+    addressFromBase58(token.address),
   );
-  const account = addressFromHex(owner);
+  const account = addressFromBase58(owner);
   const args = { tokenA: token0, tokenB: token1 };
   // Pinned sdk storage layout, from the example seeder's seedStorageKey:
   // Factory.router (field 2), Router.cfg.factory (field 0). There are no ABI getters.
@@ -55,25 +56,25 @@ export const readSwapSnapshot = async (
   await Promise.all(
     relationships.map(async ([contract, key, expected]) => {
       const { item } = await client.getStorageAt(
-        addressFromHex(contract),
+        addressFromBase58(contract),
         fromHex0x(key),
       );
-      if (item?.kind !== "bytestring" || toHex0x(item.bytes) !== expected)
+      if (item?.kind !== "bytestring" || toBase58(item.bytes) !== expected)
         throw new Error("Swap deployment changed. Reload its configuration.");
     }),
   );
   const read = await client.readViews({
     calls: [
       SwapFactory.v0_1.getPair.viewRequest({
-        contract: addressFromHex(deployment.factory),
+        contract: addressFromBase58(deployment.factory),
         args,
       }),
       SwapFactory.v0_1.poolAddresses.viewRequest({
-        contract: addressFromHex(deployment.factory),
+        contract: addressFromBase58(deployment.factory),
         args,
       }),
       SwapHandler.v0_1.poolState.viewRequest({
-        contract: addressFromHex(deployment.handler),
+        contract: addressFromBase58(deployment.handler),
       }),
       ERC20.v0_1.getBalanceOf.viewRequest({
         contract: token0,
@@ -85,7 +86,10 @@ export const readSwapSnapshot = async (
       }),
       ERC20.v0_1.allowance.viewRequest({
         contract: inputIndex === 0 ? token0 : token1,
-        args: { owner: account, spender: addressFromHex(deployment.handler) },
+        args: {
+          owner: account,
+          spender: addressFromBase58(deployment.handler),
+        },
       }),
       ERC20Metadata.v0_1.symbol.viewRequest({ contract: token0 }),
       ERC20Metadata.v0_1.decimals.viewRequest({ contract: token0 }),
@@ -98,9 +102,9 @@ export const readSwapSnapshot = async (
   const state = value(read.results[2]);
   if (
     !pair ||
-    toHex0x(pair) !== deployment.handler ||
-    toHex0x(pool.handler) !== deployment.handler ||
-    toHex0x(pool.driver) !== deployment.driver ||
+    toBase58(pair) !== deployment.handler ||
+    toBase58(pool.handler) !== deployment.handler ||
+    toBase58(pool.driver) !== deployment.driver ||
     toHex0x(pool.liquidity_token) !== toHex0x(state.liquidity_token)
   )
     throw new Error("Swap deployment changed. Reload its configuration.");
@@ -146,11 +150,11 @@ export const queuedRequestId = (
 ) => {
   const events = batch_driver.v0_1.events.RequestAccepted.allFromReceipt(
     receipt,
-    { contractAddress: addressFromHex(deployment.driver) },
+    { contractAddress: addressFromBase58(deployment.driver) },
   );
   if (events.length !== 1)
     throw new Error("Swap receipt did not identify one queued request");
-  return toHex0x(events[0].topics.request_id);
+  return toBase58(events[0].topics.request_id);
 };
 
 // Scan retained history by request ID. An empty/partial scan never proves success.
@@ -166,10 +170,10 @@ export const observeSwapExecution = async (
   ] as const;
   const filters = [
     events[0].filter({
-      contractAddresses: [addressFromHex(record.quote.deployment.handler)],
+      contractAddresses: [addressFromBase58(record.quote.deployment.handler)],
     }),
     events[1].filter({
-      contractAddresses: [addressFromHex(record.quote.deployment.driver)],
+      contractAddresses: [addressFromBase58(record.quote.deployment.driver)],
     }),
   ];
   const seen = new Set<string>();
@@ -186,29 +190,29 @@ export const observeSwapExecution = async (
       throw new Error("Event history no longer covers this swap");
     for (const item of page.events) {
       if (
-        toHex0x(item.event.contractAddress) === record.quote.deployment.driver
+        toBase58(item.event.contractAddress) === record.quote.deployment.driver
       ) {
         const failed = events[1].decode(item.event);
-        if (failed && toHex0x(failed.topics.request_id) === record.requestId)
+        if (failed && toBase58(failed.topics.request_id) === record.requestId)
           return {
             phase: SwapPhase.FAILED,
-            executionHash: toHex0x(item.txHash),
+            executionHash: toBase58(item.txHash),
             diagnostic: "The queued swap failed",
           };
       } else if (
-        toHex0x(item.event.contractAddress) === record.quote.deployment.handler
+        toBase58(item.event.contractAddress) === record.quote.deployment.handler
       ) {
         const success = events[0].decode(item.event);
         if (
           !success?.fields.request_id ||
-          toHex0x(success.fields.request_id) !== record.requestId
+          toBase58(success.fields.request_id) !== record.requestId
         )
           continue;
         const { inputIndex, amountIn, minimumOut, account } = record.quote;
         if (
           item.blockHeight < from ||
-          toHex0x(success.topics.recipient) !== account ||
-          toHex0x(success.topics.sender) !== account ||
+          toBase58(success.topics.recipient) !== account ||
+          toBase58(success.topics.sender) !== account ||
           success.fields.amounts_in[inputIndex] !== BigInt(amountIn) ||
           success.fields.amounts_in[1 - inputIndex] !== 0n ||
           success.fields.amounts_out[inputIndex] !== 0n ||
@@ -218,7 +222,7 @@ export const observeSwapExecution = async (
         return {
           phase: SwapPhase.COMPLETED,
           outputAmount: success.fields.amounts_out[1 - inputIndex].toString(),
-          executionHash: toHex0x(item.txHash),
+          executionHash: toBase58(item.txHash),
           diagnostic: undefined,
         };
       }

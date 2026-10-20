@@ -5,6 +5,7 @@
 // transform them here.
 const esModules = [
   "@thruputchain/",
+  "@scure/base",
   "@stellar/design-system",
   "stellar-hd-wallet",
   "stellar-sdk",

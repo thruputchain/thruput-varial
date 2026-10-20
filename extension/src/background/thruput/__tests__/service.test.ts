@@ -11,6 +11,7 @@ import {
   signTransaction,
   hashSignedTransaction,
   toHex0x,
+  toBase58,
 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
 import {
@@ -127,7 +128,7 @@ beforeEach(() => {
     );
     return {
       signedTransaction: toHex0x(serializeSignedTransaction(signed)),
-      hash: toHex0x(hashSignedTransaction(signed)),
+      hash: toBase58(hashSignedTransaction(signed)),
     };
   });
   jest.doMock("../vault", () => ({
@@ -244,7 +245,7 @@ describe("Thruput provider boundaries", () => {
       method: "signTransaction",
       params: {
         account: account.address,
-        networkHash: "0".repeat(64),
+        networkHash: toBase58(new Uint8Array(32).fill(1)),
         transaction: unsignedTransaction(),
       },
     }).response;
