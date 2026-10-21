@@ -42,6 +42,8 @@ export enum SwapPhase {
 export interface SwapTransaction {
   hash: string;
   signedTransaction: string;
+  blockHeight?: string;
+  execution?: string;
 }
 
 export interface SwapRecord {

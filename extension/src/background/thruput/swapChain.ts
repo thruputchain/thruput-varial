@@ -21,6 +21,7 @@ import {
   type SwapRecord,
 } from "thruput/swap/types";
 import { publicThruputAccount } from "./portfolio";
+import { waitForThruputRead } from "./network";
 
 const value = <T>(result: ContractViewOutcome<T, unknown>): T => {
   if (result.kind !== "return")
@@ -33,6 +34,7 @@ export const readSwapSnapshot = async (
   deployment: SwapDeployment,
   owner: string,
   inputIndex: 0 | 1,
+  minStateBlockHeight?: bigint,
 ) => {
   const [token0, token1] = deployment.tokens.map((token) =>
     addressFromBase58(token.address),
@@ -55,48 +57,56 @@ export const readSwapSnapshot = async (
   ];
   await Promise.all(
     relationships.map(async ([contract, key, expected]) => {
-      const { item } = await client.getStorageAt(
-        addressFromBase58(contract),
-        fromHex0x(key),
-      );
-      if (item?.kind !== "bytestring" || toBase58(item.bytes) !== expected)
+      const { item } = await client.getStorage({
+        address: addressFromBase58(contract),
+        key: fromHex0x(key),
+      });
+      if (
+        !item ||
+        !("kind" in item) ||
+        item.kind !== "bytestring" ||
+        toBase58(item.bytes) !== expected
+      )
         throw new Error("Swap deployment changed. Reload its configuration.");
     }),
   );
-  const read = await client.readViews({
-    calls: [
-      SwapFactory.v0_1.getPair.viewRequest({
-        contract: addressFromBase58(deployment.factory),
-        args,
-      }),
-      SwapFactory.v0_1.poolAddresses.viewRequest({
-        contract: addressFromBase58(deployment.factory),
-        args,
-      }),
-      SwapHandler.v0_1.poolState.viewRequest({
-        contract: addressFromBase58(deployment.handler),
-      }),
-      ERC20.v0_1.getBalanceOf.viewRequest({
-        contract: token0,
-        args: { addr: account },
-      }),
-      ERC20.v0_1.getBalanceOf.viewRequest({
-        contract: token1,
-        args: { addr: account },
-      }),
-      ERC20.v0_1.allowance.viewRequest({
-        contract: inputIndex === 0 ? token0 : token1,
-        args: {
-          owner: account,
-          spender: addressFromBase58(deployment.handler),
-        },
-      }),
-      ERC20Metadata.v0_1.symbol.viewRequest({ contract: token0 }),
-      ERC20Metadata.v0_1.decimals.viewRequest({ contract: token0 }),
-      ERC20Metadata.v0_1.symbol.viewRequest({ contract: token1 }),
-      ERC20Metadata.v0_1.decimals.viewRequest({ contract: token1 }),
-    ] as const,
-  });
+  const read = await waitForThruputRead(() =>
+    client.readViews({
+      minStateBlockHeight,
+      calls: [
+        SwapFactory.v0_1.getPair.viewRequest({
+          address: addressFromBase58(deployment.factory),
+          args,
+        }),
+        SwapFactory.v0_1.poolAddresses.viewRequest({
+          address: addressFromBase58(deployment.factory),
+          args,
+        }),
+        SwapHandler.v0_1.poolState.viewRequest({
+          address: addressFromBase58(deployment.handler),
+        }),
+        ERC20.v0_1.getBalanceOf.viewRequest({
+          address: token0,
+          args: { addr: account },
+        }),
+        ERC20.v0_1.getBalanceOf.viewRequest({
+          address: token1,
+          args: { addr: account },
+        }),
+        ERC20.v0_1.allowance.viewRequest({
+          address: inputIndex === 0 ? token0 : token1,
+          args: {
+            owner: account,
+            spender: addressFromBase58(deployment.handler),
+          },
+        }),
+        ERC20Metadata.v0_1.symbol.viewRequest({ address: token0 }),
+        ERC20Metadata.v0_1.decimals.viewRequest({ address: token0 }),
+        ERC20Metadata.v0_1.symbol.viewRequest({ address: token1 }),
+        ERC20Metadata.v0_1.decimals.viewRequest({ address: token1 }),
+      ] as const,
+    }),
+  );
   const pair = value(read.results[0]);
   const pool = value(read.results[1]);
   const state = value(read.results[2]);
@@ -116,7 +126,7 @@ export const readSwapSnapshot = async (
   )
     throw new Error("Swap token metadata changed");
   return {
-    height: read.height,
+    height: read.stateBlockHeight,
     reserves: state.reserves,
     balances: [value(read.results[3]), value(read.results[4])] as const,
     allowance: value(read.results[5]),
@@ -150,7 +160,7 @@ export const queuedRequestId = (
 ) => {
   const events = batch_driver.v0_1.events.RequestAccepted.allFromReceipt(
     receipt,
-    { contractAddress: addressFromBase58(deployment.driver) },
+    { address: addressFromBase58(deployment.driver) },
   );
   if (events.length !== 1)
     throw new Error("Swap receipt did not identify one queued request");
@@ -170,37 +180,32 @@ export const observeSwapExecution = async (
   ] as const;
   const filters = [
     events[0].filter({
-      contractAddresses: [addressFromBase58(record.quote.deployment.handler)],
+      addresses: [addressFromBase58(record.quote.deployment.handler)],
     }),
     events[1].filter({
-      contractAddresses: [addressFromBase58(record.quote.deployment.driver)],
+      addresses: [addressFromBase58(record.quote.deployment.driver)],
     }),
   ];
-  const seen = new Set<string>();
-  let cursor: Uint8Array | undefined;
-  for (let pageIndex = 0; pageIndex < 20; pageIndex++) {
-    const page = await client.getEvents({
-      filters,
+  let pages = 0;
+  for await (const page of client.iterateEventPages({
+    filters,
+    start: {
       order: "ascending",
-      anchor: { height: from },
-      limit: 200,
-      ...(cursor ? { cursor } : {}),
-    });
-    if (page.oldestBlock > from)
-      throw new Error("Event history no longer covers this swap");
+      anchor: { kind: "atHeight", blockHeight: from },
+    },
+    limit: 200,
+  })) {
     for (const item of page.events) {
-      if (
-        toBase58(item.event.contractAddress) === record.quote.deployment.driver
-      ) {
+      if (toBase58(item.event.address) === record.quote.deployment.driver) {
         const failed = events[1].decode(item.event);
         if (failed && toBase58(failed.topics.request_id) === record.requestId)
           return {
             phase: SwapPhase.FAILED,
-            executionHash: toBase58(item.txHash),
+            executionHash: toBase58(item.transactionHash),
             diagnostic: "The queued swap failed",
           };
       } else if (
-        toBase58(item.event.contractAddress) === record.quote.deployment.handler
+        toBase58(item.event.address) === record.quote.deployment.handler
       ) {
         const success = events[0].decode(item.event);
         if (
@@ -222,16 +227,13 @@ export const observeSwapExecution = async (
         return {
           phase: SwapPhase.COMPLETED,
           outputAmount: success.fields.amounts_out[1 - inputIndex].toString(),
-          executionHash: toBase58(item.txHash),
+          executionHash: toBase58(item.transactionHash),
           diagnostic: undefined,
         };
       }
     }
-    if (!page.cursor.length) return {};
-    const key = toHex0x(page.cursor);
-    if (seen.has(key)) throw new Error("Swap history cursor did not advance");
-    seen.add(key);
-    cursor = page.cursor;
+    if (++pages >= 20 && page.nextCursor !== null)
+      throw new Error("Swap history is still catching up. Check again.");
   }
-  throw new Error("Swap history is still catching up. Check again.");
+  return {};
 };

@@ -9,14 +9,16 @@ import {
   hashSignedTransaction,
   toHex0x,
   toBase58,
+  deserializeSignedTransaction,
+  UnsupportedRpcValue,
   type ThruputClient,
+  type TransactionReceipt,
 } from "@thruputchain/client";
 import {
   blockHeight,
   gasAmount,
   networkHash,
   sha256Hash,
-  ExecResult,
 } from "@thruputchain/protocol";
 import { thruputAccount } from "thruput/accounts";
 import { ThruputOutcome } from "thruput/types";
@@ -28,6 +30,7 @@ import {
 } from "thruput/swap/types";
 import { swapInvocation, processingInvocation } from "thruput/swap/invocations";
 import { ThruputSwaps } from "../swaps";
+import { saveThruputObservation } from "../outcome";
 import { ThruputStore, defaultThruputStorage } from "../storage";
 
 const identifier = (byte: string) =>
@@ -65,13 +68,11 @@ const transaction = (
     contracts_to_deploy: [],
     auth_claim: account.authClaim,
   });
-const receipt = (hash: Uint8Array) => ({
-  txHash: sha256Hash(hash),
-  height: blockHeight(2n),
-  execResult: ExecResult.ExecResultOK,
+const receipt = (hash: Uint8Array): TransactionReceipt => ({
+  transactionHash: sha256Hash(hash),
+  blockHeight: blockHeight(2n),
+  execution: { result: "return" as const, returnData: new Uint8Array() },
   events: [],
-  returnData: null,
-  abortData: null,
   gasUsed: gasAmount(1n),
 });
 
@@ -89,9 +90,11 @@ const fixture = () => {
   });
   const committed = new Set<string>();
   const client = {
-    getChainTip: jest.fn(async () => ({ height: 1n })),
+    getChainTip: jest.fn(async () => ({ blockHeight: 1n })),
     sendTransaction: jest.fn(async (tx) => {
-      const hash = hashSignedTransaction(tx);
+      const hash = hashSignedTransaction(
+        deserializeSignedTransaction(tx.signedTransaction),
+      );
       expect(disk.outgoing.some((item) => item.hash === toBase58(hash))).toBe(
         true,
       );
@@ -103,11 +106,13 @@ const fixture = () => {
         ),
       ).toBe(true);
       committed.add(toBase58(hash));
-      return hash;
+      return { admission: "accepted", transactionHash: hash };
     }),
     waitForTransactionReceipt: jest.fn(async (hash) => receipt(hash)),
-    getTransactionReceipt: jest.fn(async (hash) =>
-      committed.has(toBase58(hash)) ? receipt(hash) : null,
+    getTransactionReceipt: jest.fn(async ({ transactionHash }) =>
+      committed.has(toBase58(transactionHash))
+        ? receipt(transactionHash)
+        : null,
     ),
     getTransactionStatus: jest.fn<
       ReturnType<ThruputClient["getTransactionStatus"]>,
@@ -177,8 +182,60 @@ beforeEach(() => {
 });
 
 describe("native Thruput swap authorization and recovery", () => {
+  it("retains Activity observations after outgoing history is removed", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValueOnce(new Error("Disconnected"));
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
+    const hash = f.disk().swaps![0].enqueue!.hash;
+    await saveThruputObservation(f.store, deployment.networkHash, hash, {
+      blockHeight: "2",
+      execution: "unfamiliar",
+      outcome: ThruputOutcome.UNKNOWN,
+    });
+    await f.store.update((next) => {
+      next.outgoing = [];
+    });
+    expect(f.disk().swaps![0].enqueue).toMatchObject({
+      blockHeight: "2",
+      execution: "unfamiliar",
+    });
+    const restarted = new ThruputSwaps(f.store, f.deps);
+    await restarted.retry(deployment, wire, quote.id, f.authorize);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
+  it("keeps an unfamiliar committed result unresolved without processing the queue", async () => {
+    const f = fixture();
+    f.client.getTransactionReceipt.mockImplementation(
+      async ({ transactionHash }) => ({
+        ...receipt(transactionHash),
+        execution: new UnsupportedRpcValue({ result: "future" }),
+      }),
+    );
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    const progress = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(progress.phase).toBe(SwapPhase.ENQUEUE_UNKNOWN);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+    expect(f.deps.crank).not.toHaveBeenCalled();
+    expect(f.disk().outgoing[0]).toMatchObject({
+      outcome: ThruputOutcome.UNKNOWN,
+      blockHeight: "2",
+    });
+    expect(f.disk().outgoing[0].execution).toContain("future");
+    await f.store.update((next) => {
+      next.outgoing = [];
+    });
+    await f.engine.retry(deployment, wire, quote.id, f.authorize);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
   it.each([false, true])(
-    "marks invalid outgoing transactions failed (processing: %s)",
+    "keeps dropped scheduler attempts unresolved (processing: %s)",
     async (processing) => {
       const f = fixture();
       const send = f.client.sendTransaction.getMockImplementation()!;
@@ -205,22 +262,22 @@ describe("native Thruput swap authorization and recovery", () => {
         f.disk().outgoing.find((item) => item.hash === hash)?.outcome,
       ).toBe(ThruputOutcome.UNKNOWN);
       f.client.getTransactionStatus.mockResolvedValue({
-        status: "invalid",
-        reason: "Transaction expired",
+        status: "dropped",
+        error: { source: "scheduler", code: 1 },
       });
       f.deps.execution.mockResolvedValue({});
       const observed = await f.engine.observe(quote.id);
       expect(observed.phase).toBe(
-        processing ? SwapPhase.QUEUED : SwapPhase.FAILED,
+        processing ? SwapPhase.PROCESSING_UNKNOWN : SwapPhase.ENQUEUE_UNKNOWN,
       );
       expect(
         f.disk().outgoing.find((item) => item.hash === hash)?.outcome,
-      ).toBe(ThruputOutcome.FAILED);
+      ).toBe(ThruputOutcome.UNKNOWN);
       expect(
         f
           .disk()
           .outgoing.some((item) => item.outcome === ThruputOutcome.UNKNOWN),
-      ).toBe(false);
+      ).toBe(true);
     },
   );
 
@@ -430,11 +487,19 @@ describe("native Thruput swap authorization and recovery", () => {
     expect(f.deps.sign).toHaveBeenCalledTimes(2);
     expect(
       toBase58(
-        hashSignedTransaction(f.client.sendTransaction.mock.calls[0][0]),
+        hashSignedTransaction(
+          deserializeSignedTransaction(
+            f.client.sendTransaction.mock.calls[0][0].signedTransaction,
+          ),
+        ),
       ),
     ).toBe(
       toBase58(
-        hashSignedTransaction(f.client.sendTransaction.mock.calls[1][0]),
+        hashSignedTransaction(
+          deserializeSignedTransaction(
+            f.client.sendTransaction.mock.calls[1][0].signedTransaction,
+          ),
+        ),
       ),
     );
   });
@@ -450,7 +515,7 @@ describe("native Thruput swap authorization and recovery", () => {
       1,
       f.authorize,
     );
-    f.client.getChainTip.mockResolvedValue({ height: 101n });
+    f.client.getChainTip.mockResolvedValue({ blockHeight: 101n });
     const result = await f.engine.retry(
       deployment,
       wire,
@@ -472,7 +537,7 @@ describe("native Thruput swap authorization and recovery", () => {
     f.client.getTransactionReceipt.mockImplementation(async (hash) => {
       const result = await getReceipt(hash);
       return result && f.client.sendTransaction.mock.calls.length === 2
-        ? { ...result, execResult: ExecResult.ExecResultTxRootFrameReverted }
+        ? { ...result, execution: { result: "fault" } }
         : result;
     });
     f.deps.execution.mockImplementation(async (_client, record) =>

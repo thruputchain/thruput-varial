@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import {
-  open,
-  mkdir,
-  mkdtemp,
-  readFile,
-  writeFile,
-  readdir,
-} from "node:fs/promises";
+import { open, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
@@ -113,10 +107,11 @@ if (command === "start") {
     transport: new HttpTransport(state.rpcUrl),
   });
   assert.equal(
-    toBase58((await client.getNetworkInfo()).networkHash),
+    toBase58((await client.getNetworkInfo({})).networkHash),
     state.deployment.networkHash,
   );
   const wallet = createWalletClient({ client, account });
+  await client.requestAirdrop({ recipient: account.address });
   await client.requestAirdrop({ recipient });
   for (const token of state.deployment.tokens) {
     const result = await wallet.executeAndWait({
@@ -130,7 +125,9 @@ if (command === "start") {
       ),
       gasLimit: gasAmount(2_000_000n),
     });
-    console.log(`Funded 100 ${token.symbol}: ${toBase58(result.txHash)}`);
+    console.log(
+      `Funded 100 ${token.symbol}: ${toBase58(result.transactionHash)}`,
+    );
   }
 } else if (command === "serve") {
   const directory = resolve(process.argv[3]);
@@ -143,9 +140,14 @@ if (command === "start") {
     XDG_CONFIG_HOME: join(directory, "config"),
     XDG_CACHE_HOME: join(directory, "cache"),
     XDG_DATA_HOME: join(directory, "data"),
-    SEED_STATE_DIR: join(directory, "seed"),
   };
-  delete env.SEED_RECIPIENT;
+  const seedKey = randomBytes(32);
+  const seedAccount = createPubkeyAccount({
+    signer: new PrivateKeySigner(seedKey),
+  });
+  await writeFile(join(directory, "signer.key"), seedKey, { mode: 0o600 });
+  seedKey.fill(0);
+  env.SEED_RECIPIENT = toBase58(seedAccount.address);
   const start = (bin, args, overrides = {}) => {
     const child = spawn(bin, args, {
       cwd: examples,
@@ -174,6 +176,7 @@ if (command === "start") {
       proc.child.once("exit", accept);
     });
     assert.equal(code, 0, `${app} ${phase} failed`);
+    return proc.output();
   };
   const close = async () => {
     for (const server of servers) await server.close();
@@ -193,7 +196,7 @@ if (command === "start") {
       "--json",
       "node",
       "--port",
-      "9545",
+      process.env.THRUPUT_LOCAL_RPC_PORT || "9545",
       "--ramdb-bytes",
       "512M",
       "--hog-devnode-binary",
@@ -205,19 +208,18 @@ if (command === "start") {
       try {
         startup = JSON.parse(node.output());
       } catch {}
-      if (startup?.data?.runtime_manifest?.path) break;
+      if (startup?.data?.runtimeManifest?.path) break;
       await delay(250);
     }
     assert.ok(
-      startup?.data?.runtime_manifest?.path,
+      startup?.data?.runtimeManifest?.path,
       "Node did not publish a runtime manifest",
     );
-    const rpcUrl = startup.data.rpc_url;
+    const rpcUrl = startup.data.rpcUrl;
+    assert.equal(typeof rpcUrl, "string", "Node did not publish rpcUrl");
     Object.assign(env, {
       THRUPUT_RPC_URL: rpcUrl,
-      GROUNDHOG_RPC_URL: rpcUrl,
-      THRUPUT_RUNTIME_MANIFEST: startup.data.runtime_manifest.path,
-      GROUNDHOG_RUNTIME_MANIFEST: startup.data.runtime_manifest.path,
+      THRUPUT_RUNTIME_MANIFEST: startup.data.runtimeManifest.path,
     });
     for (const [app, prefix] of [
       ["token-launchpad", "LAUNCHPAD"],
@@ -271,26 +273,49 @@ if (command === "start") {
       servers.push(server);
     }
     env.LAUNCHPAD_REGISTRY_URL = "http://127.0.0.1:5173";
-    await run("token-launchpad", "seed");
-    await run("swap", "seed");
-    const dirs = await readdir(env.SEED_STATE_DIR);
-    assert.equal(dirs.length, 1, "Expected one seed deployment");
-    const seedDirectory = join(env.SEED_STATE_DIR, dirs[0]);
-    const manifest = await json(join(seedDirectory, "manifest.json"));
+    const output = await run("swap", "seed");
+    const resultLine = output
+      .split("\n")
+      .find((line) => line.startsWith("Seed result: "));
+    assert.ok(resultLine, "Seeder did not publish its result");
+    const seeded = JSON.parse(resultLine.slice("Seed result: ".length));
+    assert.equal(seeded.recipient, env.SEED_RECIPIENT);
     const swap = parseEnv(await readFile(env.SWAP_APP_ENV, "utf8"));
+    const { tsImport } = await import(
+      pathToFileURL(require.resolve("tsx/esm/api"))
+    );
+    const { SwapFactory } = await tsImport(
+      pathToFileURL(
+        join(examples, "apps/swap/src/contracts/generated/swap-factory.ts"),
+      ).href,
+      import.meta.url,
+    );
+    const client = await createThruputClient({
+      transport: new HttpTransport(rpcUrl),
+    });
+    const pool = (
+      await SwapFactory.v0_1.poolAddresses.view({
+        client,
+        address: addressFromBase58(swap.VITE_SWAP_FACTORY_ADDRESS),
+        args: {
+          tokenA: addressFromBase58(seeded.tokens[0]),
+          tokenB: addressFromBase58(seeded.tokens[1]),
+        },
+      })
+    ).value;
+    assert.equal(toBase58(pool.handler), seeded.pool.handler);
     const deployment = {
       version: 1,
       network: "localnet",
-      networkHash:
-        swap.VITE_THRUPUT_NETWORK_ID || swap.VITE_GROUNDHOG_NETWORK_ID,
+      networkHash: swap.VITE_THRUPUT_NETWORK_ID,
       factory: swap.VITE_SWAP_FACTORY_ADDRESS,
       router: swap.VITE_SWAP_ROUTER_ADDRESS,
-      handler: manifest.pool.handler,
-      driver: manifest.pool.driver,
-      tokens: manifest.tokens
-        .map((token) => ({
-          address: token.address,
-          symbol: token.symbol,
+      handler: toBase58(pool.handler),
+      driver: toBase58(pool.driver),
+      tokens: seeded.tokens
+        .map((address, index) => ({
+          address,
+          symbol: ["gUSD", "gEUR"][index],
           decimals: 6,
         }))
         .sort((a, b) =>
@@ -306,7 +331,7 @@ if (command === "start") {
       rpcUrl,
       swapUrl: "http://127.0.0.1:5174",
       launchpadUrl: env.LAUNCHPAD_REGISTRY_URL,
-      seedDirectory,
+      seedDirectory: directory,
       deployment,
     });
     console.log(`Fixture ready: ${directory}`);
