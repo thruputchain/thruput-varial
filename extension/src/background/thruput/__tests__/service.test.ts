@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 import { waitFor } from "@testing-library/dom";
 import { Keypair } from "stellar-sdk";
 import {
@@ -57,6 +57,7 @@ const uiSender = {
 } as ThruputSender;
 
 let disk: ThruputStorage;
+let sessionData: Record<string, unknown>;
 let handle: typeof import("../service").handleThruputMessage;
 let browser: typeof import("webextension-polyfill");
 let signer: jest.Mock;
@@ -68,11 +69,11 @@ const call = (
   fields: Record<string, unknown> = {},
   sender = uiSender,
 ) => handle({ type: SERVICE_TYPES.THRUPUT_UI, action, ...fields }, sender);
-const request = (value: unknown, id = randomUUID()) => ({
+const request = (value: unknown, id = randomUUID(), sender = pageSender) => ({
   id,
   response: handle(
     { type: EXTERNAL_SERVICE_TYPES.THRUPUT_PROVIDER, request: value, id },
-    pageSender,
+    sender,
   ),
 });
 const approvalId = async () => {
@@ -85,6 +86,11 @@ const approvalId = async () => {
 beforeEach(() => {
   jest.resetModules();
   disk = defaultThruputStorage();
+  sessionData = {};
+  Object.defineProperty(crypto, "subtle", {
+    value: webcrypto.subtle,
+    configurable: true,
+  });
   failedWrite = () => false;
   Object.defineProperty(crypto, "randomUUID", {
     value: randomUUID,
@@ -107,7 +113,13 @@ beforeEach(() => {
         }),
         setAccessLevel: jest.fn(),
       },
-      session: { setAccessLevel: jest.fn() },
+      session: {
+        setAccessLevel: jest.fn(),
+        get: jest.fn(async () => structuredClone(sessionData)),
+        set: jest.fn(async (value) => {
+          Object.assign(sessionData, structuredClone(value));
+        }),
+      },
     },
     tabs: { sendMessage: jest.fn(async () => null), query: jest.fn() },
     windows: {
@@ -157,9 +169,9 @@ beforeEach(() => {
   handle = require("../service").handleThruputMessage;
 });
 
-const connect = async () => {
+const connect = async (sender = pageSender) => {
   (browser.windows.create as jest.Mock).mockClear();
-  const pending = request({ method: "connect" });
+  const pending = request({ method: "connect" }, randomUUID(), sender);
   const id = await approvalId();
   expect(
     await call(ThruputUiAction.DECIDE, {
@@ -410,7 +422,7 @@ describe("Thruput provider boundaries", () => {
     });
   });
 
-  it("loses grants and retired signatures across a worker restart but retains outgoing evidence", async () => {
+  it("keeps grants across worker restart without restoring signature approvals", async () => {
     await connect();
     const signed = await sign();
     const submit = {
@@ -425,13 +437,57 @@ describe("Thruput provider boundaries", () => {
     jest.resetModules();
     handle = require("../service").handleThruputMessage;
     expect(await request({ method: "getSession" }).response).toMatchObject({
-      result: { accounts: [] },
+      result: { accounts: [{ address: account.address }] },
     });
     expect(disk.outgoing[0].hash).toBe(signed.hash);
     expect(await request(submit).response).toMatchObject({
       error: { code: 4100 },
     });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not restore grants into a different unlocked vault session", async () => {
+    await connect();
+    jest.resetModules();
+    handle = require("../service").handleThruputMessage;
+    jest.requireMock("../vault").getThruputVault.mockResolvedValue({
+      sessionKey: "session-2",
+      accounts: [account],
+      activePublicKey: account.stellarPublicKey,
+    });
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [] },
+    });
+  });
+
+  it("isolates four origins through connection, disconnect, and worker restart", async () => {
+    const senders = [5173, 5174, 5175, 5176].map(
+      (port) =>
+        ({
+          ...pageSender,
+          origin: `http://127.0.0.1:${port}`,
+          url: `http://127.0.0.1:${port}/`,
+          documentId: `document-${port}`,
+          tab: { id: port },
+        }) as ThruputSender,
+    );
+    (browser.webNavigation.getFrame as jest.Mock).mockImplementation(
+      async ({ tabId }) => ({
+        documentId: `document-${tabId}`,
+        url: `http://127.0.0.1:${tabId}/`,
+      }),
+    );
+    for (const sender of senders) await connect(sender);
+    await request({ method: "disconnect" }, randomUUID(), senders[0]).response;
+    jest.resetModules();
+    handle = require("../service").handleThruputMessage;
+    for (const [index, sender] of senders.entries()) {
+      expect(
+        await request({ method: "getSession" }, randomUUID(), sender).response,
+      ).toMatchObject({
+        result: { accounts: index === 0 ? [] : [{ address: account.address }] },
+      });
+    }
   });
 
   it("rejects page access to trusted UI and rejects subframes", async () => {
