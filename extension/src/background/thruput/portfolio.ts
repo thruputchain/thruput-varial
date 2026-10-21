@@ -46,11 +46,12 @@ export const loadThruputPortfolio = async (
       try {
         const balance =
           token.address === HOG_ADDRESS
-            ? (await client.getBalance(addressFromBase58(owner))).rawBalance
+            ? (await client.getBalance({ address: addressFromBase58(owner) }))
+                .rawBalance
             : (
                 await ERC20.v0_1.getBalanceOf.view({
                   client,
-                  contract: addressFromBase58(token.address),
+                  address: addressFromBase58(token.address),
                   args: { addr: addressFromBase58(owner) },
                 })
               ).value;
@@ -67,8 +68,8 @@ export const loadThruputToken = async (
 ): Promise<ThruputToken> => {
   const contract = addressFromBase58(address);
   const [symbol, decimals] = await Promise.all([
-    ERC20Metadata.v0_1.symbol.view({ client, contract }),
-    ERC20Metadata.v0_1.decimals.view({ client, contract }),
+    ERC20Metadata.v0_1.symbol.view({ client, address: contract }),
+    ERC20Metadata.v0_1.decimals.view({ client, address: contract }),
   ]);
   if (decimals.value === null || decimals.value < 0n || decimals.value > 38n) {
     throw new Error("Unsupported token precision");

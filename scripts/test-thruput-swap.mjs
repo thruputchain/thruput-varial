@@ -98,10 +98,10 @@ try {
     for (let i = 0; i < 100; i++) {
       const view = await ERC20.v0_1.getBalanceOf.view({
         client,
-        contract: addressFromBase58(token.address),
+        address: addressFromBase58(token.address),
         args: { addr: addressFromBase58(address) },
       });
-      if (view.height >= minHeight) return view.value;
+      if (view.stateBlockHeight >= minHeight) return view.value;
       await new Promise((accept) => setTimeout(accept, 100));
     }
     throw new Error("Balance snapshot did not reach the execution height");
@@ -112,7 +112,7 @@ try {
     hashFromBase58(externalHash),
   );
   assert.equal(
-    await balance(fixture.deployment.tokens[0], externalReceipt.height),
+    await balance(fixture.deployment.tokens[0], externalReceipt.blockHeight),
     99_000_000n,
   );
   await wallet.goto(`chrome-extension://${extensionId}/index.html#/`);
@@ -195,11 +195,11 @@ try {
     hashFromBase58(records[0].executionHash),
   );
   assert.equal(
-    await balance(fixture.deployment.tokens[0], nativeReceipt.height),
+    await balance(fixture.deployment.tokens[0], nativeReceipt.blockHeight),
     98_000_000n,
   );
   assert.ok(
-    (await balance(fixture.deployment.tokens[1], nativeReceipt.height)) >
+    (await balance(fixture.deployment.tokens[1], nativeReceipt.blockHeight)) >
       100_000_000n,
   );
   for (const width of [360, 800]) {
@@ -224,7 +224,7 @@ try {
   await wallet.evaluate(() => {
     let armed = true;
     chrome.storage.onChanged.addListener((changes, area) => {
-      const records = changes["thruputWallet.v1"]?.newValue?.swaps;
+      const records = changes["thruputWallet.v2"]?.newValue?.swaps;
       if (
         armed &&
         area === "local" &&
@@ -245,8 +245,8 @@ try {
   await wallet.getByRole("button", { name: "Swap", exact: true }).click();
   await wallet.getByRole("button", { name: "Unlock", exact: true }).waitFor();
   const paused = await wallet.evaluate(async () => {
-    const data = (await chrome.storage.local.get("thruputWallet.v1"))[
-      "thruputWallet.v1"
+    const data = (await chrome.storage.local.get("thruputWallet.v2"))[
+      "thruputWallet.v2"
     ];
     const record = data.swaps.at(-1);
     return {
@@ -340,7 +340,7 @@ try {
     hashFromBase58(recovered.executionHash),
   );
   assert.equal(
-    await balance(fixture.deployment.tokens[0], execution.height),
+    await balance(fixture.deployment.tokens[0], execution.blockHeight),
     97_000_000n,
   );
   console.log(
@@ -348,13 +348,13 @@ try {
   );
   // Exercise the local-only build gate without contacting hosted devnet.
   await wallet.evaluate(async () => {
-    const data = (await chrome.storage.local.get("thruputWallet.v1"))[
-      "thruputWallet.v1"
+    const data = (await chrome.storage.local.get("thruputWallet.v2"))[
+      "thruputWallet.v2"
     ];
     data.network = "devnet";
     data.networkHash =
-      "abb9cdbc56285d0e71c9845273ca06211fedf7ee2f58c43cfac6060f9402aa0f";
-    await chrome.storage.local.set({ "thruputWallet.v1": data });
+      "CZM3SKy5miXYqg5WbRA7cTjwG9QJHWdf59tEnwxfCn2A";
+    await chrome.storage.local.set({ "thruputWallet.v2": data });
   });
   assert.equal((await call("swapInfo")).pools.length, 0);
   console.log(

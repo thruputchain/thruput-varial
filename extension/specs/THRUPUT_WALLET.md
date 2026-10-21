@@ -2,32 +2,22 @@
 
 Tracking: GH-484 and GH-511. Current qualification target: Chrome and localnet.
 
-## Base58 local-node baseline
+## Native API baseline
 
-Use client **0.21.0**, protocol **0.17.0**, CLI **0.32.2** and
-hog-devnode **0.1.31-rc.10** (RPC wire **13.0.0**). Localnet is the default.
+Use client **0.22.1**, protocol **0.18.0**, CLI **0.33.0** and
+hog-devnode **0.1.31-rc.11** (RPC wire **14.0.0**). This is the first supported
+API baseline. Localnet is the default.
 Devnet has not been updated and is disabled in the network selector.
 
 Addresses, public keys, network/transaction/contract hashes and decoded swap
 request IDs use case-sensitive, unprefixed base58. Transaction XDR, calldata,
-entrypoints, raw event bytes, storage keys and pagination cursors retain hex.
+entrypoints, raw event bytes and storage keys retain hex. Pagination cursors are
+opaque strings; `nextCursor: null` ends a scan.
 Seed import remains the explicit `thruput-seed-v1` hex format.
 
-On 20 October 2026, Chrome acceptance passed against published CLI 0.32.2
-and hog-devnode rc.10: account creation, prototype recovery, funding, provider
-connection, signature verification, submission, committed receipt, single-use
-approval, popup recovery, disconnect and authorized simulation. The VM's
-harness-owned node timed out during startup; starting the same node separately
-and using `--existing-localnet` passed. Adam's personal-machine acceptance and
-hosted rollout remain separate. Swap recovery is covered by unit tests; the
-external examples-based swap fixture was not run for this checkpoint.
-
-The pre-launch Thruput storage namespace is now `thruputWallet.v2`, schema 2.
-Old Thruput approvals, permissions, token lists and recovery records are not
-loaded. Start with fresh local-node state and reconnect dApps. The encrypted
-Stellar vault and imported signing keys are retained; account derivation is
-unchanged. Do not reuse old swap deployment files; regenerate them with base58
-identifiers from the current examples stack.
+Start with a fresh test profile and current swap deployments. Pre-launch API
+shapes and recovery records are not migrated. The Thruput storage namespace is
+`thruputWallet.v2`, schema 2; its records must match the current types.
 
 ## Integration decisions
 
@@ -50,6 +40,12 @@ The provider has its own discovery identity and obeys provider contract 2.0.0.
 Signing does not broadcast. Submission consumes the exact approved bytes once,
 including ambiguous failures. Losing permission never deletes recovery history.
 Transaction outcomes remain associated with their original network and account.
+Persist signed bytes before broadcast. Admission does not prove commitment, and
+commitment does not prove successful execution. Preserve unfamiliar execution
+results and known commitment heights for later observation. Funding stores its
+nonce before its single faucet call and resumes through read-only observation
+when a transaction hash is available. An ambiguous request without a hash is
+retained and is not repeated.
 
 ## Recovery compatibility
 
@@ -71,11 +67,19 @@ another extension's vault.
 
 ## Baseline and verification
 
+On 21 October 2026, Chrome acceptance passed with CLI 0.33.0 and runtime rc.11
+on isolated local nodes: funding, signing, submission, receipt recovery,
+authorized simulation, Counter deployment, atomic execution and rollback.
+The current examples Swap app and Freighter's native swap flow also passed,
+including lock and service-worker termination after enqueue, followed by explicit
+processing of the original request. Unit checks passed: 247 suites, 2,040 tests.
+Firefox and live Stellar backend flows were not qualified in this run.
+
 Upstream baseline: `a701189d930bee1c75ba2c50059e158197ae17c3` (`master`). Local
 `main` starts at that revision; implementation branch is
 `feature/gh-484-thruput-wallet`. The Stellar remote is fetch-only.
 
-Current dependency qualification uses client 0.21.0 and protocol 0.17.0. The
+Current dependency qualification uses client 0.22.1 and protocol 0.18.0. The
 GitHub Packages scope requires a read-packages token supplied through
 `THRUPUT_NPM_TOKEN`; credentials must not enter tracked files.
 
@@ -105,7 +109,7 @@ home when needed. The two homes share the account summary and action-tile
 components. On Thruput, the main balance is a native-token quantity without a
 ticker suffix, not a fiat total. The asset is labeled **Thruput tokens**.
 Swap is disabled. **Request test tokens** is on the home screen above **Add token**.
-It uses `requestAirdrop` on localnet. **Add** opens Receive;
+It uses the native faucet on localnet. **Add** opens Receive;
 **Add token** opens only the custom-token form.
 **Send** opens the Thruput transfer form; **History** opens activity and recovery.
 The options dropdown provides **Copy address**, **Account details** (Receive),
@@ -121,14 +125,11 @@ Start a compatible local RPC before selecting Localnet. On the development
 machine, the tested ordinary-node command is:
 
 ```sh
-thruput node --hog-devnode-version 0.1.31-rc.10
+thruput node --hog-devnode-version 0.1.31-rc.11
 ```
 
-The older `target/debug/groundhog` binary reports CLI 0.22.1 and RPC wire 8.1.0.
-The pinned wallet SDK requires wire `>=13.0.0 <14.0.0` (base58 identifiers and
-hash-based pubkey claims). Older nodes are rejected. A node can start
-successfully while exposing an incompatible RPC.
-Use the newer binary rather than removing the wallet's compatibility check.
+The wallet requires wire `>=14.0.0 <15.0.0` and native named requests.
+Discovery checks the endpoint's wire version, supported methods and network.
 
 Use the same published runtime for funding, signing, submission and authorized
 simulation. Earlier source-build qualification is historical and does not select
@@ -164,6 +165,10 @@ repeat submission, and verifies recovery after reopening the wallet. It also
 checks narrow/wide layout overflow and Portuguese rendering. No existing browser
 profile or wallet is accessed. Set `CHROMIUM_PATH` to override `/usr/bin/chromium`.
 
+For an isolated port, build with `THRUPUT_LOCAL_RPC_URL=http://127.0.0.1:19545`
+and run the harness with `THRUPUT_LOCAL_RPC_PORT=19545`. Production builds use
+the fixed local RPC URL. The swap fixture accepts the same port setting.
+
 Pass `--existing-localnet` to reuse a running compatible node on port 9545.
 This mode still creates a disposable browser wallet and requests test funds,
 but does not start, stop, or reset the node.
@@ -183,7 +188,7 @@ REQUIRE_THRUPUT_SIMULATION=1 THRUPUT_CLI=/absolute/path/to/thruput \
 
 This requires an RPC and runtime that both preserve simulated authorization.
 The wallet passes the transaction's verified pubkey claim (key hash and nonce)
-as the client's `authClaim` view field.
-Use the published rc.10 runtime listed above. `THRUPUT_DEVNODE_BINARY` can select
+as the native `assumedAuth` simulation field.
+Use the published rc.11 runtime listed above. `THRUPUT_DEVNODE_BINARY` can select
 an already downloaded copy of that runtime. Record the CLI, runtime and wire
 versions with the results. Hosted Devnet acceptance remains pending its rollout.

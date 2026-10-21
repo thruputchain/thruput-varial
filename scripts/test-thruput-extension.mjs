@@ -17,7 +17,8 @@ import {
   serializeTransaction,
   toHex0x,
   hashFromBase58,
-  ExecResult,
+  NativeRpcError,
+  NativeRpcErrorCode,
   deriveEntrypointID,
   prepareContractDeployment,
   pubkeyAccountPreimage,
@@ -42,6 +43,7 @@ const existingLocalnet = process.argv.includes("--existing-localnet");
 if (hosted && existingLocalnet)
   throw new Error("Choose devnet or existing localnet, not both");
 const cli = process.env.THRUPUT_CLI;
+const localPort = Number(process.env.THRUPUT_LOCAL_RPC_PORT || "9545");
 if (!hosted && !existingLocalnet && (!cli || !cli.startsWith("/")))
   throw new Error("Set THRUPUT_CLI to the absolute path of a compatible CLI");
 const extension = resolve("extension/build");
@@ -51,7 +53,7 @@ if (!hosted && !existingLocalnet) {
   const probe = createServer();
   await new Promise((accept, reject) => {
     probe.once("error", reject);
-    probe.listen(9545, "127.0.0.1", accept);
+    probe.listen(localPort, "127.0.0.1", accept);
   });
   await new Promise((accept) => probe.close(accept));
   node = spawn(
@@ -60,14 +62,22 @@ if (!hosted && !existingLocalnet) {
       "--non-interactive",
       "--json",
       "node",
-      "--hog-devnode-version",
-      "0.1.31-rc.10",
+      "--port",
+      String(localPort),
+      ...(process.env.THRUPUT_DEVNODE_BINARY
+        ? ["--hog-devnode-binary", process.env.THRUPUT_DEVNODE_BINARY]
+        : ["--hog-devnode-version", "0.1.31-rc.11"]),
       "--ramdb-bytes",
       "256M",
     ],
     {
       cwd: directory,
-      env: { ...process.env, XDG_CONFIG_HOME: join(directory, "config") },
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: join(directory, "config"),
+        XDG_CACHE_HOME: join(directory, "cache"),
+        XDG_DATA_HOME: join(directory, "data"),
+      },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -79,12 +89,7 @@ node?.stdout.on("data", (chunk) => {
 node?.stderr.on("data", (chunk) => {
   nodeLog = (nodeLog + chunk).slice(-16000);
 });
-const client = await createThruputClient({
-  transport: new HttpTransport(
-    hosted ? "https://rpc.thruput.network" : "http://127.0.0.1:9545",
-    { timeoutMs: hosted ? 15000 : 2000 },
-  ),
-});
+let client;
 let context;
 const site = createServer((_, response) => {
   response.setHeader("content-type", "text/html");
@@ -98,7 +103,15 @@ try {
     if (node && node.exitCode !== null)
       throw new Error(`Node exited: ${nodeLog}`);
     try {
-      await client.getChainTip();
+      client = await createThruputClient({
+        transport: new HttpTransport(
+          hosted
+            ? "https://rpc.thruput.network"
+            : `http://127.0.0.1:${localPort}`,
+          { timeoutMs: hosted ? 15000 : 2000 },
+        ),
+      });
+      await client.getChainTip({});
       break;
     } catch (error) {
       if (hosted || existingLocalnet || attempt >= 60)
@@ -110,7 +123,7 @@ try {
   }
   if (!hosted)
     assert.equal(
-      toBase58((await client.getNetworkInfo()).networkHash),
+      toBase58((await client.getNetworkInfo({})).networkHash),
       "1".repeat(32),
     );
   await new Promise((accept) => site.listen(0, "127.0.0.1", accept));
@@ -193,7 +206,7 @@ try {
   const state = await callWallet("state");
   assert.equal(
     state.networkHash,
-    toBase58((await client.getNetworkInfo()).networkHash),
+    toBase58((await client.getNetworkInfo({})).networkHash),
   );
   const account = state.accounts[0];
   assert.ok(account.address);
@@ -280,8 +293,8 @@ try {
   await fundingButton.click();
   await wallet.getByText("Test funding confirmed.", { exact: true }).waitFor();
   assert.ok(
-    (await client.getBalance(addressFromBase58(account.address))).rawBalance >
-      0n,
+    (await client.getBalance({ address: addressFromBase58(account.address) }))
+      .rawBalance > 0n,
   );
   await wallet.getByRole("button", { name: "Refresh", exact: true }).click();
   await wallet
@@ -512,7 +525,7 @@ try {
       hashFromBase58(result.hash),
       { timeoutMs: 30000 },
     );
-    assert.equal(receipt.execResult === ExecResult.ExecResultOK, expectSuccess);
+    assert.equal(receipt.execution.result === "return", expectSuccess);
     return receipt;
   };
   const transaction = await prepareTransaction(client, publicAccount, {
@@ -559,7 +572,7 @@ try {
         "Decoded simulation abort:",
         DefaultWallet.v0_1.execute.decodeViewOutcome({
           ...simulation,
-          height: BigInt(simulation.height),
+          stateBlockHeight: BigInt(simulation.stateBlockHeight),
           gasUsed: BigInt(simulation.gasUsed),
           output: {
             result: "abort",
@@ -574,10 +587,7 @@ try {
       "authorized wallet-root simulation returns normally",
     );
     for (const event of simulation.events) {
-      assert.equal(
-        toBase58(addressFromBase58(event.contractAddress)),
-        event.contractAddress,
-      );
+      assert.equal(toBase58(addressFromBase58(event.address)), event.address);
       assert.match(event.data, /^0x(?:[0-9a-f]{2})*$/);
       for (const topic of event.topics)
         assert.match(topic, /^0x(?:[0-9a-f]{2})*$/);
@@ -609,7 +619,7 @@ try {
     hashFromBase58(signed.hash),
     { timeoutMs: 30000 },
   );
-  assert.equal(receipt.execResult, ExecResult.ExecResultOK);
+  assert.equal(receipt.execution.result, "return");
   if (process.env.THRUPUT_COUNTER_ARTIFACT) {
     const deployment = prepareContractDeployment({
       deployer: publicAccount.address,
@@ -642,8 +652,21 @@ try {
       const deadline = Date.now() + 30000;
       // Receipt indexing may lead the independently refreshed view snapshot.
       for (;;) {
-        const view = await get.view({ client, contract: deployment.address });
-        if (view.height >= receipt.height) return view.value;
+        try {
+          return (
+            await get.view({
+              client,
+              address: deployment.address,
+              minStateBlockHeight: receipt.blockHeight,
+            })
+          ).value;
+        } catch (error) {
+          if (
+            !(error instanceof NativeRpcError) ||
+            error.code !== NativeRpcErrorCode.StateHeightUnavailable
+          )
+            throw error;
+        }
         assert.ok(
           Date.now() < deadline,
           "view snapshot did not reach receipt height",

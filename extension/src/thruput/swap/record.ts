@@ -60,6 +60,11 @@ export const validateSwapRecord = (record: SwapRecord) => {
     if (tx) {
       parseWalletIdentifier(tx.hash);
       parseSignedTransactionHex(tx.signedTransaction);
+      if (
+        (tx.blockHeight !== undefined && !integer(tx.blockHeight)) ||
+        (tx.execution !== undefined && typeof tx.execution !== "string")
+      )
+        throw new Error("Swap observation is damaged");
       const signed = deserializeSignedTransaction(
         fromHex0x(tx.signedTransaction),
       );
