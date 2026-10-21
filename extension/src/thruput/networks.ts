@@ -11,7 +11,7 @@ export const THRUPUT_NETWORKS = {
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
-    rpcUrl: "http://127.0.0.1:9545",
+    rpcUrl: process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545",
     networkHash: "11111111111111111111111111111111",
   },
 } as const;

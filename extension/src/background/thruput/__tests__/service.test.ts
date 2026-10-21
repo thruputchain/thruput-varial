@@ -12,6 +12,7 @@ import {
   hashSignedTransaction,
   toHex0x,
   toBase58,
+  deserializeSignedTransaction,
 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
 import {
@@ -139,10 +140,15 @@ beforeEach(() => {
     })),
     signThruputTransaction: signer,
   }));
-  send = jest.fn(async (signed) => hashSignedTransaction(signed));
+  send = jest.fn(async ({ signedTransaction }) => ({
+    admission: "accepted",
+    transactionHash: hashSignedTransaction(
+      deserializeSignedTransaction(signedTransaction),
+    ),
+  }));
   jest.doMock("../network", () => ({
     connectThruput: jest.fn(async () => ({
-      getChainTip: async () => ({ height: 1n }),
+      getChainTip: async () => ({ blockHeight: 1n }),
       sendTransaction: send,
     })),
     simulateThruput: jest.fn(),
@@ -215,6 +221,68 @@ const sign = async () => {
 };
 
 describe("Thruput provider boundaries", () => {
+  it("retains signed evidence when admission is unfamiliar", async () => {
+    await connect();
+    const signed = await sign();
+    send.mockImplementationOnce(async ({ signedTransaction }) => ({
+      transactionHash: hashSignedTransaction(
+        deserializeSignedTransaction(signedTransaction),
+      ),
+      admission: { raw: "futureAdmission" },
+    }));
+    const response = await request({
+      method: "submitTransaction",
+      params: {
+        account: account.address,
+        networkHash: disk.networkHash,
+        signedTransaction: signed.signedTransaction,
+      },
+    }).response;
+    expect(response).toMatchObject({ error: { code: 4900 } });
+    expect(disk.outgoing[0]).toMatchObject({
+      hash: signed.hash,
+      signedTransaction: signed.signedTransaction,
+      outcome: "unknown",
+    });
+    expect(disk.outgoing[0].admission).toContain("futureAdmission");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps commitment and unknown execution during observation", async () => {
+    await connect();
+    const signed = await sign();
+    await request({
+      method: "submitTransaction",
+      params: {
+        account: account.address,
+        networkHash: disk.networkHash,
+        signedTransaction: signed.signedTransaction,
+      },
+    }).response;
+    const { connectThruput } = jest.requireMock("../network");
+    connectThruput.mockResolvedValue({
+      getTransactionReceipt: async () => ({
+        transactionHash: hashSignedTransaction(
+          deserializeSignedTransaction(
+            Buffer.from(signed.signedTransaction.slice(2), "hex"),
+          ),
+        ),
+        blockHeight: 9n,
+        execution: { raw: { result: "future" } },
+      }),
+    });
+    await call(ThruputUiAction.OBSERVE, {
+      hash: signed.hash,
+      networkHash: disk.networkHash,
+    });
+    expect(disk.outgoing[0]).toMatchObject({
+      outcome: "unknown",
+      blockHeight: "9",
+      signedTransaction: signed.signedTransaction,
+    });
+    expect(disk.outgoing[0].execution).toContain("future");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it("honors cancellation while the initial session read is still pending", async () => {
     const vault = jest.requireMock<typeof import("../vault")>("../vault");
     let resume!: () => void;
@@ -410,7 +478,13 @@ describe("Thruput provider boundaries", () => {
       expect(disk.approvals).toHaveLength(0);
       expect(disk.outgoing).toHaveLength(1);
       expect(disk.outgoing[0].hash).toBe(signed.hash);
-      return hashSignedTransaction(tx);
+      expect(disk.outgoing[0].signedTransaction).toBe(signed.signedTransaction);
+      return {
+        admission: "accepted",
+        transactionHash: hashSignedTransaction(
+          deserializeSignedTransaction(tx.signedTransaction),
+        ),
+      };
     });
     const submit = {
       method: "submitTransaction",

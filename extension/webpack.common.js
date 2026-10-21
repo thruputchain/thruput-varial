@@ -179,6 +179,11 @@ const commonConfig = (
       filename: `${BUILD_PATH}/index.html`,
     }),
     new webpack.DefinePlugin({
+      "process.env.THRUPUT_LOCAL_RPC_URL": JSON.stringify(
+        env.BUILD_TYPE === "production"
+          ? "http://127.0.0.1:9545"
+          : process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545",
+      ),
       THRUPUT_SWAP_DEPLOYMENT: JSON.stringify(localSwapConfig(env)),
       EXPERIMENTAL: env.EXPERIMENTAL,
       AMPLITUDE_KEY: JSON.stringify(env.AMPLITUDE_KEY),
