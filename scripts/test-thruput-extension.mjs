@@ -465,6 +465,21 @@ try {
     .click();
   const connected = await connecting;
   assert.equal(connected.accounts[0].address, account.address);
+  const cdp = await context.newCDPSession(page);
+  const { targetInfos } = await cdp.send("Target.getTargets");
+  const background = targetInfos.find(
+    (target) =>
+      target.type === "service_worker" &&
+      target.url.startsWith(`chrome-extension://${extensionId}/`),
+  );
+  assert.ok(background, "extension worker is running");
+  await cdp.send("Target.closeTarget", { targetId: background.targetId });
+  await cdp.detach();
+  assert.deepEqual(
+    await invoke({ method: "getSession" }),
+    connected,
+    "worker restart preserves the authorized session",
+  );
   assert.equal(
     await page.evaluate(() => window.walletChanges.length),
     1,
