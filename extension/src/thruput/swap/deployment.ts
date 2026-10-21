@@ -1,7 +1,8 @@
 import {
-  parseWalletHex32,
+  parseWalletIdentifier,
   parseWalletNetworkHash,
 } from "@thruputchain/client/provider";
+import { addressFromBase58 } from "@thruputchain/client";
 import {
   HOG_TOKEN,
   ThruputNetwork,
@@ -24,9 +25,9 @@ export const parseSwapDeployment = (raw: unknown): SwapDeployment => {
     throw new Error("Invalid swap deployment");
   parseWalletNetworkHash(data.networkHash);
   for (const address of [data.factory, data.router, data.handler, data.driver])
-    parseWalletHex32(address);
+    parseWalletIdentifier(address);
   for (const token of data.tokens) {
-    parseWalletHex32(token.address);
+    parseWalletIdentifier(token.address);
     if (
       token.address === HOG_TOKEN.address ||
       typeof token.symbol !== "string" ||
@@ -38,7 +39,10 @@ export const parseSwapDeployment = (raw: unknown): SwapDeployment => {
     )
       throw new Error("Invalid swap token");
   }
-  if (data.tokens[0].address >= data.tokens[1].address)
+  const left = addressFromBase58(data.tokens[0].address);
+  const right = addressFromBase58(data.tokens[1].address);
+  const different = left.findIndex((byte, index) => byte !== right[index]);
+  if (different === -1 || left[different] > right[different])
     throw new Error("Swap tokens must be distinct and ordered");
   return structuredClone(data);
 };

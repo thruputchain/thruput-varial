@@ -6,6 +6,7 @@ import {
   PrivateKeySigner,
   serializeTransaction,
   toHex0x,
+  toBase58,
 } from "@thruputchain/client";
 import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
 import {
@@ -104,8 +105,8 @@ describe("Thruput transaction review", () => {
     expect(toHex0x(serializeTransaction(transaction))).toBe(bytes);
     expect(review.root).toBe(wireAccount.address);
     expect(review.calls[0]).toMatchObject({
-      target: toHex0x(recipient),
-      transfer: { recipient: toHex0x(recipient), rawAmount: "1" },
+      target: toBase58(recipient),
+      transfer: { recipient: toBase58(recipient), rawAmount: "1" },
     });
   });
 

@@ -1,5 +1,6 @@
 import en from "popup/locales/en/translation.json";
 import pt from "popup/locales/pt/translation.json";
+import { requireThruputCompatibility } from "background/thruput/network";
 
 describe("visible translation values", () => {
   it.each([
@@ -9,6 +10,26 @@ describe("visible translation values", () => {
     expect(Object.entries(bundle).filter(([, value]) => !value.trim())).toEqual(
       [],
     );
+  });
+});
+
+describe("Thruput RPC compatibility i18n parity", () => {
+  it("translates the compatibility error actually thrown for an older node", async () => {
+    const error = await requireThruputCompatibility({
+      getVersion: async () => ({
+        wireFormat: "12.1.0",
+        implementation: "fixture",
+        platformVersion: null,
+        commitHash: null,
+        releaseVersion: null,
+        bundleManifestDigest: null,
+      }),
+    }).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(Error);
+    const key = (error as Error).message;
+    expect(en).toHaveProperty([key], key);
+    expect(pt).toHaveProperty([key]);
+    expect((pt as Record<string, string>)[key]).not.toBe(key);
   });
 });
 

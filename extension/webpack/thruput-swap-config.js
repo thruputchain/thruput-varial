@@ -1,4 +1,14 @@
 const fs = require("fs");
+const { parseWalletIdentifier } = require("@thruputchain/client/provider");
+
+const isIdentifier = (value) => {
+  try {
+    parseWalletIdentifier(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // Only public, explicitly selected local fixtures may enter a development build.
 module.exports = (env) => {
@@ -27,9 +37,9 @@ module.exports = (env) => {
     Object.keys(pool).every((key) => keys.includes(key)) &&
     pool.version === 1 &&
     pool.network === "localnet" &&
-    /^[0-9a-f]{64}$/.test(pool.networkHash) &&
+    isIdentifier(pool.networkHash) &&
     [pool.factory, pool.router, pool.handler, pool.driver].every((address) =>
-      /^0x[0-9a-f]{64}$/.test(address),
+      isIdentifier(address),
     ) &&
     Array.isArray(pool.tokens) &&
     pool.tokens.length === 2 &&
@@ -39,7 +49,7 @@ module.exports = (env) => {
         Object.keys(token).every((key) =>
           ["address", "symbol", "decimals"].includes(key),
         ) &&
-        /^0x[0-9a-f]{64}$/.test(token.address) &&
+        isIdentifier(token.address) &&
         typeof token.symbol === "string" &&
         token.symbol.length > 0 &&
         token.symbol.length <= 32 &&

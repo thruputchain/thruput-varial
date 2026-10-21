@@ -4,11 +4,9 @@ import {
   serializeSignedTransaction,
   hashSignedTransaction,
   toHex0x,
+  toBase58,
 } from "@thruputchain/client";
 import {
-  CryptographicScheme,
-  ed25519PublicKey,
-  ed25519Signature,
   networkHash,
   sha256Hash,
   type Transaction,
@@ -28,6 +26,7 @@ import {
 import { getEncryptedTemporaryData } from "background/helpers/session";
 import { getKeyIdList, HW_PREFIX } from "background/helpers/account";
 import { thruputAccount } from "thruput/accounts";
+import { ed25519SignerEntry } from "./signer";
 
 const localStore = dataStorageAccess(browserLocalStorage);
 
@@ -80,21 +79,7 @@ export const signThruputTransaction = async (
     if (key.publicKey() !== account.stellarPublicKey) continue;
     const signed = await signTransaction(
       transaction,
-      [
-        {
-          publicKeyId: 0n,
-          signer: {
-            publicKey: {
-              scheme: CryptographicScheme.Ed25519,
-              ed25519: ed25519PublicKey(new Uint8Array(key.rawPublicKey())),
-            },
-            sign: async (message) => ({
-              scheme: CryptographicScheme.Ed25519,
-              ed25519: ed25519Signature(new Uint8Array(key.sign(message))),
-            }),
-          },
-        },
-      ],
+      [ed25519SignerEntry(key)],
       networkHash(sha256Hash(new Uint8Array(chainHash))),
     );
     const latest = await getThruputVault();
@@ -106,7 +91,7 @@ export const signThruputTransaction = async (
     }
     return {
       signedTransaction: toHex0x(serializeSignedTransaction(signed)),
-      hash: toHex0x(hashSignedTransaction(signed)),
+      hash: toBase58(hashSignedTransaction(signed)),
     };
   }
   throw new WalletProviderError(4100, "Software account is unavailable");

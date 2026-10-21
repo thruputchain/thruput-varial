@@ -6,8 +6,8 @@ import { chromium, expect } from "@playwright/test";
 import {
   createThruputClient,
   HttpTransport,
-  addressFromHex,
-  hashFromHex,
+  addressFromBase58,
+  hashFromBase58,
 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
 import { testExternalSwapApp } from "./helpers/thruput-swap-app.mjs";
@@ -98,8 +98,8 @@ try {
     for (let i = 0; i < 100; i++) {
       const view = await ERC20.v0_1.getBalanceOf.view({
         client,
-        contract: addressFromHex(token.address),
-        args: { addr: addressFromHex(address) },
+        contract: addressFromBase58(token.address),
+        args: { addr: addressFromBase58(address) },
       });
       if (view.height >= minHeight) return view.value;
       await new Promise((accept) => setTimeout(accept, 100));
@@ -109,7 +109,7 @@ try {
   await testExternalSwapApp(context, fixture);
   const externalHash = (await call("state")).outgoing.at(-1).hash;
   const externalReceipt = await client.waitForTransactionReceipt(
-    hashFromHex(externalHash),
+    hashFromBase58(externalHash),
   );
   assert.equal(
     await balance(fixture.deployment.tokens[0], externalReceipt.height),
@@ -192,7 +192,7 @@ try {
   assert.ok(records[0].executionHash);
   assert.ok(records[0].enqueueHash !== records[0].processingHashes[0]);
   const nativeReceipt = await client.waitForTransactionReceipt(
-    hashFromHex(records[0].executionHash),
+    hashFromBase58(records[0].executionHash),
   );
   assert.equal(
     await balance(fixture.deployment.tokens[0], nativeReceipt.height),
@@ -337,7 +337,7 @@ try {
   // Another permissionless crank may finish the request before our resume signs.
   assert.ok(recovered.processingHashes.length <= 1);
   const execution = await client.waitForTransactionReceipt(
-    hashFromHex(recovered.executionHash),
+    hashFromBase58(recovered.executionHash),
   );
   assert.equal(
     await balance(fixture.deployment.tokens[0], execution.height),

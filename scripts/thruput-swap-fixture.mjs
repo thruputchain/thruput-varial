@@ -19,8 +19,8 @@ import {
   createPubkeyAccount,
   PrivateKeySigner,
   createWalletClient,
-  addressFromHex,
-  toHex0x,
+  addressFromBase58,
+  toBase58,
   parseUnits,
 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
@@ -102,7 +102,7 @@ if (command === "start") {
   const info = await json(pointer);
   const state = await json(join(info.directory, "ready.json"));
   assert.equal(state.status, "ready");
-  const recipient = addressFromHex(process.argv[3]);
+  const recipient = addressFromBase58(process.argv[3]);
   const key = await readFile(join(state.seedDirectory, "signer.key"));
   const account = createPubkeyAccount({
     signer: new PrivateKeySigner(new Uint8Array(key)),
@@ -113,7 +113,7 @@ if (command === "start") {
     transport: new HttpTransport(state.rpcUrl),
   });
   assert.equal(
-    toHex0x((await client.getNetworkInfo()).networkHash).slice(2),
+    toBase58((await client.getNetworkInfo()).networkHash),
     state.deployment.networkHash,
   );
   const wallet = createWalletClient({ client, account });
@@ -121,7 +121,7 @@ if (command === "start") {
   for (const token of state.deployment.tokens) {
     const result = await wallet.executeAndWait({
       invocation: ERC20.v0_1.transfer.invocation(
-        addressFromHex(token.address),
+        addressFromBase58(token.address),
         gasAmount(1_000_000n),
         {
           receiver: recipient,
@@ -130,7 +130,7 @@ if (command === "start") {
       ),
       gasLimit: gasAmount(2_000_000n),
     });
-    console.log(`Funded 100 ${token.symbol}: ${toHex0x(result.txHash)}`);
+    console.log(`Funded 100 ${token.symbol}: ${toBase58(result.txHash)}`);
   }
 } else if (command === "serve") {
   const directory = resolve(process.argv[3]);
@@ -281,9 +281,8 @@ if (command === "start") {
     const deployment = {
       version: 1,
       network: "localnet",
-      networkHash: (
-        swap.VITE_THRUPUT_NETWORK_ID || swap.VITE_GROUNDHOG_NETWORK_ID
-      ).slice(2),
+      networkHash:
+        swap.VITE_THRUPUT_NETWORK_ID || swap.VITE_GROUNDHOG_NETWORK_ID,
       factory: swap.VITE_SWAP_FACTORY_ADDRESS,
       router: swap.VITE_SWAP_ROUTER_ADDRESS,
       handler: manifest.pool.handler,
@@ -294,7 +293,12 @@ if (command === "start") {
           symbol: token.symbol,
           decimals: 6,
         }))
-        .sort((a, b) => a.address.localeCompare(b.address)),
+        .sort((a, b) =>
+          Buffer.compare(
+            addressFromBase58(a.address),
+            addressFromBase58(b.address),
+          ),
+        ),
     };
     await save(join(directory, "deployment.json"), deployment);
     await save(join(directory, "ready.json"), {

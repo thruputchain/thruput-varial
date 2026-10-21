@@ -1,6 +1,33 @@
 # Stellar + Thruput wallet
 
-Tracking: GH-484. Initial target: Chrome, localnet and hosted devnet.
+Tracking: GH-484 and GH-511. Current qualification target: Chrome and localnet.
+
+## Base58 local-node baseline
+
+Use client **0.21.0**, protocol **0.17.0**, CLI **0.32.2** and
+hog-devnode **0.1.31-rc.10** (RPC wire **13.0.0**). Localnet is the default.
+Devnet has not been updated and is disabled in the network selector.
+
+Addresses, public keys, network/transaction/contract hashes and decoded swap
+request IDs use case-sensitive, unprefixed base58. Transaction XDR, calldata,
+entrypoints, raw event bytes, storage keys and pagination cursors retain hex.
+Seed import remains the explicit `thruput-seed-v1` hex format.
+
+On 20 October 2026, Chrome acceptance passed against published CLI 0.32.2
+and hog-devnode rc.10: account creation, prototype recovery, funding, provider
+connection, signature verification, submission, committed receipt, single-use
+approval, popup recovery, disconnect and authorized simulation. The VM's
+harness-owned node timed out during startup; starting the same node separately
+and using `--existing-localnet` passed. Adam's personal-machine acceptance and
+hosted rollout remain separate. Swap recovery is covered by unit tests; the
+external examples-based swap fixture was not run for this checkpoint.
+
+The pre-launch Thruput storage namespace is now `thruputWallet.v2`, schema 2.
+Old Thruput approvals, permissions, token lists and recovery records are not
+loaded. Start with fresh local-node state and reconnect dApps. The encrypted
+Stellar vault and imported signing keys are retained; account derivation is
+unchanged. Do not reuse old swap deployment files; regenerate them with base58
+identifiers from the current examples stack.
 
 ## Integration decisions
 
@@ -19,7 +46,7 @@ Thruput has separate network configuration, permissions, transaction approvals,
 assets, and recovery records. Network identity is the protocol network hash,
 not a URL or display name. Stellar settings and service calls remain separate.
 
-The provider has its own discovery identity and obeys provider contract 1.0.0.
+The provider has its own discovery identity and obeys provider contract 2.0.0.
 Signing does not broadcast. Submission consumes the exact approved bytes once,
 including ambiguous failures. Losing permission never deletes recovery history.
 Transaction outcomes remain associated with their original network and account.
@@ -48,7 +75,7 @@ Upstream baseline: `a701189d930bee1c75ba2c50059e158197ae17c3` (`master`). Local
 `main` starts at that revision; implementation branch is
 `feature/gh-484-thruput-wallet`. The Stellar remote is fetch-only.
 
-Initial dependency qualification uses client 0.17.0 and protocol 0.13.0. The
+Current dependency qualification uses client 0.21.0 and protocol 0.17.0. The
 GitHub Packages scope requires a read-packages token supplied through
 `THRUPUT_NPM_TOKEN`; credentials must not enter tracked files.
 
@@ -78,7 +105,7 @@ home when needed. The two homes share the account summary and action-tile
 components. On Thruput, the main balance is a native-token quantity without a
 ticker suffix, not a fiat total. The asset is labeled **Thruput tokens**.
 Swap is disabled. **Request test tokens** is on the home screen above **Add token**.
-It uses `requestAirdrop` on both devnet and localnet. **Add** opens Receive;
+It uses `requestAirdrop` on localnet. **Add** opens Receive;
 **Add token** opens only the custom-token form.
 **Send** opens the Thruput transfer form; **History** opens activity and recovery.
 The options dropdown provides **Copy address**, **Account details** (Receive),
@@ -94,18 +121,18 @@ Start a compatible local RPC before selecting Localnet. On the development
 machine, the tested ordinary-node command is:
 
 ```sh
-~/Work/groundhog-rpc/target/release/thruput node
+thruput node --hog-devnode-version 0.1.31-rc.10
 ```
 
 The older `target/debug/groundhog` binary reports CLI 0.22.1 and RPC wire 8.1.0.
-The pinned wallet SDK requires wire `>=11.1.0 <12.0.0`; the local release binary
-is CLI 0.27.0. A node can start successfully while exposing an incompatible RPC.
+The pinned wallet SDK requires wire `>=13.0.0 <14.0.0` (base58 identifiers and
+hash-based pubkey claims). Older nodes are rejected. A node can start
+successfully while exposing an incompatible RPC.
 Use the newer binary rather than removing the wallet's compatibility check.
 
-The ordinary managed node passes the basic wallet browser acceptance check.
-Authorized simulation additionally requires the runtime fix described below.
-The temporary runtime override is for simulation qualification, not a prerequisite
-for ordinary balance, funding, signing, or submission tests.
+Use the same published runtime for funding, signing, submission and authorized
+simulation. Earlier source-build qualification is historical and does not select
+the runtime for this baseline.
 
 ## Qualification boundaries
 
@@ -155,16 +182,8 @@ REQUIRE_THRUPUT_SIMULATION=1 THRUPUT_CLI=/absolute/path/to/thruput \
 ```
 
 This requires an RPC and runtime that both preserve simulated authorization.
-The published client 0.17.0 predates that optional request field; the wallet's
-transport adapter adds the public pubkey claim while retaining SDK view decoding.
-Remove that adapter when a qualified published client provides the field.
-RPC wire 11.2 alone is not evidence that the underlying runtime has the matching
-implementation. Managed hog-devnode 0.1.31-rc.2 rejected the valid wallet claim in
-the qualification run; the basic signing/submission smoke passed independently.
-
-Authorized simulation subsequently passed with an isolated source build of
-`hogd` tag `v0.1.31-rc.2` (`fb65d5333`) plus the implementation change from merged
-commit `4f503858c` (PR #4411), served by the source-built Thruput CLI 0.27.0. This
-keeps protocol `hogp/be08ba7ce49ccb8` matched without overriding the handshake.
-The fixture is a local qualification build, not a published runtime release.
-Pass its absolute path through `THRUPUT_DEVNODE_BINARY` when repeating that test.
+The wallet passes the transaction's verified pubkey claim (key hash and nonce)
+as the client's `authClaim` view field.
+Use the published rc.10 runtime listed above. `THRUPUT_DEVNODE_BINARY` can select
+an already downloaded copy of that runtime. Record the CLI, runtime and wire
+versions with the results. Hosted Devnet acceptance remains pending its rollout.
