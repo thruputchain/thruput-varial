@@ -16,13 +16,10 @@ describe("visible translation values", () => {
 describe("Thruput RPC compatibility i18n parity", () => {
   it("translates the compatibility error actually thrown for an older node", async () => {
     const error = await requireThruputCompatibility({
-      getVersion: async () => ({
+      getVersionInfo: async () => ({
         wireFormat: "12.1.0",
         implementation: "fixture",
-        platformVersion: null,
-        commitHash: null,
-        releaseVersion: null,
-        bundleManifestDigest: null,
+        supportedMethods: [],
       }),
     }).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(Error);

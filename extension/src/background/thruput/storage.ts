@@ -16,6 +16,7 @@ import {
 } from "thruput/types";
 import type { SwapRecord } from "thruput/swap/types";
 import { validateSwapRecord } from "thruput/swap/record";
+import type { ThruputFunding } from "./funding";
 
 export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
 
@@ -24,7 +25,7 @@ export interface ThruputStorage extends ThruputNetworkSelection {
   tokens: Record<string, ThruputToken[]>;
   approvals: ThruputApproval[];
   outgoing: ThruputOutgoing[];
-  airdrops: Record<string, string>;
+  airdrops: Record<string, ThruputFunding>;
   selectedAccounts?: Record<string, string>;
   swaps?: SwapRecord[];
 }
@@ -102,6 +103,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   }
   for (const item of data.outgoing) {
     parseWalletIdentifier(item.hash);
+    parseSignedTransactionHex(item.signedTransaction);
     parseWalletIdentifier(item.account);
     parseWalletNetworkHash(item.networkHash);
     if (
@@ -109,6 +111,11 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       !Object.values(ThruputOutcome).includes(item.outcome) ||
       !Number.isSafeInteger(item.createdAt) ||
       item.createdAt < 0 ||
+      (item.blockHeight !== undefined &&
+        (typeof item.blockHeight !== "string" ||
+          !/^(0|[1-9][0-9]*)$/.test(item.blockHeight))) ||
+      (item.admission !== undefined && typeof item.admission !== "string") ||
+      (item.execution !== undefined && typeof item.execution !== "string") ||
       (item.diagnostic !== undefined && typeof item.diagnostic !== "string")
     )
       throw new Error("Thruput recovery data is damaged");
@@ -121,10 +128,22 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     if (typeof approval.origin !== "string")
       throw new Error("Invalid approval origin");
   }
-  for (const nonce of Object.values(data.airdrops)) {
-    if (typeof nonce !== "string" || !/^[0-9a-f]{32}$/.test(nonce)) {
+  for (const attempt of Object.values(data.airdrops)) {
+    if (
+      !attempt ||
+      typeof attempt.nonce !== "string" ||
+      !/^0x[0-9a-f]{32}$/.test(attempt.nonce)
+    ) {
       throw new Error("Thruput funding recovery data is damaged");
     }
+    if (attempt.hash !== undefined) parseWalletIdentifier(attempt.hash);
+    if (
+      attempt.blockHeight !== undefined &&
+      !/^(0|[1-9][0-9]*)$/.test(attempt.blockHeight)
+    )
+      throw new Error("Thruput funding recovery data is damaged");
+    if (attempt.response !== undefined && typeof attempt.response !== "string")
+      throw new Error("Thruput funding recovery data is damaged");
   }
   return structuredClone(data);
 };

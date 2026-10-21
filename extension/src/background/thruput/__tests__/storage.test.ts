@@ -52,10 +52,10 @@ describe("Thruput storage transactions", () => {
     });
     await Promise.all([
       store.update((next) => {
-        next.airdrops.a = "1".repeat(32);
+        next.airdrops.a = { nonce: `0x${"1".repeat(32)}` };
       }),
       store.update((next) => {
-        next.airdrops.b = "2".repeat(32);
+        next.airdrops.b = { nonce: `0x${"2".repeat(32)}` };
       }),
     ]);
     expect(Object.keys((await store.read()).airdrops)).toEqual(["a", "b"]);

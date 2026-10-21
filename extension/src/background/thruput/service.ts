@@ -1,9 +1,6 @@
 import browser from "webextension-polyfill";
 import {
-  addressFromBase58,
   createThruputClient,
-  deserializeSignedTransaction,
-  fromHex0x,
   hashFromBase58,
   fixedFromBase58,
   toBase58,
@@ -19,8 +16,13 @@ import {
   type WalletSession,
   type WalletProviderErrorCode,
 } from "@thruputchain/client/provider";
-import { ExecResult } from "@thruputchain/protocol";
-import { requestAirdrop } from "@thruputchain/client/actions";
+import {
+  encodeEvidence,
+  receiptOutcome,
+  submitThruputTransaction,
+  observationBlockHeight,
+} from "./outcome";
+import { fundThruputAccount } from "./funding";
 
 import {
   SERVICE_TYPES,
@@ -28,12 +30,7 @@ import {
 } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
 import { toProviderAccount } from "thruput/accounts";
-import {
-  HOG_TOKEN,
-  THRUPUT_NETWORKS,
-  ThruputNetwork,
-  thruputScope,
-} from "thruput/networks";
+import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   inspectThruputTransaction,
   describeThruputAmounts,
@@ -444,7 +441,7 @@ const decide = async (
       );
       if (
         transaction.uniquifier.block_expiry_height <=
-        (await client.getChainTip()).height
+        (await client.getChainTip({})).blockHeight
       ) {
         throw new WalletProviderError(-32602, "Transaction has expired");
       }
@@ -548,6 +545,7 @@ const submit = async (
         networkHash: params.networkHash,
         account: params.account,
         hash: approved.hash,
+        signedTransaction: approved.signedTransaction,
         createdAt: Date.now(),
         outcome: ThruputOutcome.UNKNOWN,
       });
@@ -561,17 +559,7 @@ const submit = async (
     throw new WalletProviderError(4100, "Wallet session changed");
   assertGrant(origin, params.account, value);
   try {
-    const hash = await client.sendTransaction(
-      deserializeSignedTransaction(fromHex0x(params.signedTransaction)),
-    );
-    if (toBase58(hash) !== approved.hash)
-      throw new Error("Transaction hash mismatch");
-    await store.update((next) => {
-      const record = next.outgoing.find(
-        (r) => r.hash === approved.hash && r.networkHash === params.networkHash,
-      );
-      if (record) record.outcome = ThruputOutcome.SUBMITTED;
-    });
+    await submitThruputTransaction(client, store, approved);
     return { hash: approved.hash };
   } catch {
     throw new WalletProviderError(
@@ -719,7 +707,7 @@ const ui = async (
       }),
     });
     await requireThruputCompatibility(client);
-    const identity = await client.getNetworkInfo();
+    const identity = await client.getNetworkInfo({});
     await assertCurrent(value.epoch);
     const networkHash = toBase58(identity.networkHash);
     if (
@@ -744,23 +732,55 @@ const ui = async (
     );
     if (!record) throw new WalletProviderError(-32602, "Unknown transaction");
     const client = await connectThruput(record);
-    const receipt = await client.getTransactionReceipt(hashFromBase58(hash));
+    let committed = record.blockHeight !== undefined;
+    const receipt = await client
+      .getTransactionReceipt({
+        transactionHash: hashFromBase58(hash),
+      })
+      .catch(async (error: unknown) => {
+        const blockHeight = observationBlockHeight(error);
+        if (blockHeight !== undefined)
+          await store.update((next) => {
+            const existing = next.outgoing.find(
+              (r) => r.hash === hash && r.networkHash === networkHash,
+            );
+            if (existing) existing.blockHeight = blockHeight;
+          });
+        throw error;
+      });
+    if (!receipt) {
+      const status = await client.getTransactionStatus({
+        transactionHash: hashFromBase58(hash),
+      });
+      if ("status" in status && status.status === "committed") {
+        committed = true;
+        await store.update((next) => {
+          const existing = next.outgoing.find(
+            (r) => r.hash === hash && r.networkHash === networkHash,
+          );
+          if (existing) existing.blockHeight = status.blockHeight.toString();
+        });
+      }
+    }
     await store.update((next) => {
       const existing = next.outgoing.find(
         (r) => r.hash === hash && r.networkHash === networkHash,
       );
-      if (existing && receipt)
-        existing.outcome =
-          receipt.execResult === ExecResult.ExecResultOK
-            ? ThruputOutcome.CONFIRMED
-            : ThruputOutcome.FAILED;
+      if (existing && receipt) {
+        existing.outcome = receiptOutcome(receipt);
+        existing.blockHeight = receipt.blockHeight.toString();
+        existing.execution = encodeEvidence(receipt.execution);
+      }
     });
     return receipt
       ? {
           committed: true,
-          success: receipt.execResult === ExecResult.ExecResultOK,
+          success:
+            receiptOutcome(receipt) === ThruputOutcome.UNKNOWN
+              ? undefined
+              : receiptOutcome(receipt) === ThruputOutcome.CONFIRMED,
         }
-      : { committed: false };
+      : { committed };
   }
   if (message.action === ThruputUiAction.ACKNOWLEDGE) {
     if (message.confirmRisk !== true)
@@ -879,27 +899,12 @@ const ui = async (
       return null;
     }
     case ThruputUiAction.AIRDROP: {
-      const scope = thruputScope(data.networkHash, account.address);
-      const saved = await store.update((next) => {
-        next.airdrops[scope] ||= toHex0x(
-          crypto.getRandomValues(new Uint8Array(16)),
-        ).slice(2);
-      });
-      const result = await requestAirdrop(
-        new HttpTransport(THRUPUT_NETWORKS[data.network].rpcUrl, {
-          timeoutMs: 15000,
-        }),
-        {
-          recipient: addressFromBase58(account.address),
-          clientNonce: fromHex0x(`0x${saved.airdrops[scope]}`),
-        },
+      return fundThruputAccount(
+        store,
+        client,
+        data.networkHash,
+        account.address,
       );
-      await store.update((next) => {
-        delete next.airdrops[scope];
-      });
-      if (result.status.result !== "ok")
-        throw new Error("Funding committed but execution failed");
-      return { hash: toBase58(result.txHash) };
     }
     case ThruputUiAction.PREPARE_TRANSFER: {
       if (
@@ -978,7 +983,7 @@ const ui = async (
             ...result,
             events: result.events.map((event) => ({
               ...event,
-              contractAddress: toBase58(event.contractAddress),
+              address: toBase58(event.address),
             })),
           },
           (_, entry: unknown) =>

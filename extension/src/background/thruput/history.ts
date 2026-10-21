@@ -1,9 +1,4 @@
-import {
-  addressFromBase58,
-  fromHex0x,
-  toBase58,
-  toHex0x,
-} from "@thruputchain/client";
+import { addressFromBase58, toBase58 } from "@thruputchain/client";
 import { groundhog_erc20_if } from "@thruputchain/client/contracts";
 import {
   WalletProviderError,
@@ -21,11 +16,7 @@ type Client = Awaited<ReturnType<typeof connectThruput>>;
 
 const cursor = (value: unknown): string | null | undefined => {
   if (value === undefined || value === null) return value;
-  if (
-    typeof value !== "string" ||
-    value.length > 32770 ||
-    !/^0x(?:[0-9a-f]{2})+$/.test(value)
-  )
+  if (typeof value !== "string" || value.length > 32770 || value.length === 0)
     throw new WalletProviderError(-32602, "Invalid history cursor");
   return value;
 };
@@ -76,36 +67,28 @@ export const loadThruputHistory = async (
     (async () => {
       if (input.transactions === null) return;
       try {
-        const page = await client.getTransactionsByAddress({
+        const page = await client.getTransactionsByRootAddress({
           address: addressFromBase58(owner),
-          anchor: "end",
-          order: "descending",
           limit: 20,
           ...(input.transactions
-            ? { cursor: fromHex0x(input.transactions) }
-            : {}),
+            ? { cursor: input.transactions }
+            : { start: { anchor: { kind: "atEnd" }, order: "descending" } }),
         });
-        if (
-          input.transactions &&
-          page.cursor.length &&
-          toHex0x(page.cursor) === input.transactions
-        )
+        if (input.transactions && page.nextCursor === input.transactions)
           throw new Error("History cursor did not advance");
         result.rows.push(
-          ...page.refs.map((record) => ({
-            id: `tx:${toBase58(record.txHash)}`,
+          ...page.transactions.map((record) => ({
+            id: `tx:${toBase58(record.transactionHash)}`,
             kind: ThruputHistoryKind.TRANSACTION,
-            hash: toBase58(record.txHash),
-            height: record.height.toString(),
+            hash: toBase58(record.transactionHash),
+            height: record.blockHeight.toString(),
           })),
         );
-        result.cursors.transactions = page.cursor.length
-          ? toHex0x(page.cursor)
-          : null;
+        result.cursors.transactions = page.nextCursor;
         result.coverage.push({
           source: "account",
-          oldestBlock: page.oldestBlock.toString(),
-          latestBlock: page.latestBlock.toString(),
+          oldestBlock: page.oldestIndexedBlockHeight.toString(),
+          latestBlock: page.latestIndexedBlockHeight.toString(),
         });
       } catch {
         result.unavailable.push("account");
@@ -117,32 +100,30 @@ export const loadThruputHistory = async (
       try {
         const page = await client.getContractEvents({
           event,
-          contractAddresses: [addressFromBase58(token.address)],
+          addresses: [addressFromBase58(token.address)],
           topics: { to: addressFromBase58(owner) },
-          anchor: "end",
-          order: "descending",
           limit: 20,
-          ...(previous ? { cursor: fromHex0x(previous) } : {}),
+          ...(previous
+            ? { cursor: previous }
+            : { start: { anchor: { kind: "atEnd" }, order: "descending" } }),
         });
-        if (previous && page.cursor.length && toHex0x(page.cursor) === previous)
+        if (previous && page.nextCursor === previous)
           throw new Error("Event cursor did not advance");
         result.rows.push(
           ...page.events.map((entry) => ({
-            id: `event:${token.address}:${toBase58(entry.txHash)}:${entry.sequenceNumber}`,
+            id: `event:${token.address}:${toBase58(entry.transactionHash)}:${entry.sequenceNumber}`,
             kind: ThruputHistoryKind.RECEIVED,
-            hash: toBase58(entry.txHash),
+            hash: toBase58(entry.transactionHash),
             height: entry.blockHeight.toString(),
             token,
             rawAmount: entry.fields.amount.toString(),
           })),
         );
-        result.cursors.tokens[token.address] = page.cursor.length
-          ? toHex0x(page.cursor)
-          : null;
+        result.cursors.tokens[token.address] = page.nextCursor;
         result.coverage.push({
           source: token.address,
-          oldestBlock: page.oldestBlock.toString(),
-          latestBlock: page.latestBlock.toString(),
+          oldestBlock: page.oldestIndexedBlockHeight.toString(),
+          latestBlock: page.latestIndexedBlockHeight.toString(),
         });
       } catch {
         result.unavailable.push(token.address);

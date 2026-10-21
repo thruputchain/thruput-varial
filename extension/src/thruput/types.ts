@@ -11,6 +11,10 @@ export enum ThruputOutcome {
 
 export interface ThruputOutgoing extends ThruputNetworkSelection {
   hash: string;
+  signedTransaction: string;
+  admission?: string;
+  blockHeight?: string;
+  execution?: string;
   account: string;
   createdAt: number;
   outcome: ThruputOutcome;

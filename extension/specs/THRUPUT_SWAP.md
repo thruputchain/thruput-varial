@@ -87,8 +87,9 @@ are checked against the recorded intent before any recovery action.
 
 ## Reference and local fixture
 
-Contract bindings and quote rules follow `groundhog-examples` and client 0.17.0.
-The local fixture builds/deploys the matching contracts, seeds gUSD/gEUR liquidity,
+Contract bindings follow `thruput-examples` PR #142 and client 0.22.1 with protocol
+0.18.0. The checked-in bindings match the generated files in that release.
+The local fixture deploys matching contract artifacts, seeds gUSD/gEUR liquidity,
 and runs the existing apps with isolated configuration and databases. It never
 overwrites an existing app environment or imports tooling keys into the wallet.
 
@@ -102,10 +103,10 @@ Run these from the Freighter repository. The fixture currently targets Linux and
 requires the existing examples checkout and its installed npm dependencies.
 
 ```sh
-export THRUPUT_EXAMPLES_ROOT="$HOME/Work/groundhog-examples"
-export THRUPUT_CLI="$HOME/Work/groundhog-rpc/target/release/thruput"
-export THRUPUT_DEVNODE_BINARY="$HOME/.cache/thruput/toolchain/hog-devnode/0.1.31-rc.2/x86_64-unknown-linux-gnu/hog-devnode"
-export THRUPUT_SWAP_ARTIFACT_ROOT=/tmp/freighter-swap-contracts/thruput
+export THRUPUT_EXAMPLES_ROOT="$HOME/Work/thruput-examples"
+export THRUPUT_CLI=/absolute/path/to/thruput
+export THRUPUT_DEVNODE_BINARY="$HOME/.cache/thruput/toolchain/hog-devnode/0.1.31-rc.11/x86_64-unknown-linux-gnu/hog-devnode"
+export THRUPUT_SWAP_ARTIFACT_ROOT=/tmp/opencode/freighter-swap-contracts/thruput
 ```
 
 Build `erc20`, `standard-token`, `standard-token-factory`, `swap-factory`,
@@ -113,10 +114,14 @@ Build `erc20`, `standard-token`, `standard-token-factory`, `swap-factory`,
 using the compatible CLI. For each package:
 
 ```sh
-"$THRUPUT_CLI" build -p PACKAGE --target-dir /tmp/freighter-swap-contracts -- --locked
+"$THRUPUT_CLI" build -p PACKAGE --target-dir /tmp/opencode/freighter-swap-contracts -- --locked
 ```
 
 Ports 9545, 5173, and 5174 must be free. Start the fixture and inspect its progress:
+
+Use CLI 0.33.0 and RPC wire 14. To use a different RPC port, set
+`THRUPUT_LOCAL_RPC_PORT=19545` for the fixture and
+`THRUPUT_LOCAL_RPC_URL=http://127.0.0.1:19545` for the extension build.
 
 ```sh
 node scripts/thruput-swap-fixture.mjs start
@@ -130,6 +135,9 @@ Existing app environment files and registries are not overwritten.
 State defaults to the OS temporary directory under `freighter-thruput-swap`.
 Set `THRUPUT_SWAP_STATE_DIR` to use another directory; use the same value for
 start, status, fund, stop, and the browser test.
+The fixture creates its own recipient key, passes its public address through
+`SEED_RECIPIENT`, and reads the seeder's public `Seed result` output. It does not
+depend on a saved examples wallet or seed journal.
 
 Use the reported directory's public `deployment.json` to build the local preview:
 
@@ -143,7 +151,7 @@ Reload the unpacked extension, select Localnet, and copy its Thruput address.
 Fund that address with native test tokens and 100 each of the seeded demo tokens:
 
 ```sh
-node scripts/thruput-swap-fixture.mjs fund 0xYOUR_ADDRESS
+node scripts/thruput-swap-fixture.mjs fund YOUR_BASE58_ADDRESS
 ```
 
 Open Swap, start with 1 gUSD, check the live output and minimum received, and press
@@ -173,7 +181,8 @@ signer outside the browser/public asset directories and must not be committed.
 
 ## Binding compatibility
 
-Use the generated ERC20 allowance binding, not the older bundled client 0.17.0
-binding: the bundled `adjustAllowance` has an additional `exclusive` argument
-that is absent from these deployed contracts. The generated invocation builders
-are also used to validate stored recovery intent against the signed body.
+Use bindings generated from the deployed contract build. The generated invocation
+builders also validate stored recovery intent against the signed body. Native
+event scans use opaque cursors and the SDK's fixed-range history walker. Queued
+processing reads require a snapshot at or above the enqueue receipt height;
+only stale reads are retried.
