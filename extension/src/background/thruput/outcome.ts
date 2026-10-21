@@ -40,6 +40,32 @@ export const observationBlockHeight = (error: unknown): string | undefined => {
   return undefined;
 };
 
+/** Activity and swap recovery must retain the same commitment evidence. */
+export const saveThruputObservation = (
+  store: ThruputStore,
+  networkHash: string,
+  hash: string,
+  observation: Pick<ThruputOutgoing, "blockHeight" | "execution"> & {
+    outcome?: ThruputOutcome;
+  },
+) =>
+  store.update((next) => {
+    const outgoing = next.outgoing.find(
+      (item) => item.hash === hash && item.networkHash === networkHash,
+    );
+    if (outgoing) Object.assign(outgoing, observation);
+    for (const swap of next.swaps ?? []) {
+      if (swap.quote.deployment.networkHash !== networkHash) continue;
+      for (const tx of [swap.enqueue, ...swap.processing]) {
+        if (tx?.hash !== hash) continue;
+        if (observation.blockHeight !== undefined)
+          tx.blockHeight = observation.blockHeight;
+        if (observation.execution !== undefined)
+          tx.execution = observation.execution;
+      }
+    }
+  });
+
 /** Call only after the outgoing signed evidence has been saved. */
 export const submitThruputTransaction = async (
   client: CoreThruputClient,

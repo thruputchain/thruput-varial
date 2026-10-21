@@ -13,6 +13,7 @@ import {
   receiptOutcome,
   submitThruputTransaction,
   observationBlockHeight,
+  saveThruputObservation,
 } from "./outcome";
 import { getSwapDeployments, swapDeploymentKey } from "thruput/swap/deployment";
 import { quoteExactInput } from "thruput/swap/quote";
@@ -520,26 +521,12 @@ export class ThruputSwaps {
       outcome?: ThruputOutcome;
     },
   ) {
-    await this.store.update((next) => {
-      const outgoing = next.outgoing.find(
-        (item) =>
-          item.hash === hash &&
-          item.networkHash === record.quote.deployment.networkHash,
-      );
-      if (outgoing) Object.assign(outgoing, observation);
-      const current = next.swaps?.find((item) => item.id === record.id);
-      const tx =
-        current &&
-        [current.enqueue, ...current.processing].find(
-          (item) => item?.hash === hash,
-        );
-      if (tx) {
-        if (observation.blockHeight !== undefined)
-          tx.blockHeight = observation.blockHeight;
-        if (observation.execution !== undefined)
-          tx.execution = observation.execution;
-      }
-    });
+    await saveThruputObservation(
+      this.store,
+      record.quote.deployment.networkHash,
+      hash,
+      observation,
+    );
   }
 
   async observe(id: string): Promise<SwapRecord> {

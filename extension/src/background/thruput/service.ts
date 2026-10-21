@@ -21,6 +21,7 @@ import {
   receiptOutcome,
   submitThruputTransaction,
   observationBlockHeight,
+  saveThruputObservation,
 } from "./outcome";
 import { fundThruputAccount } from "./funding";
 
@@ -740,11 +741,8 @@ const ui = async (
       .catch(async (error: unknown) => {
         const blockHeight = observationBlockHeight(error);
         if (blockHeight !== undefined)
-          await store.update((next) => {
-            const existing = next.outgoing.find(
-              (r) => r.hash === hash && r.networkHash === networkHash,
-            );
-            if (existing) existing.blockHeight = blockHeight;
+          await saveThruputObservation(store, networkHash, hash, {
+            blockHeight,
           });
         throw error;
       });
@@ -754,24 +752,17 @@ const ui = async (
       });
       if ("status" in status && status.status === "committed") {
         committed = true;
-        await store.update((next) => {
-          const existing = next.outgoing.find(
-            (r) => r.hash === hash && r.networkHash === networkHash,
-          );
-          if (existing) existing.blockHeight = status.blockHeight.toString();
+        await saveThruputObservation(store, networkHash, hash, {
+          blockHeight: status.blockHeight.toString(),
         });
       }
     }
-    await store.update((next) => {
-      const existing = next.outgoing.find(
-        (r) => r.hash === hash && r.networkHash === networkHash,
-      );
-      if (existing && receipt) {
-        existing.outcome = receiptOutcome(receipt);
-        existing.blockHeight = receipt.blockHeight.toString();
-        existing.execution = encodeEvidence(receipt.execution);
-      }
-    });
+    if (receipt)
+      await saveThruputObservation(store, networkHash, hash, {
+        outcome: receiptOutcome(receipt),
+        blockHeight: receipt.blockHeight.toString(),
+        execution: encodeEvidence(receipt.execution),
+      });
     return receipt
       ? {
           committed: true,

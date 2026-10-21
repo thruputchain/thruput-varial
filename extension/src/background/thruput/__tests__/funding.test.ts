@@ -42,6 +42,26 @@ const fixture = () => {
 };
 
 describe("native funding recovery", () => {
+  it("finishes a known failed attempt and permits a new user request", async () => {
+    const f = fixture();
+    f.client.waitForTransactionReceipt.mockResolvedValueOnce({
+      transactionHash: hash,
+      blockHeight: 2n,
+      events: [],
+      gasUsed: 1n,
+      execution: { result: "fault" },
+    });
+    await expect(f.fund()).rejects.toThrow(
+      "Funding committed but execution failed",
+    );
+    expect(f.disk().airdrops).toEqual({});
+    expect(f.client.requestAirdropAttempt).toHaveBeenCalledTimes(1);
+    await expect(f.fund()).resolves.toEqual({ hash: toBase58(hash) });
+    expect(f.client.requestAirdropAttempt).toHaveBeenCalledTimes(2);
+    expect(f.client.requestAirdropAttempt.mock.calls[0]).not.toEqual(
+      f.client.requestAirdropAttempt.mock.calls[1],
+    );
+  });
   it("resumes observation after restart without repeating the faucet request", async () => {
     const f = fixture();
     f.client.waitForTransactionReceipt.mockRejectedValueOnce(
