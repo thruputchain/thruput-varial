@@ -1,4 +1,9 @@
-import { toHex0x, formatUnits, type Transaction } from "@thruputchain/client";
+import {
+  toBase58,
+  toHex0x,
+  formatUnits,
+  type Transaction,
+} from "@thruputchain/client";
 import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
 import { deriveContractAddress } from "@thruputchain/client/contract";
 import {
@@ -74,14 +79,14 @@ const callReview = (call: {
     ? ERC20.v0_1.transfer.decodeArgs(call.calldata)
     : undefined;
   return {
-    target: toHex0x(call.target),
+    target: toBase58(call.target),
     entrypoint: toHex0x(call.entrypoint),
     gasLimit: call.gas_limit.toString(),
     calldata: toHex0x(call.calldata),
     ...(transfer
       ? {
           transfer: {
-            recipient: toHex0x(transfer.receiver),
+            recipient: toBase58(transfer.receiver),
             rawAmount: transfer.amount.toString(),
           },
         }
@@ -98,7 +103,7 @@ export const inspectThruputTransaction = (
   assertWalletTransaction(transaction, toProviderAccount(account));
   const root = transaction.invocation;
   const common = {
-    root: toHex0x(root.invoked_address),
+    root: toBase58(root.invoked_address),
     gasLimit: root.gas_limit.toString(),
     expiryHeight: transaction.uniquifier.block_expiry_height.toString(),
     nonce: transaction.uniquifier.nonce.toString(),
@@ -124,8 +129,8 @@ export const inspectThruputTransaction = (
         ...common,
         method: "deploy",
         deployment: {
-          contractHash: toHex0x(deployment.contractHash),
-          nonce: toHex0x(deployment.nonce),
+          contractHash: toBase58(deployment.contractHash),
+          nonce: toBase58(deployment.nonce),
           rawFunding: deployment.amount.toString(),
         },
         calls: deployment.initializer

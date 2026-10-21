@@ -7,17 +7,16 @@ export const THRUPUT_NETWORKS = {
   [ThruputNetwork.DEVNET]: {
     name: "Thruput Devnet",
     rpcUrl: "https://rpc.thruput.network",
-    networkHash:
-      "abb9cdbc56285d0e71c9845273ca06211fedf7ee2f58c43cfac6060f9402aa0f",
+    networkHash: "CZM3SKy5miXYqg5WbRA7cTjwG9QJHWdf59tEnwxfCn2A",
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
     rpcUrl: "http://127.0.0.1:9545",
-    networkHash: "0".repeat(64),
+    networkHash: "11111111111111111111111111111111",
   },
 } as const;
 
-export const HOG_ADDRESS = `0x${"0".repeat(63)}1`;
+export const HOG_ADDRESS = "11111111111111111111111111111112";
 
 export interface ThruputNetworkSelection {
   network: ThruputNetwork;

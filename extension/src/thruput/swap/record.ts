@@ -1,5 +1,5 @@
 import {
-  parseWalletHex32,
+  parseWalletIdentifier,
   parseSignedTransactionHex,
 } from "@thruputchain/client/provider";
 import {
@@ -7,6 +7,7 @@ import {
   fromHex0x,
   hashSignedTransaction,
   toHex0x,
+  toBase58,
   serializeTransaction,
 } from "@thruputchain/client";
 import { swapInvocation, processingInvocation } from "./invocations";
@@ -39,7 +40,7 @@ export const validateSwapRecord = (record: SwapRecord) => {
   )
     throw new Error("Swap review data is damaged");
   parseSwapDeployment(quote.deployment);
-  parseWalletHex32(quote.account);
+  parseWalletIdentifier(quote.account);
   for (const value of [
     quote.amountIn,
     quote.amountOut,
@@ -57,14 +58,14 @@ export const validateSwapRecord = (record: SwapRecord) => {
     throw new Error("Swap minimum is damaged");
   for (const tx of [record.enqueue, ...record.processing])
     if (tx) {
-      parseWalletHex32(tx.hash);
+      parseWalletIdentifier(tx.hash);
       parseSignedTransactionHex(tx.signedTransaction);
       const signed = deserializeSignedTransaction(
         fromHex0x(tx.signedTransaction),
       );
       if (
-        toHex0x(hashSignedTransaction(signed)) !== tx.hash ||
-        toHex0x(signed.tx.invocation.invoked_address) !== quote.account
+        toBase58(hashSignedTransaction(signed)) !== tx.hash ||
+        toBase58(signed.tx.invocation.invoked_address) !== quote.account
       )
         throw new Error("Swap transaction evidence is damaged");
       const invocation =
@@ -83,9 +84,9 @@ export const validateSwapRecord = (record: SwapRecord) => {
       )
         throw new Error("Swap transaction does not match its recorded intent");
     }
-  if (record.requestId !== undefined) parseWalletHex32(record.requestId);
+  if (record.requestId !== undefined) parseWalletIdentifier(record.requestId);
   if (record.executionHash !== undefined)
-    parseWalletHex32(record.executionHash);
+    parseWalletIdentifier(record.executionHash);
   if (
     (record.receiptHeight !== undefined && !integer(record.receiptHeight)) ||
     (record.outputAmount !== undefined && !integer(record.outputAmount)) ||

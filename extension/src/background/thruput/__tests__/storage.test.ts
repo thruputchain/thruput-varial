@@ -1,6 +1,26 @@
-import { ThruputStore, defaultThruputStorage } from "../storage";
+import {
+  ThruputStore,
+  defaultThruputStorage,
+  parseThruputStorage,
+  THRUPUT_STORAGE_KEY,
+} from "../storage";
+import { toBase58 } from "@thruputchain/client";
 
 describe("Thruput storage transactions", () => {
+  it("starts a fresh localnet namespace without interpreting pre-base58 state", () => {
+    expect(THRUPUT_STORAGE_KEY).toBe("thruputWallet.v2");
+    expect(parseThruputStorage(undefined)).toMatchObject({
+      version: 2,
+      network: "localnet",
+      networkHash: "1".repeat(32),
+      approvals: [],
+      outgoing: [],
+      tokens: {},
+    });
+    expect(() =>
+      parseThruputStorage({ ...defaultThruputStorage(), version: 1 }),
+    ).toThrow("Unsupported");
+  });
   it("does not replace committed state after a failed write and recovers the queue", async () => {
     let disk = defaultThruputStorage();
     const write = jest.fn(async (next) => {
@@ -10,14 +30,16 @@ describe("Thruput storage transactions", () => {
     const store = new ThruputStore({ read: async () => disk, write });
     await expect(
       store.update((next) => {
-        next.networkHash = "1".repeat(64);
+        next.networkHash = toBase58(new Uint8Array(32).fill(1));
       }),
     ).rejects.toThrow("quota");
     expect((await store.read()).networkHash).toBe(disk.networkHash);
     await store.update((next) => {
-      next.networkHash = "2".repeat(64);
+      next.networkHash = toBase58(new Uint8Array(32).fill(2));
     });
-    expect((await store.read()).networkHash).toBe("2".repeat(64));
+    expect((await store.read()).networkHash).toBe(
+      toBase58(new Uint8Array(32).fill(2)),
+    );
   });
 
   it("serializes concurrent read-modify-write updates", async () => {

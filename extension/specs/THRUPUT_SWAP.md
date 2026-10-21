@@ -15,7 +15,9 @@ override. Devnet activation remains a separate deployment/qualification step.
 
 ### Adding pools to the wallet configuration
 
-The original version-1 single-pool deployment file still works. For multiple
+Deployment identifiers must be case-sensitive base58, including the network
+hash. Regenerate pre-base58 fixture files against a fresh local node. The
+version-1 single-pool shape remains supported. For multiple
 pools, use a version-2 catalog whose `pools` array contains full version-1
 deployment objects:
 
@@ -27,13 +29,13 @@ deployment objects:
       "version": 1,
       "network": "localnet",
       "networkHash": "...",
-      "factory": "0x...",
-      "router": "0x...",
-      "handler": "0x...",
-      "driver": "0x...",
+      "factory": "<base58 address>",
+      "router": "<base58 address>",
+      "handler": "<base58 address>",
+      "driver": "<base58 address>",
       "tokens": [
-        { "address": "0x...", "symbol": "gUSD", "decimals": 6 },
-        { "address": "0x...", "symbol": "gEUR", "decimals": 6 }
+        { "address": "<base58 address>", "symbol": "gUSD", "decimals": 6 },
+        { "address": "<base58 address>", "symbol": "gEUR", "decimals": 6 }
       ]
     }
   ]
@@ -41,7 +43,7 @@ deployment objects:
 ```
 
 Replace the placeholders with deployed addresses and retain ascending token
-address order inside each pool. Add another complete pool entry for each pair,
+decoded-byte address order inside each pool, not base58 text order. Add another complete pool entry for each pair,
 then rebuild with this file as `THRUPUT_LOCAL_SWAP_CONFIG`. Both dropdowns include
 every distinct token address in the catalog. Shared tokens must have consistent
 metadata, and each pair must have one configured route. The catalog is bounded

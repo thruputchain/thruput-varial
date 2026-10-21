@@ -1,11 +1,12 @@
 import {
-  addressFromHex,
+  addressFromBase58,
   defaultWalletAdapter,
   prepareTransaction,
+  pubkeyAccountPreimage,
   parseUnits,
   serializeTransaction,
   toHex0x,
-  fromHex0x,
+  fixedFromBase58,
 } from "@thruputchain/client";
 import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
 import {
@@ -22,16 +23,16 @@ import type { connectThruput } from "./network";
 type Client = Awaited<ReturnType<typeof connectThruput>>;
 
 export const publicThruputAccount = (account: WalletAccount) => ({
-  address: addressFromHex(account.address),
+  address: addressFromBase58(account.address),
   authClaim: {
     claim_type: AuthClaimType.kPubkeySignature,
-    pubkey_preimage: {
-      pubkey: {
+    pubkey_preimage: pubkeyAccountPreimage(
+      {
         scheme: CryptographicScheme.Ed25519,
-        ed25519: ed25519PublicKey(fromHex0x(account.publicKey)),
+        ed25519: ed25519PublicKey(fixedFromBase58(account.publicKey, 32)),
       },
-      nonce: BigInt(account.nonce),
-    },
+      BigInt(account.nonce),
+    ),
   } as const,
 });
 
@@ -45,12 +46,12 @@ export const loadThruputPortfolio = async (
       try {
         const balance =
           token.address === HOG_ADDRESS
-            ? (await client.getBalance(addressFromHex(owner))).rawBalance
+            ? (await client.getBalance(addressFromBase58(owner))).rawBalance
             : (
                 await ERC20.v0_1.getBalanceOf.view({
                   client,
-                  contract: addressFromHex(token.address),
-                  args: { addr: addressFromHex(owner) },
+                  contract: addressFromBase58(token.address),
+                  args: { addr: addressFromBase58(owner) },
                 })
               ).value;
         return { ...token, balance: balance.toString() };
@@ -64,7 +65,7 @@ export const loadThruputToken = async (
   client: Client,
   address: string,
 ): Promise<ThruputToken> => {
-  const contract = addressFromHex(address);
+  const contract = addressFromBase58(address);
   const [symbol, decimals] = await Promise.all([
     ERC20Metadata.v0_1.symbol.view({ client, contract }),
     ERC20Metadata.v0_1.decimals.view({ client, contract }),
@@ -95,10 +96,10 @@ export const prepareThruputTransfer = async (
     {
       gasLimit: gasAmount(1_000_000n),
       invocation: ERC20.v0_1.transfer.invocation(
-        addressFromHex(token.address),
+        addressFromBase58(token.address),
         gasAmount(500_000n),
         {
-          receiver: addressFromHex(recipient),
+          receiver: addressFromBase58(recipient),
           amount,
         },
       ),

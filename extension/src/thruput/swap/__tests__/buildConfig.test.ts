@@ -10,18 +10,22 @@ afterEach(() => {
 });
 describe("local swap build opt-in", () => {
   it("loads a public multi-pool catalog without allowing arbitrary extra fields", () => {
-    const address = `0x${"1".repeat(64)}`;
+    const address = "11111111111111111111111111111112";
     const pool = {
       version: 1,
       network: "localnet",
-      networkHash: "0".repeat(64),
+      networkHash: "1".repeat(32),
       factory: address,
       router: address,
       handler: address,
       driver: address,
       tokens: [
         { address, symbol: "A", decimals: 6 },
-        { address: `0x${"2".repeat(64)}`, symbol: "B", decimals: 6 },
+        {
+          address: "11111111111111111111111111111113",
+          symbol: "B",
+          decimals: 6,
+        },
       ],
     };
     const catalog = { version: 2, pools: [pool] };

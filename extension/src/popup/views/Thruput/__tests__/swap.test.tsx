@@ -1,4 +1,5 @@
 import React from "react";
+import { toBase58 } from "@thruputchain/client";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { thruputRequest } from "popup/helpers/thruput";
 import { ThruputUiAction } from "thruput/types";
@@ -8,26 +9,30 @@ import { Swap } from "../Swap";
 
 jest.mock("popup/helpers/thruput");
 const request = jest.mocked(thruputRequest);
-const hex = (value: string) => `0x${value.repeat(64)}`;
-const account = hex("9");
+const identifier = (value: string) =>
+  toBase58(new Uint8Array(32).fill(parseInt(value.repeat(2), 16)));
+const account = identifier("9");
 const pool: SwapDeployment = {
   version: 1,
   network: ThruputNetwork.LOCALNET,
-  networkHash: "0".repeat(64),
-  factory: hex("1"),
-  router: hex("2"),
-  handler: hex("3"),
-  driver: hex("4"),
+  networkHash: "1".repeat(32),
+  factory: identifier("1"),
+  router: identifier("2"),
+  handler: identifier("3"),
+  driver: identifier("4"),
   tokens: [
-    { address: hex("5"), symbol: "A", decimals: 2 },
-    { address: hex("6"), symbol: "B", decimals: 2 },
+    { address: identifier("5"), symbol: "A", decimals: 2 },
+    { address: identifier("6"), symbol: "B", decimals: 2 },
   ],
 };
 const second: SwapDeployment = {
   ...pool,
-  handler: hex("a"),
-  driver: hex("b"),
-  tokens: [pool.tokens[0], { address: hex("7"), symbol: "C", decimals: 2 }],
+  handler: identifier("a"),
+  driver: identifier("b"),
+  tokens: [
+    pool.tokens[0],
+    { address: identifier("7"), symbol: "C", decimals: 2 },
+  ],
 };
 const info: SwapInfo = {
   pools: [pool, second].map((deployment) => ({
@@ -38,8 +43,8 @@ const info: SwapInfo = {
 };
 const quote = (
   amount: string,
-  tokenIn = hex("5"),
-  tokenOut = hex("6"),
+  tokenIn = identifier("5"),
+  tokenOut = identifier("6"),
 ): SwapQuote => {
   const deployment = info.pools.find(
     (entry) =>
@@ -119,7 +124,7 @@ describe("live native swap form", () => {
     });
     expect(request).toHaveBeenCalledWith(ThruputUiAction.SWAP_CONFIRM, {
       account,
-      id: `2-${hex("6")}`,
+      id: `2-${identifier("6")}`,
       accepted: true,
     });
     expect(screen.getByRole("button", { name: "Swap" })).toBeDisabled();
@@ -152,7 +157,7 @@ describe("live native swap form", () => {
     });
     expect(request).toHaveBeenCalledWith(
       ThruputUiAction.SWAP_CONFIRM,
-      expect.objectContaining({ id: `2-${hex("6")}` }),
+      expect.objectContaining({ id: `2-${identifier("6")}` }),
     );
   });
 
@@ -164,7 +169,7 @@ describe("live native swap form", () => {
         .map((option) => option.textContent),
     ).toEqual(["A", "B", "C"]);
     fireEvent.change(screen.getByLabelText("Receive asset"), {
-      target: { value: hex("7") },
+      target: { value: identifier("7") },
     });
     fireEvent.change(screen.getByLabelText("You pay"), {
       target: { value: "2" },
@@ -172,14 +177,17 @@ describe("live native swap form", () => {
     await advance(250);
     expect(request).toHaveBeenCalledWith(
       ThruputUiAction.SWAP_QUOTE,
-      expect.objectContaining({ tokenIn: hex("5"), tokenOut: hex("7") }),
+      expect.objectContaining({
+        tokenIn: identifier("5"),
+        tokenOut: identifier("7"),
+      }),
     );
     expect(screen.getByLabelText("You receive")).toHaveValue("1.99");
     const count = request.mock.calls.filter(
       ([action]) => action === ThruputUiAction.SWAP_QUOTE,
     ).length;
     fireEvent.change(screen.getByLabelText("Pay asset"), {
-      target: { value: hex("6") },
+      target: { value: identifier("6") },
     });
     await advance(250);
     expect(screen.getByRole("button", { name: "Swap" })).toBeDisabled();

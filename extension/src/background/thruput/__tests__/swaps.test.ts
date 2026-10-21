@@ -8,6 +8,7 @@ import {
   serializeSignedTransaction,
   hashSignedTransaction,
   toHex0x,
+  toBase58,
   type ThruputClient,
 } from "@thruputchain/client";
 import {
@@ -29,7 +30,8 @@ import { swapInvocation, processingInvocation } from "thruput/swap/invocations";
 import { ThruputSwaps } from "../swaps";
 import { ThruputStore, defaultThruputStorage } from "../storage";
 
-const hex = (byte: string) => `0x${byte.repeat(64)}`;
+const identifier = (byte: string) =>
+  toBase58(new Uint8Array(32).fill(parseInt(byte.repeat(2), 16)));
 const seed = new Uint8Array(32).fill(7);
 const account = createPubkeyAccount({ signer: new PrivateKeySigner(seed) });
 const wire = thruputAccount(
@@ -39,14 +41,14 @@ const wire = thruputAccount(
 const deployment: SwapDeployment = {
   version: 1,
   network: ThruputNetwork.LOCALNET,
-  networkHash: "0".repeat(64),
-  factory: hex("1"),
-  router: hex("2"),
-  handler: hex("3"),
-  driver: hex("4"),
+  networkHash: "1".repeat(32),
+  factory: identifier("1"),
+  router: identifier("2"),
+  handler: identifier("3"),
+  driver: identifier("4"),
   tokens: [
-    { address: hex("5"), symbol: "A", decimals: 2 },
-    { address: hex("6"), symbol: "B", decimals: 2 },
+    { address: identifier("5"), symbol: "A", decimals: 2 },
+    { address: identifier("6"), symbol: "B", decimals: 2 },
   ],
 };
 const pair = {
@@ -90,22 +92,22 @@ const fixture = () => {
     getChainTip: jest.fn(async () => ({ height: 1n })),
     sendTransaction: jest.fn(async (tx) => {
       const hash = hashSignedTransaction(tx);
-      expect(disk.outgoing.some((item) => item.hash === toHex0x(hash))).toBe(
+      expect(disk.outgoing.some((item) => item.hash === toBase58(hash))).toBe(
         true,
       );
       expect(
         disk.swaps?.some(
           (item) =>
-            item.enqueue?.hash === toHex0x(hash) ||
-            item.processing.some((step) => step.hash === toHex0x(hash)),
+            item.enqueue?.hash === toBase58(hash) ||
+            item.processing.some((step) => step.hash === toBase58(hash)),
         ),
       ).toBe(true);
-      committed.add(toHex0x(hash));
+      committed.add(toBase58(hash));
       return hash;
     }),
     waitForTransactionReceipt: jest.fn(async (hash) => receipt(hash)),
     getTransactionReceipt: jest.fn(async (hash) =>
-      committed.has(toHex0x(hash)) ? receipt(hash) : null,
+      committed.has(toBase58(hash)) ? receipt(hash) : null,
     ),
     getTransactionStatus: jest.fn<
       ReturnType<ThruputClient["getTransactionStatus"]>,
@@ -143,10 +145,10 @@ const fixture = () => {
       );
       return {
         signedTransaction: toHex0x(serializeSignedTransaction(signed)),
-        hash: toHex0x(hashSignedTransaction(signed)),
+        hash: toBase58(hashSignedTransaction(signed)),
       };
     }),
-    queuedId: jest.fn(() => hex("7")),
+    queuedId: jest.fn(() => identifier("7")),
     execution: jest.fn(async (_client, record) =>
       record.processing.length
         ? {
@@ -226,18 +228,18 @@ describe("native Thruput swap authorization and recovery", () => {
     const f = fixture();
     const other: SwapDeployment = {
       ...deployment,
-      handler: hex("a"),
-      driver: hex("b"),
+      handler: identifier("a"),
+      driver: identifier("b"),
       tokens: [
         deployment.tokens[0],
-        { address: hex("8"), symbol: "C", decimals: 2 },
+        { address: identifier("8"), symbol: "C", decimals: 2 },
       ],
     };
     f.deps.deployments.mockReturnValue([deployment, other]);
     const quoted = await f.engine.quote(
       deployment,
       wire,
-      { tokenIn: hex("5"), tokenOut: hex("8") },
+      { tokenIn: identifier("5"), tokenOut: identifier("8") },
       "1",
       50,
       1,
@@ -252,7 +254,7 @@ describe("native Thruput swap authorization and recovery", () => {
       f.engine.quote(
         deployment,
         wire,
-        { tokenIn: hex("6"), tokenOut: hex("8") },
+        { tokenIn: identifier("6"), tokenOut: identifier("8") },
         "1",
         50,
         1,
@@ -382,7 +384,7 @@ describe("native Thruput swap authorization and recovery", () => {
     await expect(
       f.engine.confirm(
         deployment,
-        { ...wire, address: hex("9") },
+        { ...wire, address: identifier("9") },
         quote.id,
         1,
         f.authorize,
@@ -427,9 +429,13 @@ describe("native Thruput swap authorization and recovery", () => {
     expect(f.deps.enqueue).toHaveBeenCalledTimes(1);
     expect(f.deps.sign).toHaveBeenCalledTimes(2);
     expect(
-      toHex0x(hashSignedTransaction(f.client.sendTransaction.mock.calls[0][0])),
+      toBase58(
+        hashSignedTransaction(f.client.sendTransaction.mock.calls[0][0]),
+      ),
     ).toBe(
-      toHex0x(hashSignedTransaction(f.client.sendTransaction.mock.calls[1][0])),
+      toBase58(
+        hashSignedTransaction(f.client.sendTransaction.mock.calls[1][0]),
+      ),
     );
   });
 
@@ -512,7 +518,7 @@ describe("native Thruput swap authorization and recovery", () => {
     f.client.sendTransaction.mockRejectedValue(new Error("Connection lost"));
     const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
     await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
-    f.disk().swaps![0].enqueue!.hash = hex("9");
+    f.disk().swaps![0].enqueue!.hash = identifier("9");
     await expect(f.store.read()).rejects.toThrow("evidence is damaged");
     expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
   });
