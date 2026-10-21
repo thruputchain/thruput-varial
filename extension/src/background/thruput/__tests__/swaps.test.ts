@@ -30,6 +30,7 @@ import {
 } from "thruput/swap/types";
 import { swapInvocation, processingInvocation } from "thruput/swap/invocations";
 import { ThruputSwaps } from "../swaps";
+import { saveThruputObservation } from "../outcome";
 import { ThruputStore, defaultThruputStorage } from "../storage";
 
 const identifier = (byte: string) =>
@@ -181,6 +182,28 @@ beforeEach(() => {
 });
 
 describe("native Thruput swap authorization and recovery", () => {
+  it("retains Activity observations after outgoing history is removed", async () => {
+    const f = fixture();
+    f.client.sendTransaction.mockRejectedValueOnce(new Error("Disconnected"));
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
+    const hash = f.disk().swaps![0].enqueue!.hash;
+    await saveThruputObservation(f.store, deployment.networkHash, hash, {
+      blockHeight: "2",
+      execution: "unfamiliar",
+      outcome: ThruputOutcome.UNKNOWN,
+    });
+    await f.store.update((next) => {
+      next.outgoing = [];
+    });
+    expect(f.disk().swaps![0].enqueue).toMatchObject({
+      blockHeight: "2",
+      execution: "unfamiliar",
+    });
+    const restarted = new ThruputSwaps(f.store, f.deps);
+    await restarted.retry(deployment, wire, quote.id, f.authorize);
+    expect(f.client.sendTransaction).toHaveBeenCalledTimes(1);
+  });
   it("keeps an unfamiliar committed result unresolved without processing the queue", async () => {
     const f = fixture();
     f.client.getTransactionReceipt.mockImplementation(

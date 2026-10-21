@@ -119,11 +119,11 @@ export const fundThruputAccount = async (
     throw new Error(
       "Funding execution is unknown. Check the original transaction again.",
     );
-  if (outcome === ThruputOutcome.FAILED)
-    throw new Error("Funding committed but execution failed");
   await store.update((next) => {
     if (next.airdrops[scope]?.nonce === attempt.nonce)
       delete next.airdrops[scope];
   });
+  if (outcome === ThruputOutcome.FAILED)
+    throw new Error("Funding committed but execution failed");
   return { hash: attempt.hash };
 };
