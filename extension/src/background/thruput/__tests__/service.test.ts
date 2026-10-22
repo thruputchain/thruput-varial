@@ -422,7 +422,31 @@ describe("Thruput provider boundaries", () => {
     });
   });
 
-  it("keeps grants across worker restart without restoring signature approvals", async () => {
+  it("discards an unused signature approval across worker restart while keeping its account grant", async () => {
+    await connect();
+    const signed = await sign();
+    expect(disk.approvals).toHaveLength(1);
+    expect(send).not.toHaveBeenCalled();
+    jest.resetModules();
+    handle = require("../service").handleThruputMessage;
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [{ address: account.address }] },
+    });
+    expect(disk.approvals).toEqual([]);
+    expect(
+      await request({
+        method: "submitTransaction",
+        params: {
+          account: account.address,
+          networkHash: disk.networkHash,
+          signedTransaction: signed.signedTransaction,
+        },
+      }).response,
+    ).toMatchObject({ error: { code: 4100 } });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps grants and outgoing evidence across restart without allowing signature reuse", async () => {
     await connect();
     const signed = await sign();
     const submit = {
