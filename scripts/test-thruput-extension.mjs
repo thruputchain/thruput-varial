@@ -473,10 +473,42 @@ try {
       target.url.startsWith(`chrome-extension://${extensionId}/`),
   );
   assert.ok(background, "extension worker is running");
-  await cdp.send("Target.closeTarget", { targetId: background.targetId });
+  const oldWorker = context
+    .serviceWorkers()
+    .find((entry) => entry.url() === background.url);
+  assert.ok(oldWorker, "Playwright tracks the original worker");
+  await oldWorker.evaluate(() => {
+    globalThis.__freighterRestartProbe = true;
+  });
+  const { success } = await cdp.send("Target.closeTarget", {
+    targetId: background.targetId,
+  });
+  assert.equal(success, true, "Chrome accepted worker termination");
+  const stoppedAt = Date.now();
+  while (
+    (await cdp.send("Target.getTargets")).targetInfos.some(
+      (target) => target.targetId === background.targetId,
+    )
+  ) {
+    assert.ok(
+      Date.now() - stoppedAt < 10000,
+      "old worker closes within 10 seconds",
+    );
+    await delay(100);
+  }
+  const restartedSession = await invoke({ method: "getSession" });
+  const restartedWorker = context
+    .serviceWorkers()
+    .find((entry) => entry.url() === background.url);
+  assert.ok(restartedWorker, "extension worker is running again");
+  assert.equal(
+    await restartedWorker.evaluate(() => globalThis.__freighterRestartProbe),
+    undefined,
+    "restarted worker has a fresh global context",
+  );
   await cdp.detach();
   assert.deepEqual(
-    await invoke({ method: "getSession" }),
+    restartedSession,
     connected,
     "worker restart preserves the authorized session",
   );
