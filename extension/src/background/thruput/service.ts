@@ -103,8 +103,26 @@ const unresolved = (record: ThruputOutgoing) =>
   record.outcome === ThruputOutcome.UNKNOWN ||
   record.outcome === ThruputOutcome.SUBMITTED;
 
-// Permissions intentionally start empty after a worker restart. Recovery does not.
+// Browser-session permissions survive idle worker suspension, but not a new vault session.
+const PERMISSIONS_KEY = "thruputPermissions";
+let savedPermissions:
+  | { marker: string; grants: [string, string[]][] }
+  | undefined;
+let permissionMarker = "";
+let permissionWrite = Promise.resolve();
 const grants = new Map<string, string[]>();
+const persistPermissions = () => {
+  const value = {
+    marker: permissionMarker,
+    grants: [...grants].map(([origin, accounts]) => [origin, [...accounts]]),
+  };
+  permissionWrite = permissionWrite
+    .catch(() => {})
+    .then(async () => {
+      await browser.storage.session.set({ [PERMISSIONS_KEY]: value });
+    });
+  return permissionWrite;
+};
 const eligible = new Map<string, string>();
 const pending = new Map<string, Pending>();
 const documents = new Map<string, ThruputSender>();
@@ -140,6 +158,27 @@ const initialize = () => {
       await store.update((next) => {
         next.approvals = [];
       });
+      const saved = (await browser.storage.session.get(PERMISSIONS_KEY))[
+        PERMISSIONS_KEY
+      ];
+      if (
+        saved &&
+        typeof saved === "object" &&
+        "marker" in saved &&
+        typeof saved.marker === "string" &&
+        "grants" in saved &&
+        Array.isArray(saved.grants) &&
+        saved.grants.every(
+          (entry) =>
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            typeof entry[0] === "string" &&
+            Array.isArray(entry[1]) &&
+            entry[1].every((address: unknown) => typeof address === "string"),
+        )
+      ) {
+        savedPermissions = { marker: saved.marker, grants: saved.grants };
+      }
     })();
   return ready;
 };
@@ -152,6 +191,7 @@ const cancel = (
   if (!pending.delete(item.id)) return;
   if (item.granting) {
     grants.delete(item.origin);
+    void persistPermissions().catch(() => {});
     void publish().catch(() => {});
   }
   clearTimeout(item.timer);
@@ -164,6 +204,7 @@ const invalidate = (preserveConnect = false) => {
   epoch++;
   swaps.invalidate();
   grants.clear();
+  void persistPermissions().catch(() => {});
   eligible.clear();
   for (const item of pending.values()) {
     if (preserveConnect && item.request.method === "connect")
@@ -178,7 +219,7 @@ const invalidate = (preserveConnect = false) => {
   void retirement.catch(() => {});
 };
 
-const snapshot = async () => {
+const readSnapshot = async () => {
   await initialize();
   await retirement;
   const [vault, data] = await Promise.all([getThruputVault(), store.read()]);
@@ -191,6 +232,11 @@ const snapshot = async () => {
     data.selectedAccounts?.[data.networkHash],
   ]);
   if (marker !== sessionMarker) {
+    permissionMarker = toHex0x(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(marker)),
+      ),
+    );
     const network = JSON.stringify([data.network, data.networkHash]);
     // Unlock hydrates public account metadata before publishing the session key.
     // Keep connect requests through those locked intermediate states; never keep
@@ -200,8 +246,23 @@ const snapshot = async () => {
     previousSessionKey = vault.sessionKey;
     previousNetwork = network;
     invalidate(unlocking);
+    if (savedPermissions?.marker === permissionMarker && vault.sessionKey) {
+      for (const [origin, accounts] of savedPermissions.grants)
+        grants.set(origin, accounts);
+    }
+    savedPermissions = undefined;
+    await persistPermissions();
   }
   return { vault, data, epoch };
+};
+let snapshotQueue = Promise.resolve();
+const snapshot = () => {
+  const result = snapshotQueue.then(readSnapshot);
+  snapshotQueue = result.then(
+    () => {},
+    () => {},
+  );
+  return result;
 };
 
 const session = (
@@ -426,9 +487,11 @@ const decide = async (
       selected.forEach((address) => accountFor(value, address));
       item.granting = true;
       grants.set(item.origin, [...new Set(selected)]);
+      await persistPermissions();
       await publish();
       if (!pending.has(id) || epoch !== item.epoch) {
         grants.delete(item.origin);
+        await persistPermissions();
         await publish();
         throw new WalletProviderError(4001, "Connection canceled");
       }
@@ -613,6 +676,7 @@ const revoke = async (origin: string) => {
   for (const request of incomingRequests.values())
     if (request.origin === origin) request.canceled = true;
   grants.delete(origin);
+  await persistPermissions();
   for (const item of pending.values()) if (item.origin === origin) cancel(item);
   for (const scope of eligible.keys())
     if (JSON.parse(scope)[0] === origin) eligible.delete(scope);
@@ -1082,7 +1146,8 @@ export const initThruputLifecycle = () => {
   });
   browser.storage.onChanged.addListener((changes, area) => {
     if (
-      area === "session" ||
+      (area === "session" &&
+        Object.keys(changes).some((key) => key !== PERMISSIONS_KEY)) ||
       (area === "local" && ("temporaryStore" in changes || "keyId" in changes))
     ) {
       void publish().catch(() => {
