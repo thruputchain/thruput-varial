@@ -7,7 +7,9 @@ Tracking: GH-484 and GH-511. Current qualification target: Chrome and localnet.
 Use client **0.22.1**, protocol **0.18.0**, CLI **0.33.0** and
 hog-devnode **0.1.31-rc.11** (RPC wire **14.0.0**). This is the first supported
 API baseline. Localnet is the default.
-Devnet has not been updated and is disabled in the network selector.
+Hosted Devnet now runs platform 0.1.31-rc.15 (RPC wire 14.1.0) on network hash
+`DWELtFbbKjeYDPqJQoxcHPEq5UGPnbnFM74yYdHy48uj`, which `thruput/networks.ts` pins.
+It stays disabled in the network selector until hosted acceptance passes.
 
 Addresses, public keys, network/transaction/contract hashes and decoded swap
 request IDs use case-sensitive, unprefixed base58. Transaction XDR, calldata,

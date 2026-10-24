@@ -353,7 +353,7 @@ try {
     ];
     data.network = "devnet";
     data.networkHash =
-      "CZM3SKy5miXYqg5WbRA7cTjwG9QJHWdf59tEnwxfCn2A";
+      "DWELtFbbKjeYDPqJQoxcHPEq5UGPnbnFM74yYdHy48uj";
     await chrome.storage.local.set({ "thruputWallet.v2": data });
   });
   assert.equal((await call("swapInfo")).pools.length, 0);
