@@ -36,7 +36,9 @@ and Send selector. The list combines the native token, discovered tokens, and
 manually added tokens. The Assets view hides confirmed zero balances but keeps
 tokens tracked; funded tokens appear after a balance refresh. Failed balance
 reads remain visible as unavailable. The shared catalog combines tokens
-by address and network hash. Manual metadata takes
+by address and network hash. **Show zero balances** reveals hidden rows and their
+manual-token removal controls; zero balances are hidden again when the wallet
+page reloads. Manual metadata takes
 precedence. Discovered tokens are stored separately from the manual-token limit
 and remain listed if a pool disappears or discovery fails. They do not require a
 first swap or manual import, and automatic listing is not a verification badge.
