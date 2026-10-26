@@ -2,7 +2,7 @@ name: Run Tests
 env:
   INDEXER_URL: ${{ vars.INDEXER_URL || 'http://indexer.invalid' }}
   INDEXER_V2_URL: ${{ vars.INDEXER_V2_URL || 'http://indexer.invalid' }}
-  THRUPUT_NPM_TOKEN: ${{ secrets.THRUPUT_NPM_TOKEN || github.token }}
+  THRUPUT_NPM_TOKEN: ${{ github.token }}
 on:
   pull_request:
   workflow_dispatch:
