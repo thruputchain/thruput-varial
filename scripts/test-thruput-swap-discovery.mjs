@@ -83,6 +83,46 @@ try {
     "live pool snapshot verifies contracts and balances",
   );
   await page.goto(`${origin}/index.html#/`);
+  await page.evaluate(
+    async ({ account, token }) => {
+      const response = await chrome.runtime.sendMessage({
+        type: "THRUPUT_UI",
+        action: "addToken",
+        account,
+        token,
+      });
+      if (response.error) throw new Error(response.error.message);
+    },
+    { account, token: smoke.deployment.tokens[0].address },
+  );
+  await page.reload();
+  const manualAsset = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("SMOKEA", { exact: true }) });
+  await manualAsset.getByText("Token details", { exact: true }).click();
+  await manualAsset
+    .getByRole("button", { name: "Remove manual token entry", exact: true })
+    .click();
+  await expect(
+    manualAsset.getByRole("button", {
+      name: "Remove manual token entry",
+      exact: true,
+    }),
+  ).toHaveCount(0, { timeout: 30000 });
+  const saved = await page.evaluate(
+    async () =>
+      (await chrome.storage.local.get("thruputWallet.v2"))["thruputWallet.v2"],
+  );
+  assert.ok(
+    !saved.tokens[smoke.deployment.networkHash]?.some(
+      (token) => token.address === smoke.deployment.tokens[0].address,
+    ),
+  );
+  assert.ok(
+    saved.discoveredTokens[smoke.deployment.networkHash].some(
+      (token) => token.address === smoke.deployment.tokens[0].address,
+    ),
+  );
   await expect(page.getByText("SMOKEA", { exact: true })).toBeVisible({
     timeout: 30000,
   });

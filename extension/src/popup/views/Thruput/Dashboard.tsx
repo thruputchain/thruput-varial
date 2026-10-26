@@ -376,7 +376,7 @@ export const Dashboard = ({
                         <details>
                           <summary>{t("Token details")}</summary>
                           <p className="Thruput__address">{asset.address}</p>
-                          {!asset.discovered ? (
+                          {!asset.discovered || asset.manual ? (
                             <Button
                               type="button"
                               size="sm"
@@ -396,7 +396,9 @@ export const Dashboard = ({
                                 })
                               }
                             >
-                              {t("Stop tracking token")}
+                              {asset.discovered
+                                ? t("Remove manual token entry")
+                                : t("Stop tracking token")}
                             </Button>
                           ) : null}
                         </details>
