@@ -741,6 +741,7 @@
   "Swap history cursor did not advance": "Swap history cursor did not advance",
   "Swap history is still catching up. Check again.": "Swap history is still catching up. Check again.",
   "Swap is already processing": "Swap is already processing",
+  "Swap pools could not be loaded. Try again.": "Swap pools could not be loaded. Try again.",
   "Swap quote expired. Review again.": "Swap quote expired. Review again.",
   "Swap quote expired. Wait for an updated quote.": "Swap quote expired. Wait for an updated quote.",
   "Swap receipt did not identify one queued request": "Swap receipt did not identify one queued request",

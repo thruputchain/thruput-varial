@@ -65,6 +65,7 @@ export interface ThruputHistoryPage {
 }
 
 export interface ThruputBalance extends ThruputToken {
+  discovered?: boolean;
   balance?: string;
   error?: string;
 }

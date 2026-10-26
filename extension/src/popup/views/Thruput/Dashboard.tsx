@@ -173,7 +173,7 @@ export const Dashboard = ({
   return (
     <>
       <HomeHeader
-        swapEnabled={!!swapInfo?.pools.some((pool) => pool.balances !== null)}
+        swapEnabled={!!(swapInfo?.pools.length || swapInfo?.discoveryError)}
         state={state}
         account={account}
         balance={hogBalance}
@@ -376,27 +376,29 @@ export const Dashboard = ({
                         <details>
                           <summary>{t("Token details")}</summary>
                           <p className="Thruput__address">{asset.address}</p>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() =>
-                              run(async () => {
-                                await thruputRequest(
-                                  ThruputUiAction.REMOVE_TOKEN,
-                                  {
-                                    account: account.address,
-                                    token: asset.address,
-                                  },
-                                );
-                                setToken(HOG_TOKEN.address);
-                                await updateBalances();
-                              })
-                            }
-                          >
-                            {t("Stop tracking token")}
-                          </Button>
+                          {!asset.discovered ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                run(async () => {
+                                  await thruputRequest(
+                                    ThruputUiAction.REMOVE_TOKEN,
+                                    {
+                                      account: account.address,
+                                      token: asset.address,
+                                    },
+                                  );
+                                  setToken(HOG_TOKEN.address);
+                                  await updateBalances();
+                                })
+                              }
+                            >
+                              {t("Stop tracking token")}
+                            </Button>
+                          ) : null}
                         </details>
                       ) : null}
                     </li>

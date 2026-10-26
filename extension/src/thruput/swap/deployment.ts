@@ -5,6 +5,7 @@ import {
 import { addressFromBase58 } from "@thruputchain/client";
 import {
   HOG_TOKEN,
+  THRUPUT_NETWORKS,
   ThruputNetwork,
   type ThruputNetworkSelection,
 } from "../networks";
@@ -12,13 +13,21 @@ import type { SwapDeployment } from "./types";
 
 declare const THRUPUT_SWAP_DEPLOYMENT: unknown;
 
+// Pool addresses and token metadata come from this factory's on-chain catalog.
+export const FUTURENET_SWAP_FACTORY = {
+  network: ThruputNetwork.FUTURENET,
+  networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
+  factory: "HCBLczLgfXv6fwqCPCeHTGK8xpBLzSBcgVC5zAYdFHQv",
+  router: "5aBkiRuFiDADVgxqf1JJnJ9v2LQNUvDFfD9pgqcHbBCs",
+} as const;
+
 export const parseSwapDeployment = (raw: unknown): SwapDeployment => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new Error("Invalid swap deployment");
   const data = raw as SwapDeployment;
   if (
     data.version !== 1 ||
-    data.network !== ThruputNetwork.LOCALNET ||
+    !Object.values(ThruputNetwork).includes(data.network) ||
     !Array.isArray(data.tokens) ||
     data.tokens.length !== 2
   )

@@ -15,7 +15,8 @@ import {
   observationBlockHeight,
   saveThruputObservation,
 } from "./outcome";
-import { getSwapDeployments, swapDeploymentKey } from "thruput/swap/deployment";
+import { swapDeploymentKey } from "thruput/swap/deployment";
+import { loadSwapDeployments } from "./swapDiscovery";
 import { quoteExactInput } from "thruput/swap/quote";
 import { isSwapTerminal, blocksSwap } from "thruput/swap/record";
 import {
@@ -47,7 +48,7 @@ type Authorize = () => Promise<string>;
 const defaults = {
   connect: connectThruput,
   sign: signThruputTransaction,
-  deployments: getSwapDeployments,
+  deployments: loadSwapDeployments,
   snapshot: readSwapSnapshot,
   enqueue: prepareSwapEnqueue,
   crank: prepareSwapCrank,
@@ -122,30 +123,45 @@ export class ThruputSwaps {
       }),
     );
     const recordsView = observed.map((record) => this.progress(record));
-    const pools = await Promise.all(
-      this.deps
-        .deployments(selection)
-        .map(async (deployment): Promise<SwapPoolInfo> => {
-          try {
-            const client = await this.deps.connect(deployment);
-            const snapshot = await this.deps.snapshot(
-              client,
-              deployment,
-              account.address,
-              0,
-            );
-            return {
-              deployment,
-              balances: [
-                snapshot.balances[0].toString(),
-                snapshot.balances[1].toString(),
-              ],
-            };
-          } catch {
-            return { deployment, balances: null };
-          }
-        }),
-    );
+    let deployments: SwapDeployment[];
+    try {
+      deployments = await this.deps.deployments(selection);
+    } catch {
+      return {
+        pools: [],
+        records: recordsView,
+        discoveryError: "Swap pools could not be loaded. Try again.",
+      };
+    }
+    const pools: SwapPoolInfo[] = [];
+    for (let offset = 0; offset < deployments.length; offset += 4) {
+      pools.push(
+        ...(await Promise.all(
+          deployments
+            .slice(offset, offset + 4)
+            .map(async (deployment): Promise<SwapPoolInfo> => {
+              try {
+                const client = await this.deps.connect(deployment);
+                const snapshot = await this.deps.snapshot(
+                  client,
+                  deployment,
+                  account.address,
+                  0,
+                );
+                return {
+                  deployment,
+                  balances: [
+                    snapshot.balances[0].toString(),
+                    snapshot.balances[1].toString(),
+                  ],
+                };
+              } catch {
+                return { deployment, balances: null };
+              }
+            }),
+        )),
+      );
+    }
     return { pools, records: recordsView };
   }
 
@@ -157,14 +173,12 @@ export class ThruputSwaps {
     slippageBps: number,
     epoch: number,
   ): Promise<SwapQuote> {
-    const deployment = this.deps
-      .deployments(selection)
-      .find(
-        (pool) =>
-          pair.tokenIn !== pair.tokenOut &&
-          pool.tokens.some((token) => token.address === pair.tokenIn) &&
-          pool.tokens.some((token) => token.address === pair.tokenOut),
-      );
+    const deployment = (await this.deps.deployments(selection)).find(
+      (pool) =>
+        pair.tokenIn !== pair.tokenOut &&
+        pool.tokens.some((token) => token.address === pair.tokenIn) &&
+        pool.tokens.some((token) => token.address === pair.tokenOut),
+    );
     if (!deployment)
       throw new Error("No direct pool is available for this pair");
     const inputIndex = deployment.tokens[0].address === pair.tokenIn ? 0 : 1;
@@ -228,7 +242,7 @@ export class ThruputSwaps {
     )
       throw new Error("Swap quote expired. Wait for an updated quote.");
     const { quote } = entry;
-    this.requireDeployment(selection, quote.deployment);
+    await this.requireDeployment(selection, quote.deployment);
     await authorize();
     const client = await this.deps.connect(quote.deployment);
     const current = await this.deps.snapshot(
@@ -277,7 +291,12 @@ export class ThruputSwaps {
         next.swaps.push(record);
         const tokens = (next.tokens[quote.deployment.networkHash] ||= []);
         for (const token of quote.deployment.tokens)
-          if (!tokens.some((existing) => existing.address === token.address)) {
+          if (
+            !tokens.some((existing) => existing.address === token.address) &&
+            !next.discoveredTokens?.[quote.deployment.networkHash]?.some(
+              (existing) => existing.address === token.address,
+            )
+          ) {
             if (tokens.length >= 64) throw new Error("Token limit reached");
             tokens.push(token);
           }
@@ -297,11 +316,11 @@ export class ThruputSwaps {
     return this.progress(await this.record(id));
   }
 
-  private requireDeployment(
+  private async requireDeployment(
     selection: ThruputNetworkSelection,
     expected: SwapDeployment,
   ) {
-    const active = this.deps.deployments(selection);
+    const active = await this.deps.deployments(selection);
     if (
       !active.some(
         (pool) => swapDeploymentKey(pool) === swapDeploymentKey(expected),
@@ -364,7 +383,7 @@ export class ThruputSwaps {
   ) {
     const record = await this.observe(id);
     if (record.phase !== SwapPhase.QUEUED) return;
-    this.requireDeployment(selection, record.quote.deployment);
+    await this.requireDeployment(selection, record.quote.deployment);
     if (record.processing.length >= 8)
       throw new Error(
         "Queue processing limit reached. Check the original request.",
@@ -395,7 +414,7 @@ export class ThruputSwaps {
     const record = await this.record(id);
     if (record.quote.account !== account.address)
       throw new Error("Wrong swap account");
-    this.requireDeployment(selection, record.quote.deployment);
+    await this.requireDeployment(selection, record.quote.deployment);
     if (record.phase !== SwapPhase.QUEUED)
       throw new Error("Check the original transaction before processing again");
     if (this.running.has(id)) throw new Error("Swap is already processing");
@@ -441,7 +460,7 @@ export class ThruputSwaps {
     let record = await this.record(id);
     if (record.quote.account !== account.address)
       throw new Error("Wrong swap account");
-    this.requireDeployment(selection, record.quote.deployment);
+    await this.requireDeployment(selection, record.quote.deployment);
     if (this.running.has(id)) throw new Error("Swap is already processing");
     this.running.add(id);
     try {
