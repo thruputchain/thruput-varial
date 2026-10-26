@@ -62,6 +62,7 @@ export const Dashboard = ({
     };
   }, [account.address]);
   const [balances, setBalances] = useState<ThruputBalance[]>();
+  const [showZeroBalances, setShowZeroBalances] = useState(false);
   const [history, setHistory] = useState<ThruputHistoryPage>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +167,9 @@ export const Dashboard = ({
     (record) => record.account === account.address,
   );
   const hog = balances?.find((asset) => asset.address === HOG_TOKEN.address);
-  const visibleBalances = balances?.filter((asset) => asset.balance !== "0");
+  const visibleBalances = balances?.filter(
+    (asset) => showZeroBalances || asset.balance !== "0",
+  );
   const hogBalance =
     hog?.balance === undefined
       ? "—"
@@ -340,6 +343,19 @@ export const Dashboard = ({
                   {t("Refresh")}
                 </Button>
               </div>
+              {balances?.some((asset) => asset.balance === "0") ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="tertiary"
+                  aria-pressed={showZeroBalances}
+                  onClick={() => setShowZeroBalances((shown) => !shown)}
+                >
+                  {showZeroBalances
+                    ? t("Hide zero balances")
+                    : t("Show zero balances")}
+                </Button>
+              ) : null}
               {!balances && !error ? (
                 <p role="status">{t("Loading balances…")}</p>
               ) : (

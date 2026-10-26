@@ -96,24 +96,31 @@ try {
     { account, token: smoke.deployment.tokens[0].address },
   );
   await page.reload();
-  await page.evaluate(
-    async ({ account, token }) => {
-      const response = await chrome.runtime.sendMessage({
-        type: "THRUPUT_UI",
-        action: "removeToken",
-        account,
-        token,
-      });
-      if (response.error) throw new Error(response.error.message);
-      const portfolio = await chrome.runtime.sendMessage({
-        type: "THRUPUT_UI",
-        action: "portfolio",
-        account,
-      });
-      if (portfolio.error) throw new Error(portfolio.error.message);
-    },
-    { account, token: smoke.deployment.tokens[0].address },
-  );
+  await expect(
+    page.getByRole("button", { name: "Show zero balances", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Show zero balances", exact: true })
+    .click();
+  const manualAsset = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("SMOKEA", { exact: true }) });
+  await manualAsset.getByText("Token details", { exact: true }).click();
+  await manualAsset
+    .getByRole("button", { name: "Remove manual token entry", exact: true })
+    .click();
+  await expect(
+    manualAsset.getByRole("button", {
+      name: "Remove manual token entry",
+      exact: true,
+    }),
+  ).toHaveCount(0, { timeout: 30000 });
+  await expect(page.getByText("SMOKEA", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Hide zero balances", exact: true })
+    .click();
   const saved = await page.evaluate(
     async () =>
       (await chrome.storage.local.get("thruputWallet.v2"))["thruputWallet.v2"],
@@ -134,6 +141,7 @@ try {
   await expect(
     page.getByText("Loading balances…", { exact: true }),
   ).toHaveCount(0, { timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
   await expect(page.getByText("SMOKEB", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -150,6 +158,10 @@ try {
   await expect(
     page.getByText("Loading balances…", { exact: true }),
   ).toHaveCount(0, { timeout: 30000 });
+  await expect(
+    page.getByRole("button", { name: "Show zero balances", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.getByLabel("Pay asset", { exact: true })).toContainText(
