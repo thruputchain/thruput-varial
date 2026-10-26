@@ -29,7 +29,7 @@ import {
 } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
 import { toProviderAccount } from "thruput/accounts";
-import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   inspectThruputTransaction,
   describeThruputAmounts,
@@ -45,6 +45,7 @@ import {
 import { getThruputVault, signThruputTransaction } from "./vault";
 import { importThruputAccount } from "./importAccount";
 import { ThruputSwaps } from "./swaps";
+import { refreshThruputTokens, trackedThruputTokens } from "./tokens";
 import { loadThruputHistory, parseHistoryCursors } from "./history";
 import { connectThruput, simulateThruput } from "./network";
 import { THRUPUT_STORAGE_KEY, ThruputStore } from "./storage";
@@ -441,12 +442,7 @@ const reviewApproval = async (
               item.request.params.transaction,
               accountFor(value, item.request.params.account),
             ).review,
-            [
-              HOG_TOKEN,
-              ...(value.data.tokens[value.data.networkHash] || []).filter(
-                (token) => token.address !== HOG_TOKEN.address,
-              ),
-            ],
+            trackedThruputTokens(value.data),
           ),
         }
       : {}),
@@ -899,15 +895,32 @@ const ui = async (
   }
   const client = await connectThruput(data);
   await assertCurrent(value.epoch);
-  const tokens = [
-    HOG_TOKEN,
-    ...(data.tokens[data.networkHash] || []).filter(
-      (t) => t.address !== HOG_TOKEN.address,
-    ),
-  ];
+  const tokens = trackedThruputTokens(data);
   switch (message.action) {
-    case ThruputUiAction.PORTFOLIO:
-      return loadThruputPortfolio(client, account.address, tokens);
+    case ThruputUiAction.PORTFOLIO: {
+      const updated = await refreshThruputTokens(store, data, () => {
+        if (epoch !== value.epoch)
+          throw new WalletProviderError(4100, "Wallet session changed");
+      });
+      await assertCurrent(value.epoch);
+      const discovered = new Set(
+        (updated.discoveredTokens?.[data.networkHash] || []).map(
+          (token) => token.address,
+        ),
+      );
+      const balances = await loadThruputPortfolio(
+        client,
+        account.address,
+        trackedThruputTokens(updated),
+      );
+      return balances.map((balance) => ({
+        ...balance,
+        discovered: discovered.has(balance.address),
+        manual: (updated.tokens[data.networkHash] || []).some(
+          (token) => token.address === balance.address,
+        ),
+      }));
+    }
     case ThruputUiAction.ADD_TOKEN: {
       const token = await loadThruputToken(
         client,
@@ -1040,7 +1053,7 @@ const ui = async (
         client,
         account.address,
         tokens,
-        parseHistoryCursors(message.cursors),
+        parseHistoryCursors(message.cursors, Math.max(65, tokens.length)),
       );
       await assertCurrent(value.epoch);
       return result;

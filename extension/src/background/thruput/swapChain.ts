@@ -23,24 +23,18 @@ import {
 import { publicThruputAccount } from "./portfolio";
 import { waitForThruputRead } from "./network";
 
-const value = <T>(result: ContractViewOutcome<T, unknown>): T => {
+export const swapViewValue = <T>(
+  result: ContractViewOutcome<T, unknown>,
+): T => {
   if (result.kind !== "return")
     throw new Error("Swap deployment is unavailable or incompatible");
   return result.value;
 };
 
-export const readSwapSnapshot = async (
+export const verifySwapFactory = async (
   client: CoreThruputClient,
-  deployment: SwapDeployment,
-  owner: string,
-  inputIndex: 0 | 1,
-  minStateBlockHeight?: bigint,
+  deployment: Pick<SwapDeployment, "factory" | "router">,
 ) => {
-  const [token0, token1] = deployment.tokens.map((token) =>
-    addressFromBase58(token.address),
-  );
-  const account = addressFromBase58(owner);
-  const args = { tokenA: token0, tokenB: token1 };
   // Pinned sdk storage layout, from the example seeder's seedStorageKey:
   // Factory.router (field 2), Router.cfg.factory (field 0). There are no ABI getters.
   const relationships = [
@@ -70,6 +64,21 @@ export const readSwapSnapshot = async (
         throw new Error("Swap deployment changed. Reload its configuration.");
     }),
   );
+};
+
+export const readSwapSnapshot = async (
+  client: CoreThruputClient,
+  deployment: SwapDeployment,
+  owner: string,
+  inputIndex: 0 | 1,
+  minStateBlockHeight?: bigint,
+) => {
+  const [token0, token1] = deployment.tokens.map((token) =>
+    addressFromBase58(token.address),
+  );
+  const account = addressFromBase58(owner);
+  const args = { tokenA: token0, tokenB: token1 };
+  await verifySwapFactory(client, deployment);
   const read = await waitForThruputRead(() =>
     client.readViews({
       minStateBlockHeight,
@@ -107,9 +116,9 @@ export const readSwapSnapshot = async (
       ] as const,
     }),
   );
-  const pair = value(read.results[0]);
-  const pool = value(read.results[1]);
-  const state = value(read.results[2]);
+  const pair = swapViewValue(read.results[0]);
+  const pool = swapViewValue(read.results[1]);
+  const state = swapViewValue(read.results[2]);
   if (
     !pair ||
     toBase58(pair) !== deployment.handler ||
@@ -119,17 +128,20 @@ export const readSwapSnapshot = async (
   )
     throw new Error("Swap deployment changed. Reload its configuration.");
   if (
-    value(read.results[6]) !== deployment.tokens[0].symbol ||
-    value(read.results[7]) !== BigInt(deployment.tokens[0].decimals) ||
-    value(read.results[8]) !== deployment.tokens[1].symbol ||
-    value(read.results[9]) !== BigInt(deployment.tokens[1].decimals)
+    swapViewValue(read.results[6]) !== deployment.tokens[0].symbol ||
+    swapViewValue(read.results[7]) !== BigInt(deployment.tokens[0].decimals) ||
+    swapViewValue(read.results[8]) !== deployment.tokens[1].symbol ||
+    swapViewValue(read.results[9]) !== BigInt(deployment.tokens[1].decimals)
   )
     throw new Error("Swap token metadata changed");
   return {
     height: read.stateBlockHeight,
     reserves: state.reserves,
-    balances: [value(read.results[3]), value(read.results[4])] as const,
-    allowance: value(read.results[5]),
+    balances: [
+      swapViewValue(read.results[3]),
+      swapViewValue(read.results[4]),
+    ] as const,
+    allowance: swapViewValue(read.results[5]),
   };
 };
 

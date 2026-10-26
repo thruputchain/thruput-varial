@@ -35,24 +35,35 @@ export const Swap = ({
   const [submittedQuote, setSubmittedQuote] = useState<SwapQuote>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
   const live = useRef(false);
   const refresh = useCallback(async () => {
     const next = await thruputRequest<SwapInfo>(ThruputUiAction.SWAP_INFO, {
       account,
     });
-    if (live.current) setInfo(next);
+    if (live.current) {
+      setInfo(next);
+      setRefreshError("");
+    }
   }, [account]);
   useEffect(() => {
     live.current = true;
-    void refresh().catch(() => {
-      if (live.current) setError("Swap data could not be loaded");
-    });
-    const timer = setInterval(() => {
-      void refresh().catch(() => {});
-    }, 3000);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        await refresh();
+      } catch {
+        if (!stopped) setRefreshError("Swap data could not be loaded");
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 3000);
+      }
+    };
+    void poll();
     return () => {
+      stopped = true;
       live.current = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [refresh]);
   const run = async (action: () => Promise<void>) => {
@@ -145,9 +156,11 @@ export const Swap = ({
   };
   return (
     <section className="ThruputSwap" aria-busy={busy}>
-      {error || quoted.error ? (
+      {error || quoted.error || refreshError || info?.discoveryError ? (
         <p role="alert" className="Thruput__notice">
-          {t(error || quoted.error)}
+          {t(
+            error || quoted.error || refreshError || info?.discoveryError || "",
+          )}
         </p>
       ) : null}
       {!info ? (

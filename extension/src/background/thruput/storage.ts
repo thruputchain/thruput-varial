@@ -23,6 +23,7 @@ export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
 export interface ThruputStorage extends ThruputNetworkSelection {
   version: 2;
   tokens: Record<string, ThruputToken[]>;
+  discoveredTokens?: Record<string, ThruputToken[]>;
   approvals: ThruputApproval[];
   outgoing: ThruputOutgoing[];
   airdrops: Record<string, ThruputFunding>;
@@ -86,7 +87,17 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       parseWalletIdentifier(account);
     }
   }
-  for (const [network, tokens] of Object.entries(data.tokens)) {
+  if (
+    data.discoveredTokens !== undefined &&
+    (!data.discoveredTokens ||
+      typeof data.discoveredTokens !== "object" ||
+      Array.isArray(data.discoveredTokens))
+  )
+    throw new Error("Thruput token storage is damaged");
+  for (const [network, tokens] of [
+    ...Object.entries(data.tokens),
+    ...Object.entries(data.discoveredTokens || {}),
+  ]) {
     parseWalletNetworkHash(network);
     if (!Array.isArray(tokens))
       throw new Error("Thruput token storage is damaged");
