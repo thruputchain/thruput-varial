@@ -45,7 +45,7 @@ export const requireThruputCompatibility = async (
   ) {
     throw new WalletProviderError(
       4200,
-      "This wallet requires RPC wire 14.x. Use Thruput CLI 0.33.0. Devnet is not yet supported.",
+      "This wallet requires RPC wire 14.x. Connect to a compatible Thruput network.",
     );
   }
 };

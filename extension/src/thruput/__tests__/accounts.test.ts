@@ -1,7 +1,7 @@
 import { Keypair } from "stellar-sdk";
 import {
   createPubkeyAccount,
-  PrivateKeySigner,
+  Ed25519Signer,
   toBase58,
 } from "@thruputchain/client";
 import { parseWalletAccount } from "@thruputchain/client/provider";
@@ -12,7 +12,7 @@ describe("Thruput identity for Freighter software keys", () => {
     const seed = new Uint8Array(32).fill(7);
     const stellar = Keypair.fromRawEd25519Seed(Buffer.from(seed));
     const expected = createPubkeyAccount({
-      signer: new PrivateKeySigner(seed),
+      signer: new Ed25519Signer(seed),
       nonce: 0n,
     });
     const account = thruputAccount(stellar.publicKey(), "Account 1");

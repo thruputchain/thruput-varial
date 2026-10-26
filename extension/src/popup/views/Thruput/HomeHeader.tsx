@@ -121,7 +121,7 @@ export const HomeHeader = ({
                 <Icon.Globe01 />{" "}
                 {state.network === ThruputNetwork.LOCALNET
                   ? t("Thruput Localnet")
-                  : t("Thruput Devnet")}{" "}
+                  : t("Thruput Futurenet")}{" "}
                 <Icon.ChevronDown />
               </button>
             </div>

@@ -7,15 +7,21 @@ import {
   JsonRpcError,
 } from "@thruputchain/client";
 import { parseTransactionHex } from "@thruputchain/client/provider";
-import { ThruputNetwork } from "thruput/networks";
+import { ThruputNetwork, THRUPUT_NETWORKS } from "thruput/networks";
 import {
   requireThruputCompatibility,
   simulateThruput,
   waitForThruputRead,
+  connectThruput,
 } from "../network";
 import vectors from "./fixtures/pubkeyAuthVectors.json";
 
 const requests: { method: string; params?: unknown }[] = [];
+let mockNetworkHash = "1".repeat(32);
+beforeEach(() => {
+  mockNetworkHash = "1".repeat(32);
+  requests.length = 0;
+});
 jest.mock("@thruputchain/client", () => ({
   ...jest.requireActual("@thruputchain/client"),
   HttpTransport: class
@@ -25,7 +31,7 @@ jest.mock("@thruputchain/client", () => ({
       requests.push({ method, params });
       switch (method) {
         case "getNetworkInfo":
-          return Promise.resolve({ networkHash: "1".repeat(32) });
+          return Promise.resolve({ networkHash: mockNetworkHash });
         case "simulateInvocation":
           return Promise.resolve({
             output: { result: "return", returnData: "0x" },
@@ -41,6 +47,21 @@ jest.mock("@thruputchain/client", () => ({
 }));
 
 describe("Thruput RPC compatibility", () => {
+  it.each(Object.values(ThruputNetwork))(
+    "checks the pinned identity for %s",
+    async (network) => {
+      const selection = {
+        network,
+        networkHash: THRUPUT_NETWORKS[network].networkHash,
+      };
+      mockNetworkHash = selection.networkHash;
+      await expect(connectThruput(selection)).resolves.toBeDefined();
+      mockNetworkHash = toBase58(new Uint8Array(32).fill(9));
+      await expect(connectThruput(selection)).rejects.toMatchObject({
+        code: 4901,
+      });
+    },
+  );
   it("retries a stale snapshot but propagates other read failures", async () => {
     const read = jest.fn(async () => "fresh");
     read.mockRejectedValueOnce(
@@ -63,7 +84,7 @@ describe("Thruput RPC compatibility", () => {
     await expect(waitForThruputRead(read)).rejects.toThrow("Disconnected");
     expect(read).toHaveBeenCalledTimes(1);
   });
-  it.each(["14.0.0", "14.1.0"])(
+  it.each(["14.0.0", "14.1.0", "14.1.1"])(
     "accepts the qualified compatible wire family %s",
     async (wireFormat) => {
       const getVersionInfo = jest.fn(async () => ({

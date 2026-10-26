@@ -3,7 +3,7 @@ import { Keypair } from "stellar-sdk";
 import {
   createPubkeyAccount,
   createTransaction,
-  PrivateKeySigner,
+  Ed25519Signer,
   signTransaction,
   serializeSignedTransaction,
   hashSignedTransaction,
@@ -36,7 +36,7 @@ import { ThruputStore, defaultThruputStorage } from "../storage";
 const identifier = (byte: string) =>
   toBase58(new Uint8Array(32).fill(parseInt(byte.repeat(2), 16)));
 const seed = new Uint8Array(32).fill(7);
-const account = createPubkeyAccount({ signer: new PrivateKeySigner(seed) });
+const account = createPubkeyAccount({ signer: new Ed25519Signer(seed) });
 const wire = thruputAccount(
   Keypair.fromRawEd25519Seed(Buffer.from(seed)).publicKey(),
   "Fixture",

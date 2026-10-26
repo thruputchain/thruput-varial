@@ -1,5 +1,5 @@
 import { addressFromBase58, toBase58 } from "@thruputchain/client";
-import { groundhog_erc20_if } from "@thruputchain/client/contracts";
+import { thruput_erc20_if } from "@thruputchain/client/contracts";
 import {
   WalletProviderError,
   parseWalletIdentifier,
@@ -62,7 +62,7 @@ export const loadThruputHistory = async (
     unavailable: [],
     hasMore: false,
   };
-  const event = groundhog_erc20_if.v0_1.events.TransferEvent;
+  const event = thruput_erc20_if.v0_1.events.TransferEvent;
   await Promise.all([
     (async () => {
       if (input.transactions === null) return;
