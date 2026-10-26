@@ -120,7 +120,7 @@ const fixture = () => {
     >(async () => ({ status: "unknown" })),
   };
   const deps = {
-    deployments: jest.fn(() => [structuredClone(deployment)]),
+    deployments: jest.fn(async () => [structuredClone(deployment)]),
     connect: jest.fn(async () => client as unknown as ThruputClient),
     snapshot: jest.fn(async () => ({
       height: 1n,
@@ -182,6 +182,23 @@ beforeEach(() => {
 });
 
 describe("native Thruput swap authorization and recovery", () => {
+  it("does not copy discovered swap tokens into the manual token list", async () => {
+    const f = fixture();
+    await f.store.update((next) => {
+      next.discoveredTokens = { [deployment.networkHash]: deployment.tokens };
+    });
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    const result = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.COMPLETED);
+    expect(f.disk().tokens[deployment.networkHash]).toEqual([]);
+  });
+
   it("retains Activity observations after outgoing history is removed", async () => {
     const f = fixture();
     f.client.sendTransaction.mockRejectedValueOnce(new Error("Disconnected"));
@@ -281,6 +298,26 @@ describe("native Thruput swap authorization and recovery", () => {
     },
   );
 
+  it("keeps recovery records available when discovery fails and blocks signing", async () => {
+    const f = fixture();
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    await f.engine.confirm(deployment, wire, quote.id, 1, f.authorize);
+    const next = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    f.deps.deployments.mockRejectedValue(new Error("RPC unavailable"));
+    const info = await f.engine.info(deployment, wire);
+    expect(info.pools).toEqual([]);
+    expect(info.discoveryError).toBe(
+      "Swap pools could not be loaded. Try again.",
+    );
+    expect(info.records).toHaveLength(1);
+    expect(info.records[0].id).toBe(quote.id);
+    f.deps.sign.mockClear();
+    await expect(
+      f.engine.confirm(deployment, wire, next.id, 1, f.authorize),
+    ).rejects.toThrow("RPC unavailable");
+    expect(f.deps.sign).not.toHaveBeenCalled();
+  });
+
   it("selects and executes the configured pool for the requested token pair", async () => {
     const f = fixture();
     const other: SwapDeployment = {
@@ -292,7 +329,7 @@ describe("native Thruput swap authorization and recovery", () => {
         { address: identifier("8"), symbol: "C", decimals: 2 },
       ],
     };
-    f.deps.deployments.mockReturnValue([deployment, other]);
+    f.deps.deployments.mockResolvedValue([deployment, other]);
     const quoted = await f.engine.quote(
       deployment,
       wire,

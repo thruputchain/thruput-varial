@@ -4,16 +4,57 @@ Tracking: GH-498, under GH-484.
 
 ## Scope
 
-The integration supports exact-input swaps across configured direct ERC20 pools.
-Both asset selectors show the union of their tokens. A pair without a configured
+The integration supports exact-input swaps across direct ERC20 pools.
+Both asset selectors show the union of their tokens. A pair without a discovered or configured
 direct pool cannot be submitted; multi-hop routing is not included. The local
 fixture starts with gUSD/gEUR. Pool creation and liquidity management are not part
 of the wallet. Normal builds
 keep localnet swaps disabled. Development builds can load a public deployment
 file through `THRUPUT_LOCAL_SWAP_CONFIG`. Production and beta builds ignore that
-override. Futurenet activation remains a separate deployment/qualification step.
+override. Futurenet pools are discovered on-chain in all builds.
 
-### Adding pools to the wallet configuration
+### Futurenet discovery
+
+Freighter pins these deployment roots:
+
+- Network hash: `6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J`
+- Factory: `HCBLczLgfXv6fwqCPCeHTGK8xpBLzSBcgVC5zAYdFHQv`
+- Router: `5aBkiRuFiDADVgxqf1JJnJ9v2LQNUvDFfD9pgqcHbBCs`
+
+Discovery verifies the factory/router links, then reads `allPairsLength`,
+`pairAt`, and `poolAddresses`. Token symbols and decimals come from the token
+contracts. No swap-app registry or retained event history is required.
+
+New pools in this factory appear on the next refresh after the 30-second cache
+expires. The swap screen refreshes after each read, with a three-second delay.
+Creating claimable tokens alone does not add routes: create a pool and provide
+liquidity for each direct pair you want to support. A different factory requires
+a wallet configuration change.
+
+Portfolio refresh also adds discovered pool tokens to the wallet's token list
+and Send selector. The list combines the native token, discovered tokens, and
+manually added tokens by address and network hash. Manual metadata takes
+precedence. Discovered tokens are stored separately from the manual-token limit
+and remain listed if a pool disappears or discovery fails. They do not require a
+first swap or manual import, and automatic listing is not a verification badge.
+
+Discovery scans at most 128 pools, with four concurrent pair reads. Invalid or
+inconsistent catalog data fails the scan rather than returning a partial list.
+Expired discovery data is not used after a failed refresh. Recovery records stay
+visible. Quotes and signing verify live pool addresses, metadata, balances,
+allowances, and reserves even when discovery uses cached data.
+
+Hosted read-only qualification:
+
+```sh
+node scripts/test-thruput-swap-discovery.mjs
+```
+
+This test creates a disposable, unfunded Chrome wallet. It verifies discovery of
+SMOKEA/SMOKEB, live pool snapshots, asset selectors, and rejection of a swap with
+insufficient funds. It does not submit a funded Futurenet swap.
+
+### Adding Localnet pools to the wallet configuration
 
 Deployment identifiers must be case-sensitive base58, including the network
 hash. Regenerate pre-base58 fixture files against a fresh local node. The

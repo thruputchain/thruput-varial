@@ -346,18 +346,18 @@ try {
   console.log(
     "PASS: real lock and worker termination after enqueue; explicit resume processes the original request without another swap submission",
   );
-  // Exercise the local-only build gate without contacting hosted Futurenet.
+  // An unrecognized Futurenet identity must never expose swap pools.
   await wallet.evaluate(async () => {
     const data = (await chrome.storage.local.get("thruputWallet.v2"))[
       "thruputWallet.v2"
     ];
     data.network = "futurenet";
-    data.networkHash = "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J";
+    data.networkHash = "1".repeat(32);
     await chrome.storage.local.set({ "thruputWallet.v2": data });
   });
   assert.equal((await call("swapInfo")).pools.length, 0);
   console.log(
-    "PASS: native live quote and direct Swap action, two persisted transactions, correlated execution, balances, popup recovery, and Futurenet gating",
+    "PASS: native live quote and direct Swap action, two persisted transactions, correlated execution, balances, popup recovery, and network identity gating",
   );
 } finally {
   await context.close();

@@ -44,15 +44,22 @@ export const Swap = ({
   }, [account]);
   useEffect(() => {
     live.current = true;
-    void refresh().catch(() => {
-      if (live.current) setError("Swap data could not be loaded");
-    });
-    const timer = setInterval(() => {
-      void refresh().catch(() => {});
-    }, 3000);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        await refresh();
+      } catch {
+        if (!stopped) setError("Swap data could not be loaded");
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 3000);
+      }
+    };
+    void poll();
     return () => {
+      stopped = true;
       live.current = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [refresh]);
   const run = async (action: () => Promise<void>) => {
@@ -145,9 +152,9 @@ export const Swap = ({
   };
   return (
     <section className="ThruputSwap" aria-busy={busy}>
-      {error || quoted.error ? (
+      {error || quoted.error || info?.discoveryError ? (
         <p role="alert" className="Thruput__notice">
-          {t(error || quoted.error)}
+          {t(error || quoted.error || info?.discoveryError || "")}
         </p>
       ) : null}
       {!info ? (
