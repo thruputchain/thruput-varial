@@ -40,27 +40,37 @@ export const loadThruputPortfolio = async (
   client: Client,
   owner: string,
   tokens: ThruputToken[],
-): Promise<ThruputBalance[]> =>
-  Promise.all(
-    tokens.map(async (token) => {
-      try {
-        const balance =
-          token.address === HOG_ADDRESS
-            ? (await client.getBalance({ address: addressFromBase58(owner) }))
-                .rawBalance
-            : (
-                await ERC20.v0_1.getBalanceOf.view({
-                  client,
-                  address: addressFromBase58(token.address),
-                  args: { addr: addressFromBase58(owner) },
-                })
-              ).value;
-        return { ...token, balance: balance.toString() };
-      } catch {
-        return { ...token, error: "Balance unavailable" };
-      }
-    }),
-  );
+): Promise<ThruputBalance[]> => {
+  const balances: ThruputBalance[] = [];
+  for (let offset = 0; offset < tokens.length; offset += 4) {
+    balances.push(
+      ...(await Promise.all(
+        tokens.slice(offset, offset + 4).map(async (token) => {
+          try {
+            const balance =
+              token.address === HOG_ADDRESS
+                ? (
+                    await client.getBalance({
+                      address: addressFromBase58(owner),
+                    })
+                  ).rawBalance
+                : (
+                    await ERC20.v0_1.getBalanceOf.view({
+                      client,
+                      address: addressFromBase58(token.address),
+                      args: { addr: addressFromBase58(owner) },
+                    })
+                  ).value;
+            return { ...token, balance: balance.toString() };
+          } catch {
+            return { ...token, error: "Balance unavailable" };
+          }
+        }),
+      )),
+    );
+  }
+  return balances;
+};
 
 export const loadThruputToken = async (
   client: Client,

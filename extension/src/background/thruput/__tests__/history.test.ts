@@ -3,7 +3,7 @@ import { HOG_TOKEN } from "thruput/networks";
 import { mergeThruputHistory } from "thruput/history";
 import { ThruputHistoryKind } from "thruput/types";
 import { sha256Hash, blockHeight } from "@thruputchain/protocol";
-import { fromHex0x } from "@thruputchain/client";
+import { fromHex0x, toBase58 } from "@thruputchain/client";
 
 const owner = "11111111111111111111111111111112";
 const hash = sha256Hash(new Uint8Array(32).fill(1));
@@ -31,6 +31,32 @@ const fixture = () => ({
 type Client = Parameters<typeof loadThruputHistory>[0];
 
 describe("Thruput history pagination", () => {
+  it("round trips cursors for manual and discovered tokens beyond the old limit", async () => {
+    const client = fixture();
+    const tokens = Array.from({ length: 100 }, (_, index) => ({
+      address: toBase58(new Uint8Array(32).fill(index + 1)),
+      symbol: "T",
+      decimals: 6,
+    }));
+    const page = await loadThruputHistory(
+      client as unknown as Client,
+      owner,
+      tokens,
+      { tokens: {} },
+    );
+    const cursors = parseHistoryCursors(page.cursors, tokens.length);
+    expect(Object.keys(cursors.tokens)).toHaveLength(100);
+    await loadThruputHistory(
+      client as unknown as Client,
+      owner,
+      tokens,
+      cursors,
+    );
+    expect(client.getContractEvents).toHaveBeenCalledTimes(100);
+    expect(() => parseHistoryCursors(page.cursors, 99)).toThrow(
+      "Invalid token cursors",
+    );
+  });
   it("keeps empty pages with a continuation cursor and includes incoming events", async () => {
     const client = fixture();
     const page = await loadThruputHistory(

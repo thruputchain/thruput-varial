@@ -98,6 +98,29 @@ afterEach(() => {
 });
 
 describe("live native swap form", () => {
+  it("clears a recovered refresh failure without clearing action errors", async () => {
+    request.mockRejectedValueOnce(new Error("Offline"));
+    await mount();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Swap data could not be loaded",
+    );
+    await advance(3000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    request.mockImplementation(async (action, fields) => {
+      if (action === ThruputUiAction.SWAP_CONFIRM)
+        throw new Error("Swap request failed");
+      return backend(action, fields);
+    });
+    fireEvent.change(screen.getByLabelText("You pay"), {
+      target: { value: "1" },
+    });
+    await advance(250);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    });
+    await advance(3000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Swap request failed");
+  });
   it("updates output while typing and swaps directly with the displayed quote", async () => {
     await mount();
     fireEvent.change(screen.getByLabelText("You pay"), {

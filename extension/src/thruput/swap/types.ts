@@ -6,7 +6,7 @@ export const QUEUE_EXECUTION_BUDGET = 18_700_000n;
 
 export interface SwapDeployment {
   version: 1;
-  network: ThruputNetwork.LOCALNET;
+  network: ThruputNetwork;
   networkHash: string;
   factory: string;
   router: string;
@@ -72,6 +72,7 @@ export interface SwapProgress extends Omit<
 export interface SwapInfo {
   pools: SwapPoolInfo[];
   records: SwapProgress[];
+  discoveryError?: string;
 }
 
 export interface SwapPoolInfo {
