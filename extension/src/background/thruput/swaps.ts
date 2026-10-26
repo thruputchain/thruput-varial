@@ -289,15 +289,10 @@ export class ThruputSwaps {
         if (next.swaps.length >= 128)
           throw new Error("Remove old swap records before continuing");
         next.swaps.push(record);
-        const tokens = (next.tokens[quote.deployment.networkHash] ||= []);
+        const catalog = (next.discoveredTokens ||= {});
+        const tokens = (catalog[quote.deployment.networkHash] ||= []);
         for (const token of quote.deployment.tokens)
-          if (
-            !tokens.some((existing) => existing.address === token.address) &&
-            !next.discoveredTokens?.[quote.deployment.networkHash]?.some(
-              (existing) => existing.address === token.address,
-            )
-          ) {
-            if (tokens.length >= 64) throw new Error("Token limit reached");
+          if (!tokens.some((existing) => existing.address === token.address)) {
             tokens.push(token);
           }
       });

@@ -21,7 +21,10 @@ const cursor = (value: unknown): string | null | undefined => {
   return value;
 };
 
-export const parseHistoryCursors = (value: unknown): ThruputHistoryCursors => {
+export const parseHistoryCursors = (
+  value: unknown,
+  tokenLimit = 65,
+): ThruputHistoryCursors => {
   if (value === undefined) return { tokens: {} };
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new WalletProviderError(-32602, "Invalid history cursors");
@@ -30,7 +33,7 @@ export const parseHistoryCursors = (value: unknown): ThruputHistoryCursors => {
     !raw.tokens ||
     typeof raw.tokens !== "object" ||
     Array.isArray(raw.tokens) ||
-    Object.keys(raw.tokens).length > 65
+    Object.keys(raw.tokens).length > tokenLimit
   )
     throw new WalletProviderError(-32602, "Invalid token cursors");
   return {

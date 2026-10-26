@@ -196,7 +196,32 @@ describe("native Thruput swap authorization and recovery", () => {
       f.authorize,
     );
     expect(result.phase).toBe(SwapPhase.COMPLETED);
-    expect(f.disk().tokens[deployment.networkHash]).toEqual([]);
+    expect(f.disk().tokens[deployment.networkHash] || []).toEqual([]);
+  });
+
+  it("confirms a newly discovered pool with a full manual token list before portfolio refresh", async () => {
+    const f = fixture();
+    const manual = Array.from({ length: 64 }, (_, index) => ({
+      address: toBase58(new Uint8Array(32).fill(index + 100)),
+      symbol: "M",
+      decimals: 6,
+    }));
+    await f.store.update((next) => {
+      next.tokens[deployment.networkHash] = manual;
+    });
+    const quote = await f.engine.quote(deployment, wire, pair, "1", 50, 1);
+    const result = await f.engine.confirm(
+      deployment,
+      wire,
+      quote.id,
+      1,
+      f.authorize,
+    );
+    expect(result.phase).toBe(SwapPhase.COMPLETED);
+    expect(f.disk().tokens[deployment.networkHash]).toEqual(manual);
+    expect(f.disk().discoveredTokens?.[deployment.networkHash]).toEqual(
+      deployment.tokens,
+    );
   });
 
   it("retains Activity observations after outgoing history is removed", async () => {

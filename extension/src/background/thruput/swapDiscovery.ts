@@ -19,6 +19,11 @@ const CACHE_MS = 30_000;
 const MAX_POOLS = 128;
 const READ_CONCURRENCY = 4;
 
+const tokenDecimals = (value: bigint | null) => {
+  if (value === null) throw new Error("Invalid swap token");
+  return Number(value);
+};
+
 /** Enumerate current contract state, independent of retained event history. */
 export const discoverSwapPools = async (
   client: CoreThruputClient,
@@ -81,12 +86,12 @@ export const discoverSwapPools = async (
               {
                 address: toBase58(tokenA),
                 symbol: swapViewValue(read.results[2]),
-                decimals: Number(swapViewValue(read.results[3])),
+                decimals: tokenDecimals(swapViewValue(read.results[3])),
               },
               {
                 address: toBase58(tokenB),
                 symbol: swapViewValue(read.results[4]),
-                decimals: Number(swapViewValue(read.results[5])),
+                decimals: tokenDecimals(swapViewValue(read.results[5])),
               },
             ],
           });

@@ -916,6 +916,9 @@ const ui = async (
       return balances.map((balance) => ({
         ...balance,
         discovered: discovered.has(balance.address),
+        manual: (updated.tokens[data.networkHash] || []).some(
+          (token) => token.address === balance.address,
+        ),
       }));
     }
     case ThruputUiAction.ADD_TOKEN: {
@@ -1050,7 +1053,7 @@ const ui = async (
         client,
         account.address,
         tokens,
-        parseHistoryCursors(message.cursors),
+        parseHistoryCursors(message.cursors, Math.max(65, tokens.length)),
       );
       await assertCurrent(value.epoch);
       return result;

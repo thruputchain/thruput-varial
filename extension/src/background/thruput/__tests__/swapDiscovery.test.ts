@@ -51,9 +51,9 @@ const fixture = (count = 1n) => {
           liquidity_token: address(32),
         }),
         outcome("A"),
-        outcome(6n),
+        outcome<bigint | null>(6n),
         outcome("B"),
-        outcome(6n),
+        outcome<bigint | null>(6n),
       ],
     })),
   };
@@ -72,6 +72,20 @@ afterEach(() => {
 });
 
 describe("on-chain swap discovery", () => {
+  it.each([3, 5])(
+    "rejects missing decimals at result %i instead of treating them as zero",
+    async (missing) => {
+      const f = fixture();
+      const valid = await f.client.readViews();
+      f.client.readViews.mockResolvedValue({
+        ...valid,
+        results: valid.results.map((result, index) =>
+          index === missing ? outcome(null) : result,
+        ),
+      });
+      await expect(f.read()).rejects.toThrow("Invalid swap token");
+    },
+  );
   it("enumerates pairs and derives deployments and token metadata from the factory", async () => {
     const f = fixture(2n);
     const pools = await f.read();
