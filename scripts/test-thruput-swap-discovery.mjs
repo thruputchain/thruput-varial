@@ -96,6 +96,14 @@ try {
     { account, token: smoke.deployment.tokens[0].address },
   );
   await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Show zero balances", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Show zero balances", exact: true })
+    .click();
   const manualAsset = page
     .getByRole("listitem")
     .filter({ has: page.getByText("SMOKEA", { exact: true }) });
@@ -109,6 +117,10 @@ try {
       exact: true,
     }),
   ).toHaveCount(0, { timeout: 30000 });
+  await expect(page.getByText("SMOKEA", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Hide zero balances", exact: true })
+    .click();
   const saved = await page.evaluate(
     async () =>
       (await chrome.storage.local.get("thruputWallet.v2"))["thruputWallet.v2"],
@@ -123,10 +135,15 @@ try {
       (token) => token.address === smoke.deployment.tokens[0].address,
     ),
   );
-  await expect(page.getByText("SMOKEA", { exact: true })).toBeVisible({
-    timeout: 30000,
-  });
-  await expect(page.getByText("SMOKEB", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Assets", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Loading balances…", { exact: true }),
+  ).toHaveCount(0, { timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("SMOKEB", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByLabel("Asset", { exact: true })).toContainText(
     "SMOKEA",
@@ -135,9 +152,17 @@ try {
     "SMOKEB",
   );
   await page.reload();
-  await expect(page.getByText("SMOKEA", { exact: true })).toBeVisible({
-    timeout: 30000,
-  });
+  await expect(
+    page.getByRole("heading", { name: "Assets", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Loading balances…", { exact: true }),
+  ).toHaveCount(0, { timeout: 30000 });
+  await expect(
+    page.getByRole("button", { name: "Show zero balances", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("SMOKEA", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.getByLabel("Pay asset", { exact: true })).toContainText(
     "SMOKEA",
@@ -164,7 +189,7 @@ try {
     false,
   );
   console.log(
-    `PASS: Futurenet discovers ${info.pools.length} pool(s), lists SMOKEA/SMOKEB in balances and Send after reload, renders swap selectors, and rejects an unfunded swap`,
+    `PASS: Futurenet discovers ${info.pools.length} pool(s), hides zero-balance assets after reload while retaining Send and swap options, and rejects an unfunded swap`,
   );
 } finally {
   await context.close();
