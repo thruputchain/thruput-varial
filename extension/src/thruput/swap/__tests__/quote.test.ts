@@ -122,7 +122,7 @@ describe("Thruput swap quotes", () => {
   });
   it("does not accept hosted or malformed deployments as a local development override", () => {
     expect(() =>
-      parseSwapDeployment({ version: 1, network: "devnet", tokens: [] }),
+      parseSwapDeployment({ version: 1, network: "futurenet", tokens: [] }),
     ).toThrow();
     expect(() => parseSwapDeployment(null)).toThrow();
   });

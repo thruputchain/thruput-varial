@@ -3,7 +3,7 @@ import {
   createPubkeyAccount,
   createTransaction,
   defaultWalletAdapter,
-  PrivateKeySigner,
+  Ed25519Signer,
   serializeTransaction,
   toHex0x,
   toBase58,
@@ -19,7 +19,7 @@ import { thruputAccount } from "../accounts";
 import { inspectThruputTransaction } from "../transactions";
 
 const seed = new Uint8Array(32).fill(7);
-const account = createPubkeyAccount({ signer: new PrivateKeySigner(seed) });
+const account = createPubkeyAccount({ signer: new Ed25519Signer(seed) });
 const wireAccount = thruputAccount(
   Keypair.fromRawEd25519Seed(Buffer.from(seed)).publicKey(),
   "Account 1",

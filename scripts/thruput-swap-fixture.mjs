@@ -11,7 +11,7 @@ import {
   localnet,
   HttpTransport,
   createPubkeyAccount,
-  PrivateKeySigner,
+  Ed25519Signer,
   createWalletClient,
   addressFromBase58,
   toBase58,
@@ -99,7 +99,7 @@ if (command === "start") {
   const recipient = addressFromBase58(process.argv[3]);
   const key = await readFile(join(state.seedDirectory, "signer.key"));
   const account = createPubkeyAccount({
-    signer: new PrivateKeySigner(new Uint8Array(key)),
+    signer: new Ed25519Signer(new Uint8Array(key)),
   });
   key.fill(0);
   const client = await createThruputClient({
@@ -143,7 +143,7 @@ if (command === "start") {
   };
   const seedKey = randomBytes(32);
   const seedAccount = createPubkeyAccount({
-    signer: new PrivateKeySigner(seedKey),
+    signer: new Ed25519Signer(seedKey),
   });
   await writeFile(join(directory, "signer.key"), seedKey, { mode: 0o600 });
   seedKey.fill(0);
