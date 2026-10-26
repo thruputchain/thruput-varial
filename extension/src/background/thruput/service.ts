@@ -1,10 +1,8 @@
 import browser from "webextension-polyfill";
 import {
-  createThruputClient,
   hashFromBase58,
   fixedFromBase58,
   toBase58,
-  HttpTransport,
   toHex0x,
 } from "@thruputchain/client";
 import {
@@ -48,11 +46,7 @@ import { getThruputVault, signThruputTransaction } from "./vault";
 import { importThruputAccount } from "./importAccount";
 import { ThruputSwaps } from "./swaps";
 import { loadThruputHistory, parseHistoryCursors } from "./history";
-import {
-  connectThruput,
-  simulateThruput,
-  requireThruputCompatibility,
-} from "./network";
+import { connectThruput, simulateThruput } from "./network";
 import { THRUPUT_STORAGE_KEY, ThruputStore } from "./storage";
 import {
   requestRecord,
@@ -766,20 +760,9 @@ const ui = async (
     const network = requestText(message.network) as ThruputNetwork;
     if (!Object.values(ThruputNetwork).includes(network))
       throw new WalletProviderError(-32602, "Unsupported network");
-    const client = await createThruputClient({
-      transport: new HttpTransport(THRUPUT_NETWORKS[network].rpcUrl, {
-        timeoutMs: 15000,
-      }),
-    });
-    await requireThruputCompatibility(client);
-    const identity = await client.getNetworkInfo({});
+    const networkHash = THRUPUT_NETWORKS[network].networkHash;
+    await connectThruput({ network, networkHash });
     await assertCurrent(value.epoch);
-    const networkHash = toBase58(identity.networkHash);
-    if (
-      network === ThruputNetwork.LOCALNET &&
-      networkHash !== THRUPUT_NETWORKS.localnet.networkHash
-    )
-      throw new WalletProviderError(4901, "Unexpected localnet identity");
     invalidate();
     await store.update((next) => {
       next.network = network;

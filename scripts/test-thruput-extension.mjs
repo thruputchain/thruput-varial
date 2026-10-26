@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import {
   createThruputClient,
   HttpTransport,
@@ -38,10 +38,13 @@ import {
 } from "@thruputchain/protocol";
 
 // Disposable browser profile and test funds only. Never use a user's wallet.
-const hosted = process.argv.includes("--devnet");
+const hosted = process.argv.includes("--futurenet");
+if (process.argv.includes("--devnet"))
+  throw new Error("Devnet is now Futurenet. Use --futurenet.");
+const futurenetHash = "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J";
 const existingLocalnet = process.argv.includes("--existing-localnet");
 if (hosted && existingLocalnet)
-  throw new Error("Choose devnet or existing localnet, not both");
+  throw new Error("Choose futurenet or existing localnet, not both");
 const cli = process.env.THRUPUT_CLI;
 const localPort = Number(process.env.THRUPUT_LOCAL_RPC_PORT || "9545");
 if (!hosted && !existingLocalnet && (!cli || !cli.startsWith("/")))
@@ -66,7 +69,7 @@ if (!hosted && !existingLocalnet) {
       String(localPort),
       ...(process.env.THRUPUT_DEVNODE_BINARY
         ? ["--hog-devnode-binary", process.env.THRUPUT_DEVNODE_BINARY]
-        : ["--hog-devnode-version", "0.1.31-rc.11"]),
+        : ["--hog-devnode-version", "0.1.31-rc.16"]),
       "--ramdb-bytes",
       "256M",
     ],
@@ -91,6 +94,7 @@ node?.stderr.on("data", (chunk) => {
 });
 let client;
 let context;
+let passed = false;
 const site = createServer((_, response) => {
   response.setHeader("content-type", "text/html");
   response.end(
@@ -116,16 +120,17 @@ try {
     } catch (error) {
       if (hosted || existingLocalnet || attempt >= 60)
         throw new Error(
-          `${hosted ? "Hosted devnet is incompatible or unavailable" : "Local runtime did not become ready"}: ${error instanceof Error ? error.message : error}. ${nodeLog}`,
+          `${hosted ? "Hosted Futurenet is incompatible or unavailable" : "Local runtime did not become ready"}: ${error instanceof Error ? error.message : error}. ${nodeLog}`,
         );
       await delay(500);
     }
   }
-  if (!hosted)
-    assert.equal(
-      toBase58((await client.getNetworkInfo({})).networkHash),
-      "1".repeat(32),
-    );
+  assert.equal(
+    toBase58((await client.getNetworkInfo({})).networkHash),
+    hosted ? futurenetHash : "1".repeat(32),
+    "RPC matches the configured network identity",
+  );
+  console.log("RPC version:", await client.getVersionInfo({}));
   await new Promise((accept) => site.listen(0, "127.0.0.1", accept));
   context = await chromium.launchPersistentContext(join(directory, "browser"), {
     executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -185,7 +190,8 @@ try {
       },
       { action, input },
     );
-  await callWallet("network", { network: hosted ? "devnet" : "localnet" });
+  assert.equal((await callWallet("state")).network, "futurenet");
+  if (!hosted) await callWallet("network", { network: "localnet" });
   const stellarBalanceRequests = [];
   wallet.on("request", (request) => {
     if (/127\.0\.0\.1:800[01].*balances/.test(request.url()))
@@ -210,6 +216,25 @@ try {
   );
   const account = state.accounts[0];
   assert.ok(account.address);
+  const findHistoryRow = async (owner, hash, kind) => {
+    let cursors;
+    for (let page = 0; page < 50; page++) {
+      const history = await callWallet("history", {
+        account: owner,
+        networkHash: state.networkHash,
+        cursors,
+      });
+      assert.deepEqual(history.unavailable, []);
+      const row = history.rows.find(
+        (item) => item.hash === hash && item.kind === kind,
+      );
+      if (row || !history.hasMore) return row;
+      cursors = history.cursors;
+    }
+    throw new Error(
+      "History did not reach the test transaction within 50 pages",
+    );
+  };
   const backup = () =>
     wallet.evaluate(async () => {
       const response = await chrome.runtime.sendMessage({
@@ -235,6 +260,14 @@ try {
     .getByRole("button", { name: "View options", exact: true })
     .click();
   await wallet.getByRole("button", { name: "Settings", exact: true }).click();
+  assert.equal(
+    await wallet.locator('option[value="futurenet"]').isEnabled(),
+    true,
+  );
+  await wallet
+    .getByLabel("Network", { exact: true })
+    .selectOption(hosted ? "futurenet" : "localnet");
+  await expect(wallet.getByLabel("Network", { exact: true })).toBeEnabled();
   await wallet
     .getByText("Import a Thruput prototype account", { exact: true })
     .click();
@@ -365,6 +398,59 @@ try {
   await wallet
     .getByLabel("Recipient Thruput address", { exact: true })
     .waitFor();
+  const recipientBefore = (
+    await client.getBalance({ address: addressFromBase58(imported.address) })
+  ).rawBalance;
+  await wallet
+    .getByLabel("Recipient Thruput address", { exact: true })
+    .fill(imported.address);
+  await wallet.getByLabel("Amount", { exact: true }).fill("1");
+  const transferPage = context.waitForEvent("page");
+  await wallet
+    .getByRole("button", { name: "Review transfer", exact: true })
+    .click();
+  const transferPopup = await transferPage;
+  await transferPopup
+    .getByRole("button", { name: "Approve signature", exact: true })
+    .click();
+  await wallet.getByText(/^Submitted .* Check its status below\.$/).waitFor();
+  const transfer = (await callWallet("state")).outgoing.find(
+    (item) => item.account === account.address,
+  );
+  assert.ok(transfer, "Send persists its signed transaction");
+  const transferReceipt = await client.waitForTransactionReceipt(
+    hashFromBase58(transfer.hash),
+    { timeoutMs: 30000 },
+  );
+  assert.equal(transferReceipt.execution.result, "return");
+  console.log("Send transfer confirmed:", transfer.hash);
+  await expect
+    .poll(
+      async () =>
+        (
+          await client.getBalance({
+            address: addressFromBase58(imported.address),
+          })
+        ).rawBalance,
+      { timeout: 30000 },
+    )
+    .toBeGreaterThan(recipientBefore);
+  // A new recipient funds its balance-row storage from the transfer. Check
+  // the nominal amount in the indexed event, not only the free balance.
+  await expect
+    .poll(
+      async () => {
+        return (
+          await findHistoryRow(imported.address, transfer.hash, "received")
+        )?.rawAmount;
+      },
+      { timeout: 30000 },
+    )
+    .toBe("10000000");
+  await callWallet("observe", {
+    hash: transfer.hash,
+    networkHash: state.networkHash,
+  });
   await wallet.getByRole("button", { name: "Back", exact: true }).click();
   await wallet.getByRole("heading", { name: "Assets" }).waitFor();
   assert.deepEqual(
@@ -465,48 +551,53 @@ try {
     .click();
   const connected = await connecting;
   assert.equal(connected.accounts[0].address, account.address);
-  const cdp = await context.newCDPSession(page);
-  const { targetInfos } = await cdp.send("Target.getTargets");
-  const background = targetInfos.find(
-    (target) =>
-      target.type === "service_worker" &&
-      target.url.startsWith(`chrome-extension://${extensionId}/`),
-  );
-  assert.ok(background, "extension worker is running");
-  const oldWorker = context
-    .serviceWorkers()
-    .find((entry) => entry.url() === background.url);
-  assert.ok(oldWorker, "Playwright tracks the original worker");
-  await oldWorker.evaluate(() => {
-    globalThis.__freighterRestartProbe = true;
-  });
-  const { success } = await cdp.send("Target.closeTarget", {
-    targetId: background.targetId,
-  });
-  assert.equal(success, true, "Chrome accepted worker termination");
-  const stoppedAt = Date.now();
-  while (
-    (await cdp.send("Target.getTargets")).targetInfos.some(
-      (target) => target.targetId === background.targetId,
-    )
-  ) {
-    assert.ok(
-      Date.now() - stoppedAt < 10000,
-      "old worker closes within 10 seconds",
+  const restartWorker = async () => {
+    const cdp = await context.newCDPSession(page);
+    const { targetInfos } = await cdp.send("Target.getTargets");
+    const background = targetInfos.find(
+      (target) =>
+        target.type === "service_worker" &&
+        target.url.startsWith(`chrome-extension://${extensionId}/`),
     );
-    await delay(100);
-  }
-  const restartedSession = await invoke({ method: "getSession" });
-  const restartedWorker = context
-    .serviceWorkers()
-    .find((entry) => entry.url() === background.url);
-  assert.ok(restartedWorker, "extension worker is running again");
-  assert.equal(
-    await restartedWorker.evaluate(() => globalThis.__freighterRestartProbe),
-    undefined,
-    "restarted worker has a fresh global context",
-  );
-  await cdp.detach();
+    assert.ok(background, "extension worker is running");
+    const oldWorker = context
+      .serviceWorkers()
+      .find((entry) => entry.url() === background.url);
+    assert.ok(oldWorker, "Playwright tracks the original worker");
+    await oldWorker.evaluate(() => {
+      globalThis.__freighterRestartProbe = true;
+    });
+    const versions = new Map();
+    cdp.on("ServiceWorker.workerVersionUpdated", ({ versions: updates }) => {
+      for (const version of updates) versions.set(version.versionId, version);
+    });
+    await cdp.send("ServiceWorker.enable");
+    const activeVersion = () =>
+      [...versions.values()].find(
+        (version) =>
+          version.scriptURL === background.url &&
+          version.runningStatus === "running",
+      );
+    await expect.poll(() => !!activeVersion()).toBe(true);
+    const versionId = activeVersion().versionId;
+    await cdp.send("ServiceWorker.stopWorker", { versionId });
+    await expect
+      .poll(() => versions.get(versionId)?.runningStatus)
+      .toBe("stopped");
+    const restartedSession = await invoke({ method: "getSession" });
+    const restartedWorker = context
+      .serviceWorkers()
+      .find((entry) => entry.url() === background.url);
+    assert.ok(restartedWorker, "extension worker is running again");
+    assert.equal(
+      await restartedWorker.evaluate(() => globalThis.__freighterRestartProbe),
+      undefined,
+      "restarted worker has a fresh global context",
+    );
+    await cdp.detach();
+    return restartedSession;
+  };
+  const restartedSession = await restartWorker();
   assert.deepEqual(
     restartedSession,
     connected,
@@ -667,6 +758,7 @@ try {
     { timeoutMs: 30000 },
   );
   assert.equal(receipt.execution.result, "return");
+  console.log("Provider transfer confirmed:", signed.hash);
   if (process.env.THRUPUT_COUNTER_ARTIFACT) {
     const deployment = prepareContractDeployment({
       deployer: publicAccount.address,
@@ -794,6 +886,28 @@ try {
       },
     }),
   );
+  assert.deepEqual(await restartWorker(), connected);
+  await callWallet("observe", {
+    hash: signed.hash,
+    networkHash: state.networkHash,
+  });
+  const recovered = (await callWallet("state")).outgoing.find(
+    (item) => item.hash === signed.hash,
+  );
+  assert.equal(recovered.outcome, "confirmed");
+  assert.equal(recovered.networkHash, state.networkHash);
+  await expect
+    .poll(
+      async () => {
+        return !!(await findHistoryRow(
+          account.address,
+          signed.hash,
+          "transaction",
+        ));
+      },
+      { timeout: 30000 },
+    )
+    .toBe(true);
   await wallet.close();
   const reopened = await context.newPage();
   await reopened.goto(`chrome-extension://${extensionId}/index.html#/`);
@@ -801,8 +915,9 @@ try {
   await reopened.getByText(signed.hash, { exact: true }).waitFor();
   await invoke({ method: "disconnect" });
   assert.equal((await invoke({ method: "getSession" })).accounts.length, 0);
+  passed = true;
   console.log(
-    `PASS: isolated Chrome/${hosted ? "devnet" : "localnet"} account, prototype recovery, funding, provider, signature verification, submission, receipt, single-use approval, popup recovery and disconnect${process.env.REQUIRE_THRUPUT_SIMULATION === "1" ? ", authorized simulation" : ""}`,
+    `PASS: isolated Chrome/${hosted ? "futurenet" : "localnet"} account, prototype recovery, funding, Send transfer, recipient balance, provider, signature verification, submission, receipt, indexed history, single-use approval, worker and popup recovery and disconnect${process.env.REQUIRE_THRUPUT_SIMULATION === "1" ? ", authorized simulation" : ""}`,
   );
 } finally {
   await context?.close();
@@ -815,5 +930,10 @@ try {
     ]);
     if (node.exitCode === null) node.kill("SIGKILL");
   }
-  await rm(directory, { recursive: true, force: true });
+  if (passed) await rm(directory, { recursive: true, force: true });
+  else
+    console.error(
+      "Failed-run wallet and recovery evidence retained at:",
+      directory,
+    );
 }

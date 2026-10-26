@@ -5,7 +5,7 @@ import {
   createPubkeyAccount,
   createTransaction,
   defaultWalletAdapter,
-  PrivateKeySigner,
+  Ed25519Signer,
   serializeSignedTransaction,
   serializeTransaction,
   signTransaction,
@@ -27,6 +27,7 @@ import {
 } from "@shared/constants/services";
 import { thruputAccount } from "thruput/accounts";
 import { ThruputUiAction } from "thruput/types";
+import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   THRUPUT_STORAGE_KEY,
   defaultThruputStorage,
@@ -36,7 +37,7 @@ import type { ThruputSender } from "../policy";
 
 const seed = new Uint8Array(32).fill(8);
 const signingAccount = createPubkeyAccount({
-  signer: new PrivateKeySigner(seed),
+  signer: new Ed25519Signer(seed),
 });
 const account = thruputAccount(
   Keypair.fromRawEd25519Seed(Buffer.from(seed)).publicKey(),
@@ -233,6 +234,75 @@ const sign = async () => {
 };
 
 describe("Thruput provider boundaries", () => {
+  it("pins network selection and revokes approvals and connections on a switch", async () => {
+    await connect();
+    await sign();
+    expect(disk.approvals).toHaveLength(1);
+    const { connectThruput } = require("../network");
+    expect(
+      await call(ThruputUiAction.NETWORK, { network: "localnet" }),
+    ).toEqual({ result: null });
+    expect(connectThruput).toHaveBeenLastCalledWith({
+      network: ThruputNetwork.LOCALNET,
+      networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+    });
+    expect(disk.approvals).toEqual([]);
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [] },
+    });
+    expect(
+      await call(ThruputUiAction.NETWORK, { network: "futurenet" }),
+    ).toEqual({ result: null });
+    expect(connectThruput).toHaveBeenLastCalledWith({
+      network: ThruputNetwork.FUTURENET,
+      networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
+    });
+  });
+
+  it("keeps the current selection and permissions when network validation fails", async () => {
+    await connect();
+    const before = structuredClone(disk);
+    const { connectThruput } = require("../network");
+    connectThruput.mockRejectedValueOnce(
+      new Error("Thruput network identity changed"),
+    );
+    expect(
+      await call(ThruputUiAction.NETWORK, { network: "localnet" }),
+    ).toMatchObject({ error: { message: "Thruput network identity changed" } });
+    expect(disk).toEqual(before);
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [{ address: account.address }] },
+    });
+  });
+
+  it("retires persisted Devnet permissions during migration", async () => {
+    const marker = toHex0x(
+      new Uint8Array(
+        await webcrypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(
+            JSON.stringify([
+              "session-1",
+              account.stellarPublicKey,
+              [account],
+              "devnet",
+              disk.networkHash,
+              undefined,
+            ]),
+          ),
+        ),
+      ),
+    );
+    sessionData.thruputPermissions = {
+      marker,
+      grants: [[pageSender.origin, [account.address]]],
+    };
+    (disk as unknown as { network: string }).network = "devnet";
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [] },
+    });
+    expect(disk.network).toBe(ThruputNetwork.FUTURENET);
+  });
   it("retains signed evidence when admission is unfamiliar", async () => {
     await connect();
     const signed = await sign();

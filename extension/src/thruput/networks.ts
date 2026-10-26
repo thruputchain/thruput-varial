@@ -1,13 +1,13 @@
 export enum ThruputNetwork {
-  DEVNET = "devnet",
+  FUTURENET = "futurenet",
   LOCALNET = "localnet",
 }
 
 export const THRUPUT_NETWORKS = {
-  [ThruputNetwork.DEVNET]: {
-    name: "Thruput Devnet",
+  [ThruputNetwork.FUTURENET]: {
+    name: "Thruput Futurenet",
     rpcUrl: "https://rpc.thruput.network",
-    networkHash: "DWELtFbbKjeYDPqJQoxcHPEq5UGPnbnFM74yYdHy48uj",
+    networkHash: "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J",
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
