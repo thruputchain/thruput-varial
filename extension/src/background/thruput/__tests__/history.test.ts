@@ -3,6 +3,7 @@ import { HOG_TOKEN } from "thruput/networks";
 import { mergeThruputHistory } from "thruput/history";
 import { ThruputHistoryKind } from "thruput/types";
 import { sha256Hash, blockHeight } from "@thruputchain/protocol";
+import { fromHex0x } from "@thruputchain/client";
 
 const owner = "11111111111111111111111111111112";
 const hash = sha256Hash(new Uint8Array(32).fill(1));
@@ -13,7 +14,7 @@ const fixture = () => ({
     oldestIndexedBlockHeight: blockHeight(1n),
     latestIndexedBlockHeight: blockHeight(20n),
   })),
-  getContractEvents: jest.fn(async () => ({
+  getContractEvents: jest.fn(async (_query: unknown) => ({
     events: [
       {
         transactionHash: hash,
@@ -46,6 +47,18 @@ describe("Thruput history pagination", () => {
       rawAmount: "10",
       height: "5",
     });
+    // Native transfer topic from Futurenet rc.16 receipt
+    // 4LqXYPKp3tvmBStGhxjWbvDBNShS2VejRe3hEVkeYUgC. The pre-rename
+    // groundhog-erc20-if signature silently returns no incoming transfers.
+    expect(client.getContractEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          signature: fromHex0x(
+            "0x5229153abd7aabc422c9e2217845f087f3819787d3d72375155f4c65f2089cce",
+          ),
+        }),
+      }),
+    );
   });
 
   it("does not restart exhausted walks and retains failed sources' cursors", async () => {

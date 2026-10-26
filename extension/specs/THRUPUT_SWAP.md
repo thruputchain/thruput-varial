@@ -11,7 +11,7 @@ fixture starts with gUSD/gEUR. Pool creation and liquidity management are not pa
 of the wallet. Normal builds
 keep localnet swaps disabled. Development builds can load a public deployment
 file through `THRUPUT_LOCAL_SWAP_CONFIG`. Production and beta builds ignore that
-override. Devnet activation remains a separate deployment/qualification step.
+override. Futurenet activation remains a separate deployment/qualification step.
 
 ### Adding pools to the wallet configuration
 

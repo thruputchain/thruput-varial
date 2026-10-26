@@ -1,15 +1,29 @@
 # Stellar + Thruput wallet
 
-Tracking: GH-484 and GH-511. Current qualification target: Chrome and localnet.
+Tracking: GH-484 and GH-511. Qualification targets: Chrome, Futurenet and localnet.
 
 ## Native API baseline
 
-Use client **0.22.1**, protocol **0.18.0**, CLI **0.33.0** and
-hog-devnode **0.1.31-rc.11** (RPC wire **14.0.0**). This is the first supported
-API baseline. Localnet is the default.
-Hosted Devnet now runs platform 0.1.31-rc.15 (RPC wire 14.1.0) on network hash
-`DWELtFbbKjeYDPqJQoxcHPEq5UGPnbnFM74yYdHy48uj`, which `thruput/networks.ts` pins.
-It stays disabled in the network selector until hosted acceptance passes.
+Use client **0.24.0**, protocol **0.19.0**, CLI **0.40.0** and
+hog-devnode **0.1.31-rc.16** (RPC wire **14.1.1**) for the current baseline.
+The client provides the `thruput_erc20_if` event binding used by this runtime.
+The old `groundhog_erc20_if` transfer signature misses incoming native transfers.
+New wallets default to **Thruput Futurenet**, formerly Devnet. Existing Localnet
+selections are preserved. Both networks are available in settings.
+
+Futurenet uses `https://rpc.thruput.network` and network hash
+`6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J`. This hash matches
+`thruputchain/ops` revision `e624c30`,
+`tofu/envs/devnet/validator/us-west-2/validator.tfvars`, and live discovery.
+Network selection verifies the configured hash before saving it. A different
+RPC identity fails the request without changing the selected network.
+
+Version-2 storage migrates the old `devnet` selection to `futurenet` with the
+current hash and clears signing approvals. The changed session marker requires
+dApps to connect again. Historical outgoing records get the new network name,
+but keep their original hashes, signed bytes, and recovery evidence. Assets,
+account selections, and funding attempts remain scoped to their original hash.
+An old-chain transaction cannot be observed through the new chain's RPC.
 
 Addresses, public keys, network/transaction/contract hashes and decoded swap
 request IDs use case-sensitive, unprefixed base58. Transaction XDR, calldata,
@@ -69,6 +83,30 @@ another extension's vault.
 
 ## Baseline and verification
 
+On 25 October 2026, Chrome acceptance passed on hosted Futurenet (tools 0.40.0,
+runtime rc.16, wire 14.1.1) and an isolated local rc.16 node with CLI 0.40.0.
+Both runs checked funding, a one-token Send transfer, recipient balance and
+incoming event, dApp signatures, submission, indexed history, authorized
+simulation, and recovery after worker termination and popup closure.
+The full unit suite passed: 247 suites, 2,053 tests; 51 tests were skipped.
+Development and translation builds passed. Firefox and live Stellar backend
+flows were not qualified in this run.
+
+Hosted evidence:
+
+- Send: `2dcj8SF8s4dewmDKwzCYMqvSd4z4om2obeZKgf1a3sBK`
+- Provider submission: `GEj8SsdpLLEKpDLRzU2kFBWNrqGYkwCo5sQxb4VVp8LR`
+
+[Futurenet home screenshot](images/thruput-futurenet.png) from the disposable
+acceptance wallet.
+
+A new recipient funds its balance-row storage from the received native tokens.
+The acceptance check verifies the nominal transfer amount through its event
+and checks that the recipient's free balance increases. A one-base-unit transfer
+to an empty recipient did not commit during qualification (executor retry code
+3). RPC connection timeouts also occurred in earlier runs; the successful
+hosted run used Node's `--dns-result-order=ipv4first` on this machine.
+
 On 21 October 2026, Chrome acceptance passed with CLI 0.33.0 and runtime rc.11
 on isolated local nodes: funding, signing, submission, receipt recovery,
 authorized simulation, Counter deployment, atomic execution and rollback.
@@ -81,7 +119,7 @@ Upstream baseline: `a701189d930bee1c75ba2c50059e158197ae17c3` (`master`). Local
 `main` starts at that revision; implementation branch is
 `feature/gh-484-thruput-wallet`. The Stellar remote is fetch-only.
 
-Current dependency qualification uses client 0.22.1 and protocol 0.18.0. The
+Current dependency qualification uses client 0.24.0 and protocol 0.19.0. The
 GitHub Packages scope requires a read-packages token supplied through
 `THRUPUT_NPM_TOKEN`; credentials must not enter tracked files.
 
@@ -111,7 +149,7 @@ home when needed. The two homes share the account summary and action-tile
 components. On Thruput, the main balance is a native-token quantity without a
 ticker suffix, not a fiat total. The asset is labeled **Thruput tokens**.
 Swap is disabled. **Request test tokens** is on the home screen above **Add token**.
-It uses the native faucet on localnet. **Add** opens Receive;
+It uses the native faucet on the selected network. **Add** opens Receive;
 **Add token** opens only the custom-token form.
 **Send** opens the Thruput transfer form; **History** opens activity and recovery.
 The options dropdown provides **Copy address**, **Account details** (Receive),
@@ -127,7 +165,7 @@ Start a compatible local RPC before selecting Localnet. On the development
 machine, the tested ordinary-node command is:
 
 ```sh
-thruput node --hog-devnode-version 0.1.31-rc.11
+thruput node --hog-devnode-version 0.1.31-rc.16
 ```
 
 The wallet requires wire `>=14.0.0 <15.0.0` and native named requests.
@@ -191,6 +229,22 @@ REQUIRE_THRUPUT_SIMULATION=1 THRUPUT_CLI=/absolute/path/to/thruput \
 This requires an RPC and runtime that both preserve simulated authorization.
 The wallet passes the transaction's verified pubkey claim (key hash and nonce)
 as the native `assumedAuth` simulation field.
-Use the published rc.11 runtime listed above. `THRUPUT_DEVNODE_BINARY` can select
+Use the published rc.16 runtime listed above. `THRUPUT_DEVNODE_BINARY` can select
 an already downloaded copy of that runtime. Record the CLI, runtime and wire
-versions with the results. Hosted Devnet acceptance remains pending its rollout.
+versions with the results.
+
+For hosted Futurenet, no local CLI or node is required:
+
+```sh
+REQUIRE_THRUPUT_SIMULATION=1 node scripts/test-thruput-extension.mjs --futurenet
+```
+
+This check creates a disposable wallet and uses public test funds. It verifies
+the pinned network hash, the default network and enabled selector, funding,
+Send, recipient balance, dApp signing and submission, simulation, indexed
+history, and recovery after worker termination and popup closure. Swaps require
+a separately qualified Futurenet contract deployment.
+
+Failed runs retain their isolated browser profile and print its directory so
+signed transaction evidence remains available. These profiles contain disposable
+test-wallet data and must not be committed.

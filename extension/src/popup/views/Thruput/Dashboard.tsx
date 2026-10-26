@@ -222,8 +222,8 @@ export const Dashboard = ({
                     });
                   }}
                 >
-                  <option value={ThruputNetwork.DEVNET} disabled>
-                    {t("Thruput Devnet")}
+                  <option value={ThruputNetwork.FUTURENET}>
+                    {t("Thruput Futurenet")}
                   </option>
                   <option value={ThruputNetwork.LOCALNET}>
                     {t("Thruput Localnet")}
@@ -316,7 +316,7 @@ export const Dashboard = ({
               <p>
                 {state.network === ThruputNetwork.LOCALNET
                   ? t("Thruput Localnet")
-                  : t("Thruput Devnet")}
+                  : t("Thruput Futurenet")}
               </p>
               <p className="Thruput__muted">
                 {t(

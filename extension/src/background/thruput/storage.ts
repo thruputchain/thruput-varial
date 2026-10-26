@@ -32,8 +32,8 @@ export interface ThruputStorage extends ThruputNetworkSelection {
 
 export const defaultThruputStorage = (): ThruputStorage => ({
   version: 2,
-  network: ThruputNetwork.LOCALNET,
-  networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+  network: ThruputNetwork.FUTURENET,
+  networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
   tokens: {},
   approvals: [],
   outgoing: [],
@@ -51,7 +51,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   const data = input as ThruputStorage;
   if (
     data.version !== 2 ||
-    !Object.values(ThruputNetwork).includes(data.network) ||
+    (!Object.values(ThruputNetwork).includes(data.network) &&
+      (data.network as string) !== "devnet") ||
     !Array.isArray(data.approvals) ||
     !Array.isArray(data.outgoing) ||
     !data.tokens ||
@@ -107,7 +108,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     parseWalletIdentifier(item.account);
     parseWalletNetworkHash(item.networkHash);
     if (
-      !Object.values(ThruputNetwork).includes(item.network) ||
+      (!Object.values(ThruputNetwork).includes(item.network) &&
+        (item.network as string) !== "devnet") ||
       !Object.values(ThruputOutcome).includes(item.outcome) ||
       !Number.isSafeInteger(item.createdAt) ||
       item.createdAt < 0 ||
@@ -145,7 +147,19 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     if (attempt.response !== undefined && typeof attempt.response !== "string")
       throw new Error("Thruput funding recovery data is damaged");
   }
-  return structuredClone(data);
+  const migrated = structuredClone(data);
+  if ((migrated.network as string) === "devnet") {
+    migrated.network = ThruputNetwork.FUTURENET;
+    migrated.networkHash = THRUPUT_NETWORKS.futurenet.networkHash;
+    migrated.approvals = [];
+  }
+  // Rename historical records without moving their signed bytes or evidence
+  // onto the new chain. Hash-scoped assets and funding attempts stay untouched.
+  for (const item of migrated.outgoing) {
+    if ((item.network as string) === "devnet")
+      item.network = ThruputNetwork.FUTURENET;
+  }
+  return migrated;
 };
 
 export interface ThruputStorageBackend {
