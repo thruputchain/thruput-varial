@@ -166,6 +166,7 @@ export const Dashboard = ({
     (record) => record.account === account.address,
   );
   const hog = balances?.find((asset) => asset.address === HOG_TOKEN.address);
+  const visibleBalances = balances?.filter((asset) => asset.balance !== "0");
   const hogBalance =
     hog?.balance === undefined
       ? "—"
@@ -343,7 +344,7 @@ export const Dashboard = ({
                 <p role="status">{t("Loading balances…")}</p>
               ) : (
                 <ul role="list" className="Thruput__list">
-                  {balances?.map((asset) => (
+                  {visibleBalances?.map((asset) => (
                     <li key={asset.address}>
                       <div className="Thruput__row">
                         <div className="ThruputHome__asset">
