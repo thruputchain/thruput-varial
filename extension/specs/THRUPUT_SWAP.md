@@ -17,7 +17,7 @@ override. Futurenet pools are discovered on-chain in all builds.
 
 Freighter pins these deployment roots:
 
-- Network hash: `6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J`
+- Network hash: `DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT`
 - Factory: `HCBLczLgfXv6fwqCPCeHTGK8xpBLzSBcgVC5zAYdFHQv`
 - Router: `5aBkiRuFiDADVgxqf1JJnJ9v2LQNUvDFfD9pgqcHbBCs`
 

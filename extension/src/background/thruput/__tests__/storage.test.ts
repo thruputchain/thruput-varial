@@ -28,73 +28,88 @@ describe("Thruput storage transactions", () => {
       parseThruputStorage({ ...defaultThruputStorage(), version: 1 }),
     ).toThrow("Unsupported");
   });
-  it("migrates Devnet once while preserving historical hashes and evidence", async () => {
-    const oldHash = "CZM3SKy5miXYqg5WbRA7cTjwG9QJHWdf59tEnwxfCn2A";
-    const account = toBase58(
-      fromHex0x(`0x${vectors.ed25519.accounts[0].address}`),
-    );
-    const evidence = {
-      hash: toBase58(fromHex0x(`0x${vectors.ed25519.sign.transaction_hash}`)),
-      signedTransaction: `0x${vectors.ed25519.sign.signed_transaction_xdr}`,
-      account,
-      networkHash: oldHash,
-    };
-    const original = {
-      ...defaultThruputStorage(),
-      network: "devnet",
-      networkHash: oldHash,
-      approvals: [{ ...evidence, origin: "https://app.example" }],
-      outgoing: [
-        {
-          ...evidence,
-          network: "devnet",
-          createdAt: 1,
-          outcome: ThruputOutcome.UNKNOWN,
+  it.each([
+    ["devnet", "CZM3SKy5miXYqg5WbRA7cTjwG9QJHWdf59tEnwxfCn2A"],
+    ["futurenet", "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J"],
+  ])(
+    "migrates %s once while preserving historical hashes and evidence",
+    async (network, oldHash) => {
+      const account = toBase58(
+        fromHex0x(`0x${vectors.ed25519.accounts[0].address}`),
+      );
+      const evidence = {
+        hash: toBase58(fromHex0x(`0x${vectors.ed25519.sign.transaction_hash}`)),
+        signedTransaction: `0x${vectors.ed25519.sign.signed_transaction_xdr}`,
+        account,
+        networkHash: oldHash,
+      };
+      const original = {
+        ...defaultThruputStorage(),
+        network,
+        networkHash: oldHash,
+        approvals: [{ ...evidence, origin: "https://app.example" }],
+        outgoing: [
+          {
+            ...evidence,
+            network,
+            createdAt: 1,
+            outcome: ThruputOutcome.UNKNOWN,
+          },
+        ],
+        tokens: {
+          [oldHash]: [{ address: account, symbol: "TEST", decimals: 7 }],
         },
-      ],
-      tokens: {
-        [oldHash]: [{ address: account, symbol: "TEST", decimals: 7 }],
-      },
-      selectedAccounts: { [oldHash]: account },
-      airdrops: {
-        [thruputScope(oldHash, account)]: {
-          nonce: `0x${"1".repeat(32)}`,
-          hash: evidence.hash,
+        discoveredTokens: {
+          [oldHash]: [{ address: account, symbol: "POOL", decimals: 7 }],
         },
-      },
-    };
-    let disk: unknown = structuredClone(original);
-    const store = new ThruputStore({
-      read: async () => disk,
-      write: async (next) => {
-        disk = next;
-      },
-    });
-    const migrated = await store.update(() => {});
-    expect(migrated).toEqual({
-      ...original,
-      network: ThruputNetwork.FUTURENET,
-      networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
-      approvals: [],
-      outgoing: [
-        { ...original.outgoing[0], network: ThruputNetwork.FUTURENET },
-      ],
-    });
-    expect(await store.update(() => {})).toEqual(migrated);
-    expect(original.network).toBe("devnet");
-    expect(() =>
-      parseThruputStorage({
+        selectedAccounts: { [oldHash]: account },
+        airdrops: {
+          [thruputScope(oldHash, account)]: {
+            nonce: `0x${"1".repeat(32)}`,
+            hash: evidence.hash,
+          },
+        },
+      };
+      let disk: unknown = structuredClone(original);
+      const store = new ThruputStore({
+        read: async () => disk,
+        write: async (next) => {
+          disk = next;
+        },
+      });
+      const migrated = await store.update(() => {});
+      expect(migrated).toEqual({
         ...original,
-        outgoing: [{ ...original.outgoing[0], signedTransaction: "broken" }],
-      }),
-    ).toThrow();
-  });
+        network: ThruputNetwork.FUTURENET,
+        networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
+        approvals: [],
+        outgoing: [
+          { ...original.outgoing[0], network: ThruputNetwork.FUTURENET },
+        ],
+      });
+      expect(await store.update(() => {})).toEqual(migrated);
+      expect(original.network).toBe(network);
+      expect(() =>
+        parseThruputStorage({
+          ...original,
+          outgoing: [{ ...original.outgoing[0], signedTransaction: "broken" }],
+        }),
+      ).toThrow();
+    },
+  );
 
   it("preserves an existing Localnet selection", () => {
     const existing = {
       ...defaultThruputStorage(),
       network: ThruputNetwork.LOCALNET,
       networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+    };
+    expect(parseThruputStorage(existing)).toEqual(existing);
+  });
+  it("preserves unknown Futurenet hashes for identity verification", () => {
+    const existing = {
+      ...defaultThruputStorage(),
+      networkHash: toBase58(new Uint8Array(32).fill(3)),
     };
     expect(parseThruputStorage(existing)).toEqual(existing);
   });
