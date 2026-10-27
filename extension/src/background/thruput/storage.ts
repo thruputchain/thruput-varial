@@ -159,7 +159,11 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       throw new Error("Thruput funding recovery data is damaged");
   }
   const migrated = structuredClone(data);
-  if ((migrated.network as string) === "devnet") {
+  if (
+    (migrated.network as string) === "devnet" ||
+    (migrated.network === ThruputNetwork.FUTURENET &&
+      migrated.networkHash === "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J")
+  ) {
     migrated.network = ThruputNetwork.FUTURENET;
     migrated.networkHash = THRUPUT_NETWORKS.futurenet.networkHash;
     migrated.approvals = [];

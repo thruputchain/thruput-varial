@@ -41,7 +41,7 @@ import {
 const hosted = process.argv.includes("--futurenet");
 if (process.argv.includes("--devnet"))
   throw new Error("Devnet is now Futurenet. Use --futurenet.");
-const futurenetHash = "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J";
+const futurenetHash = "DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT";
 const existingLocalnet = process.argv.includes("--existing-localnet");
 if (hosted && existingLocalnet)
   throw new Error("Choose futurenet or existing localnet, not both");

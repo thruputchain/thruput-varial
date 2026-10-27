@@ -63,7 +63,7 @@ try {
   assert.equal(smoke.deployment.network, "futurenet");
   assert.equal(
     smoke.deployment.networkHash,
-    "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J",
+    "DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT",
   );
   assert.deepEqual(smoke.deployment.tokens, [
     {

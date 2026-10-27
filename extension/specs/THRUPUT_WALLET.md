@@ -12,13 +12,13 @@ New wallets default to **Thruput Futurenet**, formerly Devnet. Existing Localnet
 selections are preserved. Both networks are available in settings.
 
 Futurenet uses `https://rpc.thruput.network` and network hash
-`6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J`. This hash matches
-`thruputchain/ops` revision `e624c30`,
-`tofu/envs/devnet/validator/us-west-2/validator.tfvars`, and live discovery.
+`DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT`, verified against the live RPC
+after the network reset.
 Network selection verifies the configured hash before saving it. A different
 RPC identity fails the request without changing the selected network.
 
-Version-2 storage migrates the old `devnet` selection to `futurenet` with the
+Version-2 storage migrates the old `devnet` selection and the previous Futurenet
+hash (`6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J`) to `futurenet` with the
 current hash and clears signing approvals. The changed session marker requires
 dApps to connect again. Historical outgoing records get the new network name,
 but keep their original hashes, signed bytes, and recovery evidence. Assets,
