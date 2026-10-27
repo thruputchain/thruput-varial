@@ -512,7 +512,7 @@ try {
   await page.evaluate(
     () =>
       new Promise((accept) => {
-        window.addEventListener("groundhog:announceProvider", (event) => {
+        window.addEventListener("thruput:announceProvider", (event) => {
           if (event.detail.info.id !== "org.groundhogchain.freighter") return;
           window.walletProvider = event.detail;
           window.walletChanges = [];
@@ -521,7 +521,7 @@ try {
           );
           accept();
         });
-        window.dispatchEvent(new Event("groundhog:requestProvider"));
+        window.dispatchEvent(new Event("thruput:requestProvider"));
       }),
   );
   const invoke = (request) =>
