@@ -7,7 +7,7 @@ export const THRUPUT_NETWORKS = {
   [ThruputNetwork.FUTURENET]: {
     name: "Thruput Futurenet",
     rpcUrl: "https://rpc.thruput.network",
-    networkHash: "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J",
+    networkHash: "DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT",
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
