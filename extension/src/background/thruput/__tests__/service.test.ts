@@ -165,6 +165,7 @@ beforeEach(() => {
       sendTransaction: send,
     })),
     simulateThruput: jest.fn(),
+    clearVerifiedThruputClients: jest.fn(),
     readThruputNetworkHash: jest.fn(
       async () => "NewFuturenetHash1111111111111111",
     ),
