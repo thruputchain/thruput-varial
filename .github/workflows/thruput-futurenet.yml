@@ -1,0 +1,41 @@
+name: Thruput Futurenet
+
+# A live test against Thruput Futurenet. It uses a new browser profile and
+# Futurenet test tokens only. Futurenet can reset, so this does not run on
+# pull requests.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thruput-futurenet
+  cancel-in-progress: true
+
+jobs:
+  futurenet:
+    name: Live Futurenet test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INDEXER_URL: http://indexer.invalid
+      INDEXER_V2_URL: http://indexer.invalid
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn allow-scripts
+      - run:
+          yarn workspace extension exec playwright install --with-deps chromium
+      - run: yarn build:freighter-api
+      - run: yarn build:extension
+      - run: xvfb-run --auto-servernum yarn test:e2e:thruput --futurenet

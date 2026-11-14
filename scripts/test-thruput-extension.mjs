@@ -134,7 +134,8 @@ try {
   console.log("RPC version:", await client.getVersionInfo({}));
   await new Promise((accept) => site.listen(0, "127.0.0.1", accept));
   context = await chromium.launchPersistentContext(join(directory, "browser"), {
-    executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+    // Playwright's own Chromium, unless CHROMIUM_PATH selects another one.
+    executablePath: process.env.CHROMIUM_PATH || undefined,
     headless: false,
     args: [
       "--headless=new",
