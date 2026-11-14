@@ -7,7 +7,7 @@ import {
 import { parseWalletAccount } from "@thruputchain/client/provider";
 import { thruputAccount } from "../accounts";
 
-describe("Thruput identity for Freighter software keys", () => {
+describe("Thruput identity for Varial software keys", () => {
   it("derives the protocol account from the existing signer without changing its Stellar address", () => {
     const seed = new Uint8Array(32).fill(7);
     const stellar = Keypair.fromRawEd25519Seed(Buffer.from(seed));
