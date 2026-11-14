@@ -1,5 +1,9 @@
 import type { ThruputAccount } from "./accounts";
-import type { ThruputNetworkSelection, ThruputToken } from "./networks";
+import type {
+  ThruputNetwork,
+  ThruputNetworkSelection,
+  ThruputToken,
+} from "./networks";
 import type { ThruputTransactionReview } from "./transactions";
 
 export enum ThruputOutcome {
@@ -101,6 +105,95 @@ export enum ThruputUiAction {
   SIMULATE = "simulate",
   HISTORY = "history",
 }
+
+type NoInput = Record<string, never>;
+type AccountInput = { account: string };
+type RecordInput = { hash: string; networkHash: string };
+
+export type ThruputImportInput = { password: string } & (
+  | { kind: "thruput-prototype-v1"; mnemonic: string; index: number }
+  | { kind: "thruput-seed-v1"; seed: string }
+);
+
+export interface ThruputPreparedTransfer {
+  transaction: string;
+  networkHash: string;
+  review: ThruputTransactionReview;
+}
+
+/**
+ * The input and result of each popup action. The popup and the background
+ * share this map. The background still checks every input at run time.
+ */
+export interface ThruputUiRequests {
+  [ThruputUiAction.MODE]: { input: NoInput; result: boolean };
+  [ThruputUiAction.SET_MODE]: { input: { enabled: boolean }; result: boolean };
+  [ThruputUiAction.STATE]: { input: NoInput; result: ThruputState };
+  [ThruputUiAction.APPROVAL]: {
+    input: { id: string };
+    result: ThruputPendingReview;
+  };
+  [ThruputUiAction.DECIDE]: {
+    input: { id: string; accepted: boolean; accounts: string[] };
+    result: null;
+  };
+  [ThruputUiAction.SIMULATE]: {
+    input: { id: string; account?: string };
+    result: unknown;
+  };
+  [ThruputUiAction.SELECT_ACCOUNT]: { input: AccountInput; result: null };
+  [ThruputUiAction.IMPORT]: {
+    input: ThruputImportInput;
+    result: { publicKey: string };
+  };
+  [ThruputUiAction.REVOKE]: { input: { origin: string }; result: null };
+  [ThruputUiAction.NETWORK]: {
+    input: { network: ThruputNetwork | string };
+    result: null;
+  };
+  [ThruputUiAction.RESET_NETWORK]: { input: NoInput; result: string };
+  [ThruputUiAction.OBSERVE]: {
+    input: RecordInput;
+    result: { committed: boolean; success?: boolean };
+  };
+  [ThruputUiAction.ACKNOWLEDGE]: {
+    input: RecordInput & { confirmRisk: true };
+    result: null;
+  };
+  [ThruputUiAction.PORTFOLIO]: {
+    input: AccountInput;
+    result: ThruputBalance[];
+  };
+  [ThruputUiAction.ADD_TOKEN]: {
+    input: AccountInput & { token: string };
+    result: ThruputToken;
+  };
+  [ThruputUiAction.REMOVE_TOKEN]: {
+    input: AccountInput & { token: string };
+    result: null;
+  };
+  [ThruputUiAction.AIRDROP]: { input: AccountInput; result: { hash: string } };
+  [ThruputUiAction.PREPARE_TRANSFER]: {
+    input: AccountInput & { token: string; recipient: string; amount: string };
+    result: ThruputPreparedTransfer;
+  };
+  [ThruputUiAction.SEND]: {
+    input: AccountInput & { transaction: string; networkHash: string };
+    result: { hash: string };
+  };
+  [ThruputUiAction.HISTORY]: {
+    input: AccountInput & {
+      networkHash: string;
+      cursors?: ThruputHistoryCursors;
+    };
+    result: ThruputHistoryPage;
+  };
+}
+
+export type ThruputUiInput<A extends ThruputUiAction> =
+  ThruputUiRequests[A]["input"];
+export type ThruputUiResult<A extends ThruputUiAction> =
+  ThruputUiRequests[A]["result"];
 
 export const THRUPUT_REQUEST_CHANNEL = "freighter:thruput:request";
 export const THRUPUT_RESPONSE_CHANNEL = "freighter:thruput:response";

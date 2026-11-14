@@ -15,7 +15,7 @@ export const Approval = ({ id }: { id: string }) => {
   const [simulation, setSimulation] = useState<string>();
   useEffect(() => {
     let live = true;
-    void thruputRequest<ThruputPendingReview>(ThruputUiAction.APPROVAL, { id })
+    void thruputRequest(ThruputUiAction.APPROVAL, { id })
       .then((value) => {
         if (live) {
           setReview(value);

@@ -52,10 +52,7 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
     setIsBusy(true);
     setError("");
     try {
-      const prepared = await thruputRequest<{
-        transaction: string;
-        networkHash: string;
-      }>(ThruputUiAction.PREPARE_TRANSFER, {
+      const prepared = await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
         account: account.address,
         token,
         recipient: recipientAddress,
