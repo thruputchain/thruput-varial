@@ -30,7 +30,6 @@ import {
   transfer,
 } from "@shared/helpers/soroban/token";
 import {
-  getAssetFromCanonical,
   getCanonicalFromAsset,
   getSdk,
   isCustomNetwork,
@@ -60,6 +59,9 @@ import {
   IssuerKey,
   AssetVisibility,
   ApiTokenPrices,
+  ApiTokenPriceHistory,
+  ApiTokenStats,
+  TokenPriceHistoryRange,
   HorizonOperation,
   UserNotification,
   CollectibleContract,
@@ -722,104 +724,379 @@ export const getAccountBalancesV2 = async ({
 export const getTokenPrices = async (
   tokens: string[],
   networkDetails: NetworkDetails,
-  // Required, not defaulted: callers must thread the `use_token_prices_v2`
-  // feature flag so Amplitude can roll back to the v1 endpoint without a
-  // release. A default silently opts new callers into v2 and defeats the
-  // kill switch.
-  useV2: boolean,
   // Cancels the request when the caller no longer needs the answer (e.g. the
-  // confirmation price snapshot's terminal-status deadline). A true network
-  // abort on the v1 path; the v2 request runs in the background service
-  // worker across a message boundary the signal cannot cross, so there it
-  // only skips a not-yet-sent request and rejects a no-longer-wanted result.
+  // confirmation price snapshot's terminal-status deadline). The request runs
+  // in the background service worker across a message boundary the signal
+  // cannot cross, so it only skips a not-yet-sent request and rejects a
+  // no-longer-wanted result.
   signal?: AbortSignal,
 ): Promise<ApiTokenPrices> => {
-  // NOTE: API does not accept LP IDs or custom tokens
-  const filteredTokens = tokens.filter((tokenId) => {
-    const asset = getAssetFromCanonical(tokenId);
-    return !tokenId.includes(":lp") && !isContractId(asset.issuer);
-  });
+  // LP shares are never priceable (an LP id fails parsing at the batch
+  // endpoint), so they are stripped. The Go backend prices SEP-41 tokens, so
+  // custom tokens are sent.
+  const nonLpTokens = tokens.filter((tokenId) => !tokenId.includes(":lp"));
 
-  const requestBody = JSON.stringify({ tokens: filteredTokens });
-
-  // The v2 token-prices endpoint is a freighter-backend-v2 call, so it goes
+  // The token-prices endpoint is a freighter-backend-v2 call, so it goes
   // through the background chokepoint (callBackendV2), which attaches the
   // per-request JWT (#2879). token-prices is only ever fetched from an unlocked
   // wallet (a locked wallet shows the login screen), so this request always
-  // carries the JWT. The v1 path below is the legacy indexer, a direct fetch.
-  if (useV2) {
-    // The v2 token-prices endpoint only supports pubnet and testnet. Derive the
-    // price network from the passphrase rather than networkDetails.network so
-    // that custom networks sharing the pubnet/testnet passphrase (stored as
-    // STANDALONE) still resolve to the correct supported network. Anything else
-    // (Futurenet, custom passphrases) is skipped to avoid a guaranteed error and
-    // Sentry noise.
-    const priceNetwork =
-      PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase];
-    if (!priceNetwork) {
-      return {};
-    }
-    // Nothing priceable left after filtering, so skip the request rather than
-    // POST an empty tokens array and risk a 4xx that surfaces as an error.
-    if (!filteredTokens.length) {
-      return {};
-    }
-
-    if (signal?.aborted) {
-      throw new DOMException("token-prices request aborted", "AbortError");
-    }
-
-    // Query lives in the path so callBackendV2 signs the JWT's methodAndPath
-    // over the server's full request-target (path + query) — see #2879.
-    const { status, body } = await fetchBackendV2({
-      method: "POST",
-      path: `/token-prices?network=${priceNetwork}`,
-      body: requestBody,
-    });
-
-    // The background request cannot be cancelled mid-flight (see `signal`
-    // param doc); reject a result nobody wants instead of returning it.
-    if (signal?.aborted) {
-      throw new DOMException("token-prices request aborted", "AbortError");
-    }
-
-    // Mirror getDiscoverData: a 200 without a `data` payload is still a
-    // failure — returning undefined would violate the Promise<ApiTokenPrices>
-    // contract (the caller's try/catch only handles throws, not bad returns).
-    const parsed = body as { data?: ApiTokenPrices };
-    if (status !== 200 || !parsed?.data) {
-      const _err = JSON.stringify(body);
-      captureException(
-        `Failed to fetch token prices - ${status}: ${redactErrorBody(body)}`,
-      );
-      throw new Error(_err);
-    }
-
-    return parsed.data;
+  // carries the JWT.
+  //
+  // The token-prices endpoint only supports pubnet and testnet. Derive the
+  // price network from the passphrase rather than networkDetails.network so
+  // that custom networks sharing the pubnet/testnet passphrase (stored as
+  // STANDALONE) still resolve to the correct supported network. Anything else
+  // (Futurenet, custom passphrases) is skipped to avoid a guaranteed error and
+  // Sentry noise.
+  const priceNetwork =
+    PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase];
+  if (!priceNetwork) {
+    return {};
+  }
+  // Nothing priceable left after filtering, so skip the request rather than
+  // POST an empty tokens array and risk a 4xx that surfaces as an error.
+  if (!nonLpTokens.length) {
+    return {};
   }
 
-  // v1 (legacy) path — direct fetch to the v1 indexer, not a backend-v2 call.
-  const url = new URL(`${INDEXER_URL}/token-prices`);
-  const options = {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: requestBody,
-    signal,
-  };
-  const response = await fetch(url.href, options);
-  const parsedResponse = (await response.json()) as { data: ApiTokenPrices };
+  if (signal?.aborted) {
+    throw new DOMException("token-prices request aborted", "AbortError");
+  }
 
-  if (!response.ok) {
-    const _err = JSON.stringify(parsedResponse);
+  // Query lives in the path so callBackendV2 signs the JWT's methodAndPath
+  // over the server's full request-target (path + query) — see #2879.
+  const { status, body } = await fetchBackendV2({
+    method: "POST",
+    path: `/token-prices?network=${priceNetwork}`,
+    body: JSON.stringify({ tokens: nonLpTokens }),
+  });
+
+  // The background request cannot be cancelled mid-flight (see `signal`
+  // param doc); reject a result nobody wants instead of returning it.
+  if (signal?.aborted) {
+    throw new DOMException("token-prices request aborted", "AbortError");
+  }
+
+  // Mirror getDiscoverData: a 200 without a `data` payload is still a
+  // failure — returning undefined would violate the Promise<ApiTokenPrices>
+  // contract (the caller's try/catch only handles throws, not bad returns).
+  const parsed = body as { data?: ApiTokenPrices };
+  if (status !== 200 || !parsed?.data) {
+    const _err = JSON.stringify(body);
     captureException(
-      `Failed to fetch token prices - ${response.status}: ${response.statusText}`,
+      `Failed to fetch token prices - ${status}: ${redactErrorBody(body)}`,
     );
     throw new Error(_err);
   }
 
-  return parsedResponse.data;
+  return parsed.data;
+};
+
+/**
+ * `buildPath` must return the full path INCLUDING the query string:
+ * `callBackendV2` signs the JWT over the whole request-target (#2879).
+ */
+const getBackendV2Json = async <T>({
+  buildPath,
+  networkDetails,
+  label,
+}: {
+  buildPath: (priceNetwork: string) => string;
+  networkDetails: NetworkDetails;
+  /** Human-readable subject used in both error messages, e.g. "token stats". */
+  label: string;
+}): Promise<T> => {
+  const priceNetwork =
+    PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase];
+  if (!priceNetwork) {
+    throw new Error(
+      `${label} is not supported on ${networkDetails.networkName}`,
+    );
+  }
+
+  const { status, body } = await fetchBackendV2({
+    method: "GET",
+    path: buildPath(priceNetwork),
+  });
+
+  const parsed = body as { data?: T };
+  if (status !== 200 || !parsed?.data) {
+    throw new Error(
+      `Failed to fetch ${label} - ${status}: ${redactErrorBody(body)}`,
+    );
+  }
+  return parsed.data;
+};
+
+/** No data is a 200 with `points: []` and `change: null`, never an error. */
+/**
+ * A `t` (or range end) that `Date` cannot represent would throw inside
+ * `Intl.DateTimeFormat` during render and take down the whole popup via the
+ * ErrorBoundary; rejecting here turns it into an ordinary fetch failure.
+ */
+/**
+ * Unix seconds `Date` can represent. Finite is not enough: `Date` covers
+ * ±8.64e15 ms, and `Intl.DateTimeFormat#format` throws beyond that.
+ */
+const isFormattableUnixSeconds = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isFinite(new Date(value * 1000).getTime());
+
+/**
+ * The response must be for the request that asked for it. The backend echoes
+ * the token key (and range) verbatim; a well-formed body for another asset or
+ * range would otherwise be cached under this key and drawn under this tab.
+ * Same rule as the v2 balances client's requested-account check.
+ */
+const assertEchoes = <T extends object>(
+  label: string,
+  expected: Partial<Record<keyof T, string>>,
+  data: T,
+) => {
+  for (const [field, want] of Object.entries(expected) as [keyof T, string][]) {
+    const got: unknown = data?.[field];
+    if (got !== want) {
+      throw new Error(
+        `${label}: response ${String(field)} ${String(got)} does not match requested ${want}`,
+      );
+    }
+  }
+};
+
+/** A decimal string the chart can do arithmetic on — not merely non-empty. */
+const isNumericString = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim() !== "" &&
+  new BigNumber(value).isFinite();
+
+/**
+ * A quantity that cannot be negative — a price, a supply, a holder count.
+ * `formatChartPrice` takes `abs()` before formatting, so a negative close
+ * would be plotted against a normalized scale and then LABELLED as a positive
+ * dollar amount: a malformed payload rendered as plausible market data. A
+ * range `change` is the exception and is checked with `isNumericString`,
+ * since a fall is legitimately negative.
+ */
+const isNonNegativeNumericString = (value: unknown): value is string =>
+  isNumericString(value) && !new BigNumber(value).isNegative();
+
+const assertDrawableSeries = (data: ApiTokenPriceHistory) => {
+  if (!Array.isArray(data?.points)) {
+    throw new Error("token price history: points is not an array");
+  }
+  // `resolutionSeconds` is added to the last timestamp to label the range's
+  // end, so a non-finite value throws in Intl exactly as a bad `t` does.
+  if (
+    !(Number.isFinite(data?.resolutionSeconds) && data.resolutionSeconds > 0)
+  ) {
+    throw new Error(
+      `token price history: non-positive or non-finite resolutionSeconds (${String(
+        data?.resolutionSeconds,
+      )})`,
+    );
+  }
+  // Every label downstream prints these values with a "$". A payload in
+  // another currency would be cached and displayed as dollars, so the wire
+  // contract's USD is enforced here rather than assumed.
+  if (data?.currency !== "USD") {
+    throw new Error(
+      `token price history: unexpected currency (${String(data?.currency)})`,
+    );
+  }
+  // `null` means "verdict unavailable" and shows a warning; a missing or
+  // stringly value would read as `false` and silence it.
+  if (data?.lowVolume !== null && typeof data?.lowVolume !== "boolean") {
+    throw new Error(
+      `token price history: malformed lowVolume (${String(data?.lowVolume)})`,
+    );
+  }
+  const bad = data.points.findIndex(
+    (point) =>
+      !isFormattableUnixSeconds(point?.t) ||
+      !isNonNegativeNumericString(point?.p),
+  );
+  if (bad !== -1) {
+    throw new Error(
+      `token price history: malformed point at index ${bad} (t=${String(
+        data.points[bad]?.t,
+      )}, p=${String(data.points[bad]?.p)})`,
+    );
+  }
+  // `getChartCoordinates` takes the FIRST bucket end as the x origin and
+  // normalizes every point against it, clamping only the last. A series that
+  // goes backwards — [200, 100, 300] — therefore yields a negative x and a
+  // line that doubles back, cached and drawn rather than failing. Equal
+  // timestamps collapse to one x, which the geometry already handles, so only
+  // a strict decrease is rejected. Mirrors mobile's guard.
+  const outOfOrder = data.points.findIndex(
+    (point, index) => index > 0 && point.t < data.points[index - 1].t,
+  );
+  if (outOfOrder !== -1) {
+    throw new Error(
+      `token price history: points out of chronological order at index ${outOfOrder} (${String(
+        data.points[outOfOrder - 1]?.t,
+      )} then ${String(data.points[outOfOrder]?.t)})`,
+    );
+  }
+  const last = data.points[data.points.length - 1];
+  if (last && !isFormattableUnixSeconds(last.t + data.resolutionSeconds)) {
+    throw new Error(
+      `token price history: range end outside Date range (t=${String(
+        last.t,
+      )}, resolutionSeconds=${String(data.resolutionSeconds)})`,
+    );
+  }
+  // `change` is NULLABLE, not optional: the §6.1 contract has it present on
+  // every payload, `null` when the §4.2 coverage guard rejects the window.
+  // `!= null` would wave through a missing field as though the backend had
+  // deliberately declined to compute a change, and the empty header that
+  // produces is indistinguishable from the legitimate null — cached, and
+  // silently wrong. Same rule the `lowVolume` verdict above is held to.
+  if (data.change === undefined) {
+    throw new Error("token price history: missing change");
+  }
+
+  if (data.change !== null) {
+    if (
+      !isNumericString(data.change.absolute) ||
+      !isNumericString(data.change.percent)
+    ) {
+      throw new Error(
+        `token price history: malformed change (absolute=${String(
+          data.change.absolute,
+        )}, percent=${String(data.change.percent)})`,
+      );
+    }
+    // The header prints ONE sign, taken from the percent, in front of both
+    // halves — the dollar term is rendered by magnitude. So a payload whose
+    // two halves disagree would not be rejected, it would be silently
+    // restated: `absolute: "-1", percent: "2"` reads as "+$1.00 (2.00%)", a
+    // loss shown as a gain. Either may be zero while the other is not, which
+    // is ordinary rounding on a small move.
+    const absoluteChange = new BigNumber(data.change.absolute);
+    const percentChange = new BigNumber(data.change.percent);
+    if (
+      !absoluteChange.isZero() &&
+      !percentChange.isZero() &&
+      absoluteChange.isNegative() !== percentChange.isNegative()
+    ) {
+      throw new Error(
+        `token price history: change halves disagree on sign (absolute=${data.change.absolute}, percent=${data.change.percent})`,
+      );
+    }
+  }
+};
+
+export const getTokenPriceHistory = async ({
+  token,
+  range,
+  networkDetails,
+}: {
+  token: string;
+  range: `${TokenPriceHistoryRange}`;
+  networkDetails: NetworkDetails;
+}): Promise<ApiTokenPriceHistory> => {
+  const data = await getBackendV2Json<ApiTokenPriceHistory>({
+    networkDetails,
+    label: "token price history",
+    buildPath: (priceNetwork) =>
+      `/token-price-history?token=${encodeURIComponent(
+        token,
+      )}&network=${priceNetwork}&range=${range}`,
+  });
+  assertEchoes("token price history", { token, range }, data);
+  assertDrawableSeries(data);
+  return data;
+};
+
+/**
+ * Absent fields are the contract; present ones must be numeric, or the card
+ * renders a literal "NaN" row (`BigNumber.DEBUG` is unset, so nothing throws).
+ */
+const assertTokenStats = (data: ApiTokenStats) => {
+  if (
+    data?.supplyOnStellar !== undefined &&
+    !isNonNegativeNumericString(data.supplyOnStellar)
+  ) {
+    throw new Error(
+      `token stats: malformed supplyOnStellar (${String(data.supplyOnStellar)})`,
+    );
+  }
+  if (
+    data?.holders !== undefined &&
+    !(Number.isSafeInteger(data.holders) && data.holders >= 0)
+  ) {
+    // A holder count is a whole number of accounts. `formatStatValue` rounds
+    // down, so a fractional 1.9 would render as a plausible "1".
+    throw new Error(`token stats: malformed holders (${String(data.holders)})`);
+  }
+};
+
+/** Fields may be absent per-asset; callers render only the rows present. */
+export const getTokenStats = async ({
+  token,
+  networkDetails,
+}: {
+  token: string;
+  networkDetails: NetworkDetails;
+}): Promise<ApiTokenStats> => {
+  const data = await getBackendV2Json<ApiTokenStats>({
+    networkDetails,
+    label: "token stats",
+    buildPath: (priceNetwork) =>
+      `/token-stats?token=${encodeURIComponent(token)}&network=${priceNetwork}`,
+  });
+  assertEchoes("token stats", { token }, data);
+  assertTokenStats(data);
+  return data;
+};
+
+/** A page of StellarExpert's `/asset` list, as StellarExpert sends it. */
+export interface StellarExpertAssetPage<TRecord> {
+  _embedded: { records: TRecord[] };
+}
+
+/**
+ * StellarExpert's `/asset` list (a search, or a sorted list such as trending),
+ * fetched through freighter-backend-v2 so the call carries our API key. `query`
+ * takes StellarExpert's own parameters; the backend accepts `search`, `sort`,
+ * `order`, `limit`, `cursor` and `includeUninitialized`. Networks StellarExpert
+ * doesn't serve get an empty page without a request.
+ *
+ * As with token-prices, the request runs in the background, which `signal`
+ * can't reach: an abort only skips a request not yet sent and rejects an
+ * answer that arrives late.
+ */
+export const getStellarExpertAssets = async <TRecord>({
+  networkDetails,
+  query,
+  signal,
+}: {
+  networkDetails: NetworkDetails;
+  query: Record<string, string>;
+  signal?: AbortSignal;
+}): Promise<StellarExpertAssetPage<TRecord>> => {
+  if (!PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase]) {
+    return { _embedded: { records: [] } };
+  }
+  if (signal?.aborted) {
+    throw new DOMException("asset search request aborted", "AbortError");
+  }
+
+  const page = await getBackendV2Json<StellarExpertAssetPage<TRecord>>({
+    networkDetails,
+    label: "asset search",
+    buildPath: (network) =>
+      `/assets/search?${new URLSearchParams({ network, ...query }).toString()}`,
+  });
+
+  if (signal?.aborted) {
+    throw new DOMException("asset search request aborted", "AbortError");
+  }
+  if (!Array.isArray(page._embedded?.records)) {
+    throw new Error("asset search: response has no records");
+  }
+  return page;
 };
 
 export const getDiscoverData = async (): Promise<DiscoverData> => {
@@ -1898,6 +2175,28 @@ export const signOut = async ({
   return response;
 };
 
+/**
+ * Erases the wallet from the extension (lock screen → "Forgot password" →
+ * "Reset wallet"), keeping app settings. Never rejects: resolves `{}` only
+ * when the background replies that the wallet is erased, and `{ error }` when
+ * it refuses or fails, when sending throws, or when no reply arrives at all
+ * (`runtime.sendMessage` resolves `undefined` if the port closes first, e.g.
+ * the MV3 service worker was terminated mid-reset). A missing reply leaves the
+ * outcome unknown, so it is an error and the user can safely retry.
+ */
+export const resetWallet = async (): Promise<{ error?: string }> => {
+  try {
+    const response = await sendMessageToBackground<{ error?: string }>({
+      activePublicKey: null,
+      type: SERVICE_TYPES.RESET_WALLET,
+    });
+    return response ?? { error: "No response from background" };
+  } catch (e) {
+    console.error(e);
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+};
+
 export const showBackupPhrase = async ({
   activePublicKey,
   password,
@@ -2597,10 +2896,17 @@ export const getIsAccountMismatch = async ({
   };
 };
 
+/**
+ * Hidden assets for an account on a network. Defaults to the active account.
+ */
 export const getHiddenAssets = async ({
   activePublicKey,
+  network,
+  publicKey = activePublicKey,
 }: {
   activePublicKey: string;
+  network: string;
+  publicKey?: string;
 }) => {
   let response = {
     error: "",
@@ -2610,19 +2916,26 @@ export const getHiddenAssets = async ({
   response = await sendMessageToBackground({
     type: SERVICE_TYPES.GET_HIDDEN_ASSETS,
     activePublicKey,
+    publicKey,
+    network,
   });
 
   return { hiddenAssets: response.hiddenAssets || {}, error: response.error };
 };
 
+/**
+ * Hides or shows an asset for the active account on a network.
+ */
 export const changeAssetVisibility = async ({
   assetIssuer,
   assetVisibility,
   activePublicKey,
+  network,
 }: {
   assetIssuer: IssuerKey;
   assetVisibility: AssetVisibility;
   activePublicKey: string;
+  network: string;
 }) => {
   let response = {
     error: "",
@@ -2636,6 +2949,8 @@ export const changeAssetVisibility = async ({
       visibility: assetVisibility,
     },
     activePublicKey,
+    publicKey: activePublicKey,
+    network,
   });
 
   return { hiddenAssets: response.hiddenAssets, error: response.error };
@@ -2699,14 +3014,19 @@ export const getCollectibles = async ({
   return response;
 };
 
+/**
+ * Hides or shows a collectible for the active account on a network.
+ */
 export const changeCollectibleVisibility = async ({
   collectibleKey,
   collectibleVisibility,
   activePublicKey,
+  network,
 }: {
   collectibleKey: string;
   collectibleVisibility: AssetVisibility;
   activePublicKey: string;
+  network: string;
 }) => {
   const response = await sendMessageToBackground({
     type: SERVICE_TYPES.CHANGE_COLLECTIBLE_VISIBILITY,
@@ -2715,6 +3035,8 @@ export const changeCollectibleVisibility = async ({
       visibility: collectibleVisibility,
     },
     activePublicKey,
+    publicKey: activePublicKey,
+    network,
   });
 
   return {
@@ -2725,12 +3047,16 @@ export const changeCollectibleVisibility = async ({
 
 export const getHiddenCollectibles = async ({
   activePublicKey,
+  network,
 }: {
   activePublicKey: string;
+  network: string;
 }) => {
   const response = await sendMessageToBackground({
     type: SERVICE_TYPES.GET_HIDDEN_COLLECTIBLES,
     activePublicKey,
+    publicKey: activePublicKey,
+    network,
   });
 
   return {
@@ -2842,6 +3168,22 @@ export const dismissDiscoverWelcome = async (): Promise<boolean> => {
   }
 
   return !!hasSeenDiscoverWelcome;
+};
+
+// True once per eligible wallet: the background flips pending to seen as it
+// answers, so only the first surface to ask shows the announcement.
+export const claimRebrandAnnouncement = async (): Promise<boolean> => {
+  const { shouldShowRebrandAnnouncement, error } =
+    await sendMessageToBackground({
+      activePublicKey: null,
+      type: SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT,
+    });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return Boolean(shouldShowRebrandAnnouncement);
 };
 
 export const getCachedSwapTopTokens = async (

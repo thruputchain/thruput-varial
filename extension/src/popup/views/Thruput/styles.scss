@@ -95,7 +95,7 @@
   }
   &__address {
     overflow-wrap: anywhere;
-    font-family: var(--font-family-monospace, monospace);
+    font-family: monospace;
   }
   &__muted {
     color: var(--sds-clr-gray-11);

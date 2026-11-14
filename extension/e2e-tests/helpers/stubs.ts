@@ -80,57 +80,68 @@ export const stubStellarAssetList = async (page: Page) => {
   });
 };
 
-export const stubAssetSearch = async (page: Page) => {
-  await page.route("**/asset?search**", async (route) => {
-    const json = {
-      _embedded: {
-        records: [
-          {
-            asset:
-              "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-            num_accounts: 1000,
-            num_trades: 5000,
-            num_liquidity_pools: 100,
-            bidding_liabilities: "1000000",
-            asking_liabilities: "2000000",
-          },
-        ],
-      },
-    };
-    await route.fulfill({ json });
+// StellarExpert's asset list (search, and the swap picker's Popular list) is
+// fetched through freighter-backend-v2's /assets/search from the background
+// service worker, so these routes must be stubbed on the BrowserContext;
+// page.route only sees the popup.
+export const ASSET_SEARCH_ROUTE = "**/assets/search?*search=*";
+export const TRENDING_ASSETS_ROUTE = "**/assets/search?*sort=volume7d*";
+export const TESTNET_TRENDING_ASSETS_ROUTE =
+  "**/assets/search?network=TESTNET&limit=50";
+
+/** The backend's answer: StellarExpert's body, unchanged, under `data`. */
+export const assetSearchResponse = (records: object[]) => ({
+  json: { data: { _embedded: { records } } },
+});
+
+export const stubAssetSearch = async (page: Page | BrowserContext) => {
+  const ctx = "context" in page ? page.context() : page;
+  await ctx.route(ASSET_SEARCH_ROUTE, async (route) => {
+    await route.fulfill(
+      assetSearchResponse([
+        {
+          asset:
+            "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+          num_accounts: 1000,
+          num_trades: 5000,
+          num_liquidity_pools: 100,
+          bidding_liabilities: "1000000",
+          asking_liabilities: "2000000",
+        },
+      ]),
+    );
   });
 };
 
-export const stubAssetSearchWithContractId = async (page: Page) => {
-  await page.route("**/asset?search**", async (route) => {
-    const json = {
-      _embedded: {
-        records: [
-          {
-            asset:
-              "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-          },
-          {
-            asset: TEST_TOKEN_ADDRESS,
+export const stubAssetSearchWithContractId = async (
+  page: Page | BrowserContext,
+) => {
+  const ctx = "context" in page ? page.context() : page;
+  await ctx.route(ASSET_SEARCH_ROUTE, async (route) => {
+    await route.fulfill(
+      assetSearchResponse([
+        {
+          asset:
+            "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        },
+        {
+          asset: TEST_TOKEN_ADDRESS,
+          code: "E2E",
+          token_name: "E2E Token",
+          decimals: 3,
+          domain: "example.com",
+          tomlInfo: {
             code: "E2E",
-            token_name: "E2E Token",
-            decimals: 3,
-            domain: "example.com",
-            tomlInfo: {
-              code: "E2E",
-              // Use a different address than the token contract to match real
-              // Stellar Expert responses where tomlInfo.issuer is the token
-              // issuer, not the token contract itself.
-              issuer:
-                "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-              name: "E2E Token",
-              image: "",
-            },
+            // Use a different address than the token contract to match real
+            // Stellar Expert responses where tomlInfo.issuer is the token
+            // issuer, not the token contract itself.
+            issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+            name: "E2E Token",
+            image: "",
           },
-        ],
-      },
-    };
-    await route.fulfill({ json });
+        },
+      ]),
+    );
   });
 };
 
@@ -419,7 +430,7 @@ export const stubScanDapp = async (context: BrowserContext) => {
     const json = {
       data: {
         status: "hit",
-        url: "https://play.freighter.app/#/extension/playground/setAllowed",
+        url: "https://play.varialwallet.com/#/extension/playground/setAllowed",
         scan_start_time: "2025-07-04T08:58:59.350000",
         scan_end_time: "2025-07-04T09:02:37.766000",
         malicious_score: 0,
@@ -460,7 +471,7 @@ export const stubScanDappMalicious = async (context: BrowserContext) => {
     const json = {
       data: {
         status: "hit",
-        url: "https://play.freighter.app/#/extension/playground/setAllowed",
+        url: "https://play.varialwallet.com/#/extension/playground/setAllowed",
         scan_start_time: "2025-07-04T08:58:59.350000",
         scan_end_time: "2025-07-04T09:02:37.766000",
         malicious_score: 0.95,
@@ -974,6 +985,66 @@ export const stubTokenPrices = async (page: Page | BrowserContext) => {
     }
 
     await route.fulfill({ json });
+  });
+};
+
+/**
+ * Stubs `GET /token-price-history` (the frozen §6.1 wire contract). Like
+ * token-prices, it is fetched from the background service worker, so it MUST
+ * be intercepted on the BrowserContext — page.route silently misses SW
+ * fetches. Pass per-range overrides to shape empty/sparse/low-volume states;
+ * unlisted ranges serve a full 97-point 1D-shaped series.
+ */
+export const stubTokenPriceHistory = async (
+  page: Page | BrowserContext,
+  overridesByRange: Record<string, Record<string, unknown>> = {},
+) => {
+  const ctx = "context" in page ? page.context() : page;
+  await ctx.route("**/token-price-history*", async (route) => {
+    const url = new URL(route.request().url());
+    const token = url.searchParams.get("token") || "native";
+    const range = url.searchParams.get("range") || "1D";
+    const base = {
+      token,
+      range,
+      resolutionSeconds: 900,
+      currency: "USD",
+      lowVolume: false,
+      change: { absolute: "0.001359", percent: "0.86" },
+      points: Array.from({ length: 97 }, (_, i) => ({
+        t: 1786636800 + i * 900,
+        p: (0.1589 + i * 0.0001).toFixed(6),
+      })),
+    };
+    await route.fulfill({
+      json: { data: { ...base, ...(overridesByRange[range] || {}) } },
+    });
+  });
+};
+
+/**
+ * Stubs `GET /token-stats` (§6.1). Background service-worker fetch — must be
+ * intercepted on the BrowserContext. Absent fields stay absent per the
+ * contract; pass overrides with `undefined` values to drop them.
+ */
+export const stubTokenStats = async (
+  page: Page | BrowserContext,
+  overrides: Record<string, unknown> = {},
+) => {
+  const ctx = "context" in page ? page.context() : page;
+  await ctx.route("**/token-stats*", async (route) => {
+    const url = new URL(route.request().url());
+    const token = url.searchParams.get("token") || "native";
+    await route.fulfill({
+      json: {
+        data: {
+          token,
+          supplyOnStellar: "105443902087.3472865",
+          holders: 9926520,
+          ...overrides,
+        },
+      },
+    });
   });
 };
 
@@ -3317,6 +3388,7 @@ export const stubAllExternalApis = async (
 
   // Feature flags
   await stubFeatureFlags(context);
+  await stubExperimentDefaults(context);
 
   // RPC health is fetched by the background service worker
   await stubRpcHealth(context);
@@ -3326,12 +3398,17 @@ export const stubAllExternalApis = async (
 
   // Stellar Asset List
   await stubStellarAssetList(page);
-  await stubAssetSearch(page);
+  // Asset search is fetched by the background service worker
+  await stubAssetSearch(context);
 
   // Token metadata
   await stubTokenDetails(page);
   await stubTokenPrices(page);
   await stubIsSac(page);
+  // AssetDetail mounts these on mainnet (the flag defaults on); background
+  // service-worker fetches, so they go on the context.
+  await stubTokenPriceHistory(context);
+  await stubTokenStats(context);
 
   // Horizon endpoints
   await stubFeeStats(page);
@@ -3500,6 +3577,17 @@ export const stubReportTransactionWarning = async (
 
 const AMPLITUDE_EXPERIMENT_VARDATA_ROUTE = "**/sdk/v2/vardata**";
 const MAINTENANCE_VARIANT_VALUE = "on";
+
+/**
+ * Answers the Experiment flag request with no variants, so every flag keeps
+ * its default and balances don't wait on a real Amplitude request. Specs that
+ * need a variant register a page route, which takes precedence over this one.
+ */
+export const stubExperimentDefaults = async (context: BrowserContext) => {
+  await context.route(AMPLITUDE_EXPERIMENT_VARDATA_ROUTE, async (route) => {
+    await route.fulfill({ json: {} });
+  });
+};
 
 const stubExperimentVariants = async (
   page: Page,
