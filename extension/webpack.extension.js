@@ -108,14 +108,20 @@ const prodConfig = (
           ]
         : []),
       new Dotenv({ systemvars: true }),
-      sentryWebpackPlugin({
-        org: process.env.SENTRY_ORG,
-        project: process.env.SENTRY_PROJECT,
-        authToken: process.env.SENTRY_AUTH_TOKEN,
-        release: {
-          name: `freighter@${packageJson.version}`,
-        },
-      }),
+      // Thruput: only with a Sentry token. Without one the plugin uploads
+      // nothing but still sends build telemetry to Sentry.
+      ...(process.env.SENTRY_AUTH_TOKEN
+        ? [
+            sentryWebpackPlugin({
+              org: process.env.SENTRY_ORG,
+              project: process.env.SENTRY_PROJECT,
+              authToken: process.env.SENTRY_AUTH_TOKEN,
+              release: {
+                name: `freighter@${packageJson.version}`,
+              },
+            }),
+          ]
+        : []),
     ],
     // This if to fine tune logged output. Since this is an extension, not a
     // webapp, we don't face the same bundle size constraints of the web.
