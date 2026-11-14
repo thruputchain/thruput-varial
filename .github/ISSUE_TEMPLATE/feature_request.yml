@@ -1,0 +1,19 @@
+name: Feature request
+description: Propose a change to Thruput mode
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description:
+        What do you want to do that the wallet makes hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description:
+        What should change? Changes to Varial itself belong in
+        stellar/freighter.

@@ -8,7 +8,7 @@
 
 ### Screenshots / video
 
-[TODO: Before and after screenshots, or a screen recording, for any user-facing change. Write N/A if there is none.]
+[TODO: Before and after screenshots, in light and dark mode, for any user-facing change. Write N/A if there is none.]
 
 | Before | After |
 | ------ | ----- |
@@ -16,9 +16,9 @@
 
 ### Checklist
 
-- [ ] I have read [CONTRIBUTING.md](https://github.com/stellar/freighter/blob/master/CONTRIBUTING.md) and this PR meets its requirements.
+- [ ] I have read [CONTRIBUTING.md](https://github.com/thruputchain/thruput-varial/blob/main/.github/CONTRIBUTING.md) and [FORK.md](https://github.com/thruputchain/thruput-varial/blob/main/FORK.md).
 - [ ] This PR has narrow scope and does not mix refactoring with feature changes.
 - [ ] This PR adds tests for the new functionality or fixes.
-- [ ] These changes have been tested in both Chrome and Firefox.
+- [ ] These changes have been tested in Chrome, with Thruput mode on and off.
 - [ ] This PR includes relevant before and after screenshots for UI changes.
 - [ ] I took the time to review my own PR.

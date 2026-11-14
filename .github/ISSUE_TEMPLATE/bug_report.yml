@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Thruput Varial does not work as expected
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or the commit of a development build
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Thruput mode
+        - Stellar (Thruput mode off)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: "Chrome 131 on macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description:
+        What you did, what you expected, and what you saw. Include error
+        messages as they appear. Never include recovery phrases, private keys or
+        passwords.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
