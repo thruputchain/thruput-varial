@@ -1,37 +1,23 @@
 version: 2
 updates:
+  # Upstream Varial bumps the other dependencies. We take those bumps when we
+  # merge upstream, so Dependabot updates only the Thruput packages here.
+  # Security alerts are set in the repository settings and cover all packages.
   - package-ecosystem: "npm"
-    versioning-strategy: "increase"
-    directories:
-      - "/"
-      - "/@shared/api"
-      - "/@shared/helpers"
-      - "/@stellar/freighter-api"
-      - "/extension"
+    directory: "/extension"
     schedule:
       interval: "weekly"
       day: "sunday"
       time: "02:00"
     open-pull-requests-limit: 2
-    # Mirror the Yarn `npmMinimalAgeGate: 7d` in .yarnrc.yml so Dependabot does
-    # not open PRs (or lock versions) that `yarn install` would then reject for
-    # being younger than 7 days. Note: security updates ignore cooldown.
+    # Matches `npmMinimalAgeGate: 7d` in .yarnrc.yml.
     cooldown:
       default-days: 7
+    allow:
+      - dependency-name: "@thruputchain/*"
     groups:
-      minor-and-patch:
-        applies-to: version-updates
-        update-types:
-          - "patch"
-          - "minor"
-      major:
-        applies-to: version-updates
-        update-types:
-          - "major"
-      security:
-        applies-to: security-updates
-        patterns:
-          - "*"
+      thruput:
+        patterns: ["@thruputchain/*"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -41,8 +27,4 @@ updates:
     open-pull-requests-limit: 2
     groups:
       all-actions:
-        applies-to: version-updates
-        patterns: ["*"]
-      actions-security:
-        applies-to: security-updates
         patterns: ["*"]
