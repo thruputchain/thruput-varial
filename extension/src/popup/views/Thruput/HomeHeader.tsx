@@ -6,12 +6,12 @@ import {
   AccountAction,
   AccountSummary,
 } from "popup/components/account/AccountSummary";
-import { ChainSelector } from "popup/components/account/ChainSelector";
 import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
 import type { ThruputAccount } from "thruput/accounts";
 import { ThruputNetwork } from "thruput/networks";
 import type { ThruputState } from "thruput/types";
 import { OptionsMenu } from "./OptionsMenu";
+import { ThruputModePill } from "./ModePill";
 
 export enum ThruputPanel {
   TOKENS = "tokens",
@@ -63,7 +63,7 @@ export const HomeHeader = ({
             onClick={() => onPanel(ThruputPanel.TOKENS)}
           />
         }
-        rightContent={<ChainSelector />}
+        rightContent={<ThruputModePill />}
       />
     );
   return (
@@ -85,7 +85,7 @@ export const HomeHeader = ({
             />
           </div>
         }
-        rightContent={<ChainSelector />}
+        rightContent={<ThruputModePill />}
       />
       <View.Inset hasVerticalBorder additionalClassName="ThruputHome__inset">
         <AccountSummary

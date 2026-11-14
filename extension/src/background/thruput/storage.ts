@@ -4,6 +4,7 @@ import {
   parseSignedTransactionHex,
 } from "@thruputchain/client/provider";
 import {
+  IS_LOCALNET_AVAILABLE,
   ThruputNetwork,
   THRUPUT_NETWORKS,
   type ThruputNetworkSelection,
@@ -29,6 +30,8 @@ export interface ThruputStorage extends ThruputNetworkSelection {
   airdrops: Record<string, ThruputFunding>;
   selectedAccounts?: Record<string, string>;
   swaps?: SwapRecord[];
+  /** Absent or false: the wallet opens on Stellar. */
+  thruputMode?: boolean;
 }
 
 export const defaultThruputStorage = (): ThruputStorage => ({
@@ -66,6 +69,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     throw new Error("Unsupported or damaged Thruput storage");
   }
   parseWalletNetworkHash(data.networkHash);
+  if (data.thruputMode !== undefined && typeof data.thruputMode !== "boolean")
+    throw new Error("Thruput mode setting is damaged");
   if (data.swaps !== undefined) {
     if (
       !Array.isArray(data.swaps) ||
@@ -161,6 +166,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   const migrated = structuredClone(data);
   if (
     (migrated.network as string) === "devnet" ||
+    (migrated.network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE) ||
     (migrated.network === ThruputNetwork.FUTURENET &&
       migrated.networkHash === "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J")
   ) {

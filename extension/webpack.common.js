@@ -10,7 +10,10 @@ const webpack = require("webpack");
 const { DEFAULT_STATS } = require("../config/webpack");
 const packageJson = require("./package.json");
 const localSwapConfig = require("./webpack/thruput-swap-config");
-const { transformManifest } = require("./webpack/thruput-manifest");
+const {
+  isDevelopmentBuild,
+  transformManifest,
+} = require("./webpack/thruput-manifest");
 
 const BUILD_PATH = path.resolve(__dirname, "./build");
 
@@ -202,10 +205,11 @@ const commonConfig = (
       filename: `${BUILD_PATH}/index.html`,
     }),
     new webpack.DefinePlugin({
+      // An empty URL turns Localnet off. Only development builds have it.
       "process.env.THRUPUT_LOCAL_RPC_URL": JSON.stringify(
-        env.BUILD_TYPE === "production"
-          ? "http://127.0.0.1:9545"
-          : process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545",
+        isDevelopmentBuild(env)
+          ? process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545"
+          : "",
       ),
       THRUPUT_SWAP_DEPLOYMENT: JSON.stringify(localSwapConfig(env)),
       EXPERIMENTAL: env.EXPERIMENTAL,

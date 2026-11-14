@@ -233,6 +233,37 @@ const sign = async () => {
   ).result;
 };
 
+describe("Thruput mode", () => {
+  it("defaults to Stellar and persists the user's choice", async () => {
+    expect(await call(ThruputUiAction.MODE)).toEqual({ result: false });
+    expect(await call(ThruputUiAction.SET_MODE, { enabled: true })).toEqual({
+      result: true,
+    });
+    expect(disk.thruputMode).toBe(true);
+    expect(await call(ThruputUiAction.MODE)).toEqual({ result: true });
+  });
+
+  it("reads the mode while the wallet is locked", async () => {
+    disk.thruputMode = true;
+    const { getThruputVault } = require("../vault");
+    (getThruputVault as jest.Mock).mockResolvedValue({
+      sessionKey: "",
+      accounts: [],
+    });
+    expect(await call(ThruputUiAction.MODE)).toEqual({ result: true });
+  });
+
+  it("rejects a mode that is not a boolean and from a page", async () => {
+    expect(
+      await call(ThruputUiAction.SET_MODE, { enabled: "yes" }),
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(
+      await call(ThruputUiAction.SET_MODE, { enabled: true }, pageSender),
+    ).toMatchObject({ error: {} });
+    expect(disk.thruputMode).toBeUndefined();
+  });
+});
+
 describe("Thruput provider boundaries", () => {
   it("pins network selection and revokes approvals and connections on a switch", async () => {
     await connect();

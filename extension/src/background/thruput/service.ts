@@ -29,7 +29,11 @@ import {
 } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
 import { toProviderAccount } from "thruput/accounts";
-import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import {
+  IS_LOCALNET_AVAILABLE,
+  THRUPUT_NETWORKS,
+  ThruputNetwork,
+} from "thruput/networks";
 import {
   inspectThruputTransaction,
   describeThruputAmounts,
@@ -682,6 +686,18 @@ const ui = async (
   sender: ThruputSender,
 ): Promise<unknown> => {
   requireThruputUi(sender);
+  // The mode decides which home screen opens, so it must not need an unlock.
+  if (message.action === ThruputUiAction.MODE)
+    return (await store.read()).thruputMode === true;
+  if (message.action === ThruputUiAction.SET_MODE) {
+    const enabled = message.enabled;
+    if (typeof enabled !== "boolean")
+      throw new WalletProviderError(-32602, "Invalid Thruput mode");
+    await store.update((next) => {
+      next.thruputMode = enabled;
+    });
+    return enabled;
+  }
   const value = await snapshot();
   const data = value.data;
   switch (message.action) {
@@ -754,7 +770,10 @@ const ui = async (
   }
   if (message.action === ThruputUiAction.NETWORK) {
     const network = requestText(message.network) as ThruputNetwork;
-    if (!Object.values(ThruputNetwork).includes(network))
+    if (
+      !Object.values(ThruputNetwork).includes(network) ||
+      (network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE)
+    )
       throw new WalletProviderError(-32602, "Unsupported network");
     const networkHash = THRUPUT_NETWORKS[network].networkHash;
     await connectThruput({ network, networkHash });
