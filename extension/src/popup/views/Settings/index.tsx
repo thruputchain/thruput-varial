@@ -13,6 +13,7 @@ import { navigateTo, openSidebar, openTab } from "popup/helpers/navigate";
 import { newTabHref } from "helpers/urls";
 import { AppDispatch } from "popup/App";
 import { SubviewHeader } from "popup/components/SubviewHeader";
+import { ThruputModeSetting } from "popup/views/Thruput/ModeSetting";
 
 import IconNetwork from "popup/assets/icon-settings-network.svg?react";
 import IconSecurity from "popup/assets/icon-settings-security.svg?react";
@@ -119,6 +120,7 @@ export const Settings = () => {
               {t("Network")}
             </ListNavLink>
           </div>
+          <ThruputModeSetting />
           {isSidebarSupported ? (
             <SettingsAction
               icon={<Icon.LayoutRight />}

@@ -18,6 +18,7 @@ import {
   authErrorSelector,
 } from "popup/ducks/accountServices";
 import { settingsStateSelector } from "popup/ducks/settings";
+import { thruputModeSelector } from "popup/ducks/thruput";
 import { navigate } from "popup/ducks/views";
 
 import { AppError } from "popup/components/AppError";
@@ -156,6 +157,8 @@ const Layout = () => {
 
   const applicationState = useSelector(applicationStateSelector);
   const error = useSelector(authErrorSelector);
+  // The tab bar links to Stellar screens, so Thruput mode hides it.
+  const { isEnabled: isThruputMode } = useSelector(thruputModeSelector);
 
   const isAppLayout = NO_APP_LAYOUT_ROUTES.every(
     (route) => route !== location.pathname,
@@ -170,7 +173,7 @@ const Layout = () => {
   // signing routes, which the allow-list already excludes. If a mode ever does
   // need to opt out, that predicate belongs here rather than in
   // shouldShowTabBar, which stays pure and unit-testable.
-  const hasTabBar = shouldShowTabBar(location.pathname);
+  const hasTabBar = shouldShowTabBar(location.pathname) && !isThruputMode;
 
   return (
     <View

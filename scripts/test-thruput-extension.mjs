@@ -197,6 +197,8 @@ try {
     if (/127\.0\.0\.1:800[01].*balances/.test(request.url()))
       stellarBalanceRequests.push(request.url());
   });
+  // The wallet opens on Stellar until Thruput mode is on.
+  await callWallet("setMode", { enabled: true });
   await wallet.goto(`chrome-extension://${extensionId}/index.html#/`);
   try {
     await wallet.getByRole("heading", { name: "Assets" }).waitFor();
