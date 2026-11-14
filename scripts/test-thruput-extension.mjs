@@ -197,9 +197,11 @@ try {
     if (/127\.0\.0\.1:800[01].*balances/.test(request.url()))
       stellarBalanceRequests.push(request.url());
   });
-  // The wallet opens on Stellar until Thruput mode is on.
+  // The wallet opens on Stellar until Thruput mode is on. Reload, because
+  // the open popup has already read the mode.
   await callWallet("setMode", { enabled: true });
   await wallet.goto(`chrome-extension://${extensionId}/index.html#/`);
+  await wallet.reload();
   try {
     await wallet.getByRole("heading", { name: "Assets" }).waitFor();
   } catch (error) {
@@ -254,10 +256,7 @@ try {
       .isDisabled(),
     true,
   );
-  assert.equal(
-    await wallet.getByLabel("Chain", { exact: true }).inputValue(),
-    "thruput",
-  );
+  assert.equal(await wallet.getByTestId("thruput-mode-pill").isVisible(), true);
   await wallet
     .getByRole("button", { name: "View options", exact: true })
     .click();
