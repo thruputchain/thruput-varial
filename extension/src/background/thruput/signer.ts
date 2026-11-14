@@ -7,7 +7,7 @@ import {
 } from "@thruputchain/protocol";
 
 /**
- * Freighter software keys are Ed25519 only. The client attaches this key as the
+ * Varial software keys are Ed25519 only. The client attaches this key as the
  * envelope's `pubkey_claim_key`; there is no ML-DSA-65 signer here.
  */
 export const ed25519SignerEntry = (key: Keypair): SignerEntry => ({

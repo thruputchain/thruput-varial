@@ -48,8 +48,8 @@ if (window === window.top && ["http:", "https:"].includes(location.protocol)) {
   });
   const provider: WalletProvider = Object.freeze({
     info: Object.freeze({
-      id: "org.groundhogchain.freighter",
-      name: "Freighter Thruput",
+      id: "network.thruput.varial",
+      name: "Thruput Varial",
       version: "2.0.0" as const,
     }),
     supportedMethods: Object.freeze(["getCapabilities"]),

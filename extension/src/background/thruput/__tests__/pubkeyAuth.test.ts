@@ -26,7 +26,7 @@ const key = Keypair.fromRawEd25519Seed(Buffer.from(ed25519.seed, "hex"));
 const account = thruputAccount(key.publicKey(), "Bootstrap 0");
 
 describe("Thruput pubkey auth against the shared protocol vectors", () => {
-  it("derives the key-hash pubkey-account address for a Freighter Ed25519 key", () => {
+  it("derives the key-hash pubkey-account address for a Varial Ed25519 key", () => {
     expect(account.publicKey).toBe(
       toBase58(fromHex0x(hex(ed25519.public_key))),
     );
