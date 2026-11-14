@@ -67,25 +67,26 @@ export const HomeHeader = ({
       />
     );
   return (
-    <View.AppHeader
-      isAccountHeader
-      leftContent={
-        <div className="AccountHeader__icon-btn__left">
-          <OptionsMenu
-            address={account.address}
-            onAccountDetails={() => onPanel(ThruputPanel.RECEIVE)}
-            onSettings={() => onPanel(ThruputPanel.SETTINGS)}
-          />
-          <NavButton
-            showBorder
-            title={t("Recent activity")}
-            icon={<Icon.ClockRewind />}
-            onClick={() => onPanel(ThruputPanel.ACTIVITY)}
-          />
-        </div>
-      }
-      rightContent={<ChainSelector />}
-    >
+    <>
+      <View.AppHeader
+        isAccountHeader
+        leftContent={
+          <div className="AccountHeader__icon-btn__left">
+            <OptionsMenu
+              address={account.address}
+              onAccountDetails={() => onPanel(ThruputPanel.RECEIVE)}
+              onSettings={() => onPanel(ThruputPanel.SETTINGS)}
+            />
+            <NavButton
+              showBorder
+              title={t("Recent activity")}
+              icon={<Icon.ClockRewind />}
+              onClick={() => onPanel(ThruputPanel.ACTIVITY)}
+            />
+          </div>
+        }
+        rightContent={<ChainSelector />}
+      />
       <View.Inset hasVerticalBorder additionalClassName="ThruputHome__inset">
         <AccountSummary
           className="ThruputHome__summary"
@@ -166,6 +167,6 @@ export const HomeHeader = ({
           </button>
         </nav>
       </View.Inset>
-    </View.AppHeader>
+    </>
   );
 };
