@@ -12,6 +12,7 @@ import semver from "semver";
 import { AuthClaimType } from "@thruputchain/protocol";
 import {
   THRUPUT_NETWORKS,
+  type ThruputNetwork,
   type ThruputNetworkSelection,
 } from "thruput/networks";
 
@@ -50,14 +51,28 @@ export const requireThruputCompatibility = async (
   }
 };
 
-/** Never learn a new signing identity implicitly from an RPC response. */
-export const connectThruput = async (selection: ThruputNetworkSelection) => {
+const createCompatibleClient = async (network: ThruputNetwork) => {
   const client = await createThruputClient({
-    transport: new HttpTransport(THRUPUT_NETWORKS[selection.network].rpcUrl, {
+    transport: new HttpTransport(THRUPUT_NETWORKS[network].rpcUrl, {
       timeoutMs: 15000,
     }),
   });
   await requireThruputCompatibility(client);
+  return client;
+};
+
+/**
+ * Reads the network hash that the RPC reports now. Use it only after the user
+ * confirms that the network was reset.
+ */
+export const readThruputNetworkHash = async (network: ThruputNetwork) => {
+  const client = await createCompatibleClient(network);
+  return toBase58((await client.getNetworkInfo({})).networkHash);
+};
+
+/** Never learn a new signing identity implicitly from an RPC response. */
+export const connectThruput = async (selection: ThruputNetworkSelection) => {
+  const client = await createCompatibleClient(selection.network);
   const identity = await client.getNetworkInfo({});
   if (toBase58(identity.networkHash) !== selection.networkHash) {
     throw new WalletProviderError(4901, "Thruput network identity changed");

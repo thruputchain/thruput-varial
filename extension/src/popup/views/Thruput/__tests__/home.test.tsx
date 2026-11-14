@@ -1,23 +1,28 @@
 import React from "react";
-import { toBase58 } from "@thruputchain/client";
+import { addressToStrkey, toBase58 } from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
-import { reducer as auth } from "popup/ducks/accountServices";
-import { reducer as thruput } from "popup/ducks/thruput";
+
 import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
-import { HOG_TOKEN, ThruputNetwork } from "thruput/networks";
-import { ThruputUiAction, type ThruputState } from "thruput/types";
-import { Home } from "popup/views/Home";
+import { reducer as auth } from "popup/ducks/accountServices";
+import { reducer as settings } from "popup/ducks/settings";
+import { reducer as thruput } from "popup/ducks/thruput";
+import { reducer as transactionSubmission } from "popup/ducks/transactionSubmission";
 import { View } from "popup/basics/layout/View";
 import { ROUTES } from "popup/constants/routes";
-import { thruputRequest } from "popup/helpers/thruput";
-import { useThruputState } from "../useThruputState";
+import { thruputRequest, ThruputRequestError } from "popup/helpers/thruput";
+import { Home } from "popup/views/Home";
+import { Thruput } from "popup/views/Thruput";
+import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import { ThruputUiAction, type ThruputState } from "thruput/types";
 
-jest.mock("../useThruputState");
-jest.mock("popup/helpers/thruput");
+jest.mock("popup/helpers/thruput", () => ({
+  ...jest.requireActual("popup/helpers/thruput"),
+  thruputRequest: jest.fn(),
+}));
 jest.mock("popup/views/Account", () => ({
   Account: () => <div>Stellar home</div>,
 }));
@@ -25,33 +30,42 @@ jest.mock("popup/components/identicons/IdenticonImg", () => ({
   IdenticonImg: () => null,
 }));
 
+const bytes = (value: number) => new Uint8Array(32).fill(value);
 const account = {
-  address: toBase58(new Uint8Array(32).fill(0x12)),
-  publicKey: toBase58(new Uint8Array(32).fill(0x34)),
+  address: toBase58(bytes(0x12)),
+  publicKey: toBase58(bytes(0x34)),
   stellarPublicKey: "GTEST",
-  keyId: "test",
   name: "Account 1",
   nonce: "0",
 };
-const state: ThruputState = {
+const recipient = toBase58(bytes(0x56));
+const knownToken = THRUPUT_NETWORKS.futurenet.tokens[0];
+const wallet: ThruputState = {
   accounts: [account],
-  network: ThruputNetwork.LOCALNET,
-  networkHash: "1".repeat(32),
+  network: ThruputNetwork.FUTURENET,
+  networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
   sites: [],
   outgoing: [],
   locked: false,
 };
-let thruputMode = true;
-const refresh = jest.fn(async () => {});
-const mockState = jest.mocked(useThruputState);
+
+let thruputMode: boolean;
+let walletState: ThruputState;
+let portfolio: () => Promise<unknown>;
 const request = jest.mocked(thruputRequest);
-const mount = () =>
+
+const mount = (path = "/") =>
   render(
-    <Provider store={configureStore({ reducer: { auth, thruput } })}>
-      <MemoryRouter>
+    <Provider
+      store={configureStore({
+        reducer: { auth, settings, thruput, transactionSubmission },
+      })}
+    >
+      <MemoryRouter initialEntries={[path]}>
         <View>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path={`${ROUTES.thruput}/*`} element={<Thruput />} />
             <Route path={ROUTES.welcome} element={<div>Onboarding</div>} />
             <Route
               path={ROUTES.unlockAccount}
@@ -63,183 +77,48 @@ const mount = () =>
     </Provider>,
   );
 
+const portfolioCalls = () =>
+  request.mock.calls.filter(([action]) => action === ThruputUiAction.PORTFOLIO);
+
 beforeEach(() => {
-  thruputMode = true;
   jest.clearAllMocks();
-  mockState.mockReturnValue({
-    state,
-    error: "",
-    refresh,
+  thruputMode = true;
+  walletState = wallet;
+  portfolio = async () => [
+    { ...HOG_TOKEN, balance: "125000000" },
+    { ...knownToken, balance: "0" },
+  ];
+  jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-  });
+  } as Awaited<ReturnType<typeof ApiInternal.loadAccount>>);
+  jest
+    .spyOn(ApiInternal, "loadSettings")
+    .mockResolvedValue(
+      {} as Awaited<ReturnType<typeof ApiInternal.loadSettings>>,
+    );
   request.mockImplementation(async (action, input) => {
-    if (action === ThruputUiAction.MODE) return thruputMode;
-    if (action === ThruputUiAction.SET_MODE) {
-      thruputMode = input?.enabled === true;
-      return thruputMode;
+    switch (action) {
+      case ThruputUiAction.MODE:
+        return thruputMode;
+      case ThruputUiAction.SET_MODE:
+        thruputMode = input?.enabled === true;
+        return thruputMode;
+      case ThruputUiAction.STATE:
+        return walletState;
+      case ThruputUiAction.PORTFOLIO:
+        return portfolio();
+      default:
+        return null;
     }
-    return action === ThruputUiAction.PORTFOLIO
-      ? [{ ...HOG_TOKEN, balance: "125000000" }]
-      : null;
   });
 });
 
-describe("Thruput default home", () => {
-  it("shows the native balance without a ticker and disables Swap; Send opens the Thruput flow", async () => {
-    mount();
-    await waitFor(() =>
-      expect(
-        screen.getByTestId("account-view-total-balance"),
-      ).toHaveTextContent("12.5"),
-    );
-    expect(
-      screen.getByTestId("account-view-total-balance"),
-    ).not.toHaveTextContent("HOG");
-    expect(screen.getByText("Thruput tokens")).toBeInTheDocument();
-    expect(screen.queryByText("Stellar home")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Swap" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(
-      screen.getByLabelText("Recipient Thruput address"),
-    ).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.SEND,
-      expect.anything(),
-    );
-  });
-
-  it("opens an address-only receive view from Add without submitting anything", async () => {
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
-    expect(
-      screen.getByRole("heading", { name: "Receive" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Request test tokens" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: "Thruput address QR code" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(account.address)).toBeInTheDocument();
-    expect(
-      screen.queryByText(account.stellarPublicKey),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("Stellar signing key")).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Token contract address"),
-    ).not.toBeInTheDocument();
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.AIRDROP,
-      expect.anything(),
-    );
-  });
-
-  it("keeps Add token focused on the custom-token form", async () => {
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Add token" }));
-    expect(
-      screen.queryByRole("img", { name: "Thruput address QR code" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(account.address)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Token contract address")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add token" })).toHaveAttribute(
-      "type",
-      "submit",
-    );
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.ADD_TOKEN,
-      expect.anything(),
-    );
-  });
-
-  it("opens account details and settings through the options dropdown", async () => {
-    mount();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "View options" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Account details" }),
-    );
-    expect(
-      await screen.findByRole("img", { name: "Thruput address QR code" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("dialog", { name: "View options" }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    fireEvent.click(screen.getByRole("button", { name: "View options" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    expect(await screen.findByLabelText("Network")).toBeInTheDocument();
-  });
-
-  it("copies the Thruput address and closes the dropdown", async () => {
-    const writeText = jest.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-    mount();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "View options" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Copy address" }),
-    );
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(account.address),
-    );
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "View options" }),
-      ).not.toBeInTheDocument(),
-    );
-  });
-
-  it("locks through the existing Freighter sign-out action", async () => {
-    const signOut = jest.spyOn(ApiInternal, "signOut").mockResolvedValue({
-      publicKey: "",
-      applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-    });
-    mount();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "View options" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Lock Freighter" }),
-    );
-    expect(await screen.findByText("Unlock wallet")).toBeInTheDocument();
-    expect(signOut).toHaveBeenCalled();
-    signOut.mockRestore();
-  });
-
-  it("requests test tokens from home above Add token and confirms the result", async () => {
-    mount();
-    const fund = await screen.findByRole("button", {
-      name: "Request test tokens",
-    });
-    const addToken = screen.getByRole("button", { name: "Add token" });
-    expect(
-      fund.compareDocumentPosition(addToken) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    fireEvent.click(fund);
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(ThruputUiAction.AIRDROP, {
-        account: account.address,
-      }),
-    );
-    expect(
-      await screen.findByText("Test funding confirmed."),
-    ).toBeInTheDocument();
-  });
-
+describe("Thruput mode", () => {
   it("opens Varial's Stellar home when Thruput mode is off", async () => {
     thruputMode = false;
     mount();
     expect(await screen.findByText("Stellar home")).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.PORTFOLIO,
-      expect.anything(),
-    );
+    expect(portfolioCalls()).toHaveLength(0);
   });
 
   it("returns to Stellar from the Thruput mode pill", async () => {
@@ -250,49 +129,96 @@ describe("Thruput default home", () => {
       enabled: false,
     });
   });
+});
 
-  it("routes a fresh installation to onboarding before requesting balances", async () => {
-    mockState.mockReturnValue({
-      state: { ...state, accounts: [], locked: true },
-      error: "",
-      refresh,
+describe("Thruput home", () => {
+  it("shows the native balance and hides known tokens with a zero balance", async () => {
+    mount();
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-view-total-balance"),
+      ).toHaveTextContent("12.5"),
+    );
+    expect(screen.getByText("Thruput tokens")).toBeInTheDocument();
+    expect(screen.queryByText(knownToken.symbol)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show zero balances" }));
+    expect(screen.getByText(knownToken.symbol)).toBeInTheDocument();
+  });
+
+  it("routes a fresh installation to onboarding before it requests balances", async () => {
+    jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
       applicationState: APPLICATION_STATE.APPLICATION_STARTED,
-    });
+    } as Awaited<ReturnType<typeof ApiInternal.loadAccount>>);
     mount();
     expect(await screen.findByText("Onboarding")).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.PORTFOLIO,
-      expect.anything(),
-    );
+    expect(portfolioCalls()).toHaveLength(0);
   });
 
-  it("routes a locked wallet to unlock before requesting balances", async () => {
-    mockState.mockReturnValue({
-      state: { ...state, locked: true },
-      error: "",
-      refresh,
-      applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-    });
+  it("routes a locked wallet to unlock before it requests balances", async () => {
+    walletState = { ...wallet, locked: true };
     mount();
     expect(await screen.findByText("Unlock wallet")).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalledWith(
-      ThruputUiAction.PORTFOLIO,
-      expect.anything(),
-    );
+    expect(portfolioCalls()).toHaveLength(0);
   });
 
-  it("shows an RPC failure without replacing the unknown native balance with zero", async () => {
-    request.mockImplementation(async (action) => {
-      if (action === ThruputUiAction.MODE) return true;
-      throw new Error("Balances could not be loaded.");
-    });
+  it("shows a balance error without replacing the unknown balance with zero", async () => {
+    portfolio = async () => {
+      throw new ThruputRequestError(-32603, "RPC unavailable");
+    };
     mount();
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Balances could not be loaded.",
-    );
+    expect(
+      await screen.findByTestId("thruput-balances-error"),
+    ).toHaveTextContent("Wallet request failed");
     expect(screen.getByTestId("account-view-total-balance")).toHaveTextContent(
       "—",
     );
-    expect(screen.queryByText("Loading balances…")).not.toBeInTheDocument();
+  });
+
+  it("asks the user to confirm a Futurenet reset", async () => {
+    portfolio = async () => {
+      throw new ThruputRequestError(4901, "Thruput network identity changed");
+    };
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use the new network" }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.RESET_NETWORK),
+    );
+  });
+});
+
+describe("Thruput screens", () => {
+  it("shows the receive address as a Z address", async () => {
+    mount(ROUTES.thruputReceive);
+    expect(await screen.findByTestId("thruput-address")).toHaveTextContent(
+      addressToStrkey(bytes(0x12)),
+    );
+  });
+
+  it("accepts a Z address in Send and sends base58 to the background", async () => {
+    mount(ROUTES.thruputSend);
+    const recipientInput = await screen.findByLabelText(
+      "Recipient Thruput address",
+    );
+    fireEvent.change(recipientInput, { target: { value: "not an address" } });
+    expect(
+      screen.getByText("Enter a valid Thruput address."),
+    ).toBeInTheDocument();
+    fireEvent.change(recipientInput, {
+      target: { value: addressToStrkey(bytes(0x56)) },
+    });
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "1.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review transfer" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.PREPARE_TRANSFER, {
+        account: account.address,
+        token: HOG_TOKEN.address,
+        recipient,
+        amount: "1.5",
+      }),
+    );
   });
 });

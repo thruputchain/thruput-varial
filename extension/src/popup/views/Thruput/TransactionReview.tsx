@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { ThruputTransactionReview } from "thruput/transactions";
 import { HOG_TOKEN } from "thruput/networks";
+import { displayAddress } from "./helpers";
 
 export const TransactionReview = ({
   review,
@@ -20,7 +21,7 @@ export const TransactionReview = ({
         <dt>{t("Wallet method")}</dt>
         <dd>DefaultWallet.{review.method}</dd>
         <dt>{t("Thruput address")}</dt>
-        <dd className="Thruput__address">{review.root}</dd>
+        <dd className="Thruput__address">{displayAddress(review.root)}</dd>
         <dt>{t("Execution budget")}</dt>
         <dd>{review.gasLimit}</dd>
         <dt>{t("Expires at block")}</dt>
@@ -43,7 +44,7 @@ export const TransactionReview = ({
           <h3>{t("Call {{number}}", { number: index + 1 })}</h3>
           <dl>
             <dt>{t("Contract")}</dt>
-            <dd className="Thruput__address">{call.target}</dd>
+            <dd className="Thruput__address">{displayAddress(call.target)}</dd>
             <dt>{t("Entrypoint")}</dt>
             <dd className="Thruput__address">{call.entrypoint}</dd>
             <dt>{t("Execution budget")}</dt>
@@ -62,7 +63,9 @@ export const TransactionReview = ({
                   </>
                 ) : null}
                 <dt>{t("Decoded transfer recipient")}</dt>
-                <dd className="Thruput__address">{call.transfer.recipient}</dd>
+                <dd className="Thruput__address">
+                  {displayAddress(call.transfer.recipient)}
+                </dd>
                 <dt>{t("Amount in token base units")}</dt>
                 <dd>{call.transfer.rawAmount}</dd>
               </>

@@ -36,7 +36,6 @@
     "test:ci": "jest --ci",
     "test:e2e": "yarn workspace extension test:e2e",
     "test:e2e:thruput": "node scripts/test-thruput-extension.mjs",
-    "test:e2e:thruput-swap": "node scripts/test-thruput-swap.mjs",
     "test": "jest -o --watch",
     "prepare": "husky install"
   },

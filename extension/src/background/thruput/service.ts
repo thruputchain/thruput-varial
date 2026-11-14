@@ -48,10 +48,13 @@ import {
 } from "thruput/types";
 import { getThruputVault, signThruputTransaction } from "./vault";
 import { importThruputAccount } from "./importAccount";
-import { ThruputSwaps } from "./swaps";
-import { refreshThruputTokens, trackedThruputTokens } from "./tokens";
+import { trackedThruputTokens } from "./tokens";
 import { loadThruputHistory, parseHistoryCursors } from "./history";
-import { connectThruput, simulateThruput } from "./network";
+import {
+  connectThruput,
+  readThruputNetworkHash,
+  simulateThruput,
+} from "./network";
 import { THRUPUT_STORAGE_KEY, ThruputStore } from "./storage";
 import {
   requestRecord,
@@ -94,7 +97,6 @@ const store = new ThruputStore({
     browser.storage.local.set({ [THRUPUT_STORAGE_KEY]: value }),
 });
 const ownOrigin = () => browser.runtime.getURL("");
-const swaps = new ThruputSwaps(store);
 const approvalScope = (
   a: Pick<ThruputApproval, "origin" | "account" | "networkHash">,
 ) => JSON.stringify([a.origin, a.account, a.networkHash]);
@@ -201,7 +203,6 @@ const cancel = (
 
 const invalidate = (preserveConnect = false) => {
   epoch++;
-  swaps.invalidate();
   grants.clear();
   void persistPermissions().catch(() => {});
   eligible.clear();
@@ -768,6 +769,22 @@ const ui = async (
     await revoke(requestText(message.origin));
     return null;
   }
+  if (message.action === ThruputUiAction.RESET_NETWORK) {
+    // Futurenet can reset. The user confirms before the wallet trusts the new
+    // network identity. Approvals and connections for the old identity end.
+    if (data.network !== ThruputNetwork.FUTURENET)
+      throw new WalletProviderError(-32602, "Unsupported network");
+    const networkHash = await readThruputNetworkHash(data.network);
+    await assertCurrent(value.epoch);
+    if (networkHash === data.networkHash) return networkHash;
+    invalidate();
+    await store.update((next) => {
+      next.networkHash = networkHash;
+      next.approvals = [];
+    });
+    await publish();
+    return networkHash;
+  }
   if (message.action === ThruputUiAction.NETWORK) {
     const network = requestText(message.network) as ThruputNetwork;
     if (
@@ -851,93 +868,22 @@ const ui = async (
     return null;
   }
   const account = accountFor(value, parseWalletIdentifier(message.account));
-  const authorizeSwap = async () => {
-    const current = await assertCurrent(value.epoch);
-    accountFor(current, account.address);
-    if (!current.vault.sessionKey)
-      throw new WalletProviderError(4100, "Unlock the wallet first");
-    return current.vault.sessionKey;
-  };
-  switch (message.action) {
-    case ThruputUiAction.SWAP_INFO:
-      return swaps.info(data, account);
-    case ThruputUiAction.SWAP_QUOTE:
-      if (typeof message.slippageBps !== "number")
-        throw new WalletProviderError(-32602, "Invalid swap parameters");
-      return swaps.quote(
-        data,
-        account,
-        {
-          tokenIn: parseWalletIdentifier(message.tokenIn),
-          tokenOut: parseWalletIdentifier(message.tokenOut),
-        },
-        requestText(message.amount, 100),
-        message.slippageBps,
-        value.epoch,
-      );
-    case ThruputUiAction.SWAP_CONFIRM:
-      if (message.accepted !== true)
-        throw new WalletProviderError(4001, "Swap confirmation required");
-      return swaps.confirm(
-        data,
-        account,
-        requestText(message.id, 36),
-        value.epoch,
-        authorizeSwap,
-      );
-    case ThruputUiAction.SWAP_RESUME:
-      if (message.accepted !== true)
-        throw new WalletProviderError(
-          4001,
-          "Queue processing confirmation required",
-        );
-      return swaps.resume(
-        data,
-        account,
-        requestText(message.id, 36),
-        authorizeSwap,
-      );
-    case ThruputUiAction.SWAP_RETRY:
-      if (message.accepted !== true)
-        throw new WalletProviderError(4001, "Swap confirmation required");
-      return swaps.retry(
-        data,
-        account,
-        requestText(message.id, 36),
-        authorizeSwap,
-      );
-    case ThruputUiAction.SWAP_DISMISS:
-      await swaps.dismiss(account.address, requestText(message.id, 36));
-      return null;
-    default:
-      break;
-  }
   const client = await connectThruput(data);
   await assertCurrent(value.epoch);
   const tokens = trackedThruputTokens(data);
   switch (message.action) {
     case ThruputUiAction.PORTFOLIO: {
-      const updated = await refreshThruputTokens(store, data, () => {
-        if (epoch !== value.epoch)
-          throw new WalletProviderError(4100, "Wallet session changed");
-      });
-      await assertCurrent(value.epoch);
-      const discovered = new Set(
-        (updated.discoveredTokens?.[data.networkHash] || []).map(
-          (token) => token.address,
-        ),
+      const manual = new Set(
+        (data.tokens[data.networkHash] || []).map((token) => token.address),
       );
       const balances = await loadThruputPortfolio(
         client,
         account.address,
-        trackedThruputTokens(updated),
+        tokens,
       );
       return balances.map((balance) => ({
         ...balance,
-        discovered: discovered.has(balance.address),
-        manual: (updated.tokens[data.networkHash] || []).some(
-          (token) => token.address === balance.address,
-        ),
+        manual: manual.has(balance.address),
       }));
     }
     case ThruputUiAction.ADD_TOKEN: {
