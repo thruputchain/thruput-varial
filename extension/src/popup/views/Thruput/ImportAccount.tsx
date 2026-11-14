@@ -31,13 +31,19 @@ export const ImportAccount = () => {
     setError("");
     setIsComplete(false);
     try {
-      await thruputRequest(ThruputUiAction.IMPORT, {
-        kind: format,
-        password: form.get("password"),
-        ...(format === ImportFormat.PROTOTYPE
-          ? { mnemonic: form.get("material"), index: Number(form.get("index")) }
-          : { seed: form.get("material") }),
-      });
+      const password = String(form.get("password") ?? "");
+      const material = String(form.get("material") ?? "");
+      await thruputRequest(
+        ThruputUiAction.IMPORT,
+        format === ImportFormat.PROTOTYPE
+          ? {
+              kind: format,
+              password,
+              mnemonic: material,
+              index: Number(form.get("index")),
+            }
+          : { kind: format, password, seed: material },
+      );
       await dispatch(loadThruputWallet());
       setIsComplete(true);
     } catch {
