@@ -7,7 +7,7 @@ import { Loading } from "popup/components/Loading";
 import { loadThruputMode, thruputModeSelector } from "popup/ducks/thruput";
 import { Account } from "popup/views/Account";
 import { ActiveTabProvider } from "popup/views/Account/contexts/activeTabContext";
-import { Thruput } from "popup/views/Thruput";
+import { ThruputHomeRoute } from "popup/views/Thruput";
 
 /** The index route: Varial's home, or the Thruput home in Thruput mode. */
 export const Home = () => {
@@ -22,7 +22,7 @@ export const Home = () => {
     return <Loading />;
   }
   return isEnabled ? (
-    <Thruput />
+    <ThruputHomeRoute />
   ) : (
     <ActiveTabProvider>
       <Account />

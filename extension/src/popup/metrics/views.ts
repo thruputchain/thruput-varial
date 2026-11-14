@@ -40,6 +40,12 @@ interface ScreenDef {
  */
 const SCREEN_BY_ROUTE: Partial<Record<ROUTES, ScreenDef>> = {
   [ROUTES.thruput]: { screen_name: "thruput_wallet" },
+  [ROUTES.thruputSend]: { screen_name: "thruput_send" },
+  [ROUTES.thruputReceive]: { screen_name: "thruput_receive" },
+  [ROUTES.thruputActivity]: { screen_name: "thruput_activity" },
+  [ROUTES.thruputAddToken]: { screen_name: "thruput_add_token" },
+  [ROUTES.thruputSettings]: { screen_name: "thruput_settings" },
+  [ROUTES.thruputDiscover]: { screen_name: "thruput_discover" },
   [ROUTES.welcome]: { screen_name: "welcome", flow: "onboarding" },
   [ROUTES.account]: { screen_name: "account", flow: "assets" },
   [ROUTES.discover]: { screen_name: "discover", flow: "discovery" },

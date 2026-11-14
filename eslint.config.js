@@ -106,12 +106,4 @@ export default [
       "asset-identity/no-asset-code-comparison": "off",
     },
   },
-  {
-    files: ["extension/src/thruput/swap/generated/*.ts"],
-    rules: {
-      // The CLI pairs type-only namespaces with same-named runtime constants.
-      // TypeScript checks these declarations; ESLint treats them as duplicates.
-      "no-redeclare": "off",
-    },
-  },
 ];

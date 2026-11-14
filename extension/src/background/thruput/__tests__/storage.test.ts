@@ -59,9 +59,6 @@ describe("Thruput storage transactions", () => {
         tokens: {
           [oldHash]: [{ address: account, symbol: "TEST", decimals: 7 }],
         },
-        discoveredTokens: {
-          [oldHash]: [{ address: account, symbol: "POOL", decimals: 7 }],
-        },
         selectedAccounts: { [oldHash]: account },
         airdrops: {
           [thruputScope(oldHash, account)]: {

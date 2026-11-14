@@ -1,0 +1,249 @@
+import React, { useEffect, useState } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { useTranslation } from "react-i18next";
+import { Button, Icon, NavButton, Notification } from "@stellar/design-system";
+
+import { ActionStatus } from "@shared/api/types";
+import type { AppDispatch } from "popup/App";
+import { View } from "popup/basics/layout/View";
+import { AccountChip } from "popup/components/account/AccountChip";
+import { InlineAddButton } from "popup/components/account/InlineAddButton";
+import { Shimmer } from "popup/components/Shimmer";
+import { ROUTES } from "popup/constants/routes";
+import {
+  loadThruputBalances,
+  loadThruputWallet,
+  thruputBalancesSelector,
+} from "popup/ducks/thruput";
+import { navigateTo } from "popup/helpers/navigate";
+import { thruputRequest } from "popup/helpers/thruput";
+import type { ThruputAccount } from "thruput/accounts";
+import { HOG_TOKEN } from "thruput/networks";
+import {
+  ThruputUiAction,
+  type ThruputBalance,
+  type ThruputState,
+} from "thruput/types";
+
+import { AccountSheet } from "./AccountSheet";
+import { ThruputModePill } from "./ModePill";
+import { NetworkResetNotice } from "./NetworkResetNotice";
+import { ThruputTokenRow } from "./TokenRow";
+import { TokenSheet } from "./TokenSheet";
+import {
+  errorText,
+  formatBalance,
+  NETWORK_CHANGED_CODE,
+  tokenBadge,
+  tokenLabel,
+} from "./helpers";
+
+import "popup/components/account/AccountHeader/styles.scss";
+
+interface HomeProps {
+  wallet: ThruputState;
+  account: ThruputAccount;
+}
+
+export const ThruputHome = ({ wallet, account }: HomeProps) => {
+  const { t } = useTranslation();
+  const dispatch = useDispatch<AppDispatch>();
+  const navigate = useNavigate();
+  const { balances, status, error } = useSelector(thruputBalancesSelector);
+  const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
+  const [selectedToken, setSelectedToken] = useState<ThruputBalance>();
+  const [showsZeroBalances, setShowsZeroBalances] = useState(false);
+  const [isFunding, setIsFunding] = useState(false);
+  const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
+
+  const reloadBalances = () => dispatch(loadThruputBalances(account.address));
+
+  useEffect(() => {
+    dispatch(loadThruputBalances(account.address));
+  }, [dispatch, account.address, wallet.networkHash]);
+
+  const fund = async () => {
+    setIsFunding(true);
+    setNotice(undefined);
+    try {
+      await thruputRequest(ThruputUiAction.AIRDROP, {
+        account: account.address,
+      });
+      setNotice({ isError: false, text: t("Test funding confirmed.") });
+      await reloadBalances();
+    } catch (cause) {
+      setNotice({ isError: true, text: errorText(t, cause) });
+    } finally {
+      setIsFunding(false);
+    }
+  };
+
+  const hog = balances?.find((token) => token.address === HOG_TOKEN.address);
+  const visibleBalances = balances?.filter(
+    (token) =>
+      showsZeroBalances ||
+      token.address === HOG_TOKEN.address ||
+      token.balance !== "0",
+  );
+  const hasZeroBalances = balances?.some(
+    (token) => token.address !== HOG_TOKEN.address && token.balance === "0",
+  );
+  const isNetworkReset =
+    status === ActionStatus.ERROR &&
+    (error as { code?: number })?.code === NETWORK_CHANGED_CODE;
+
+  return (
+    <>
+      <View.AppHeader
+        isAccountHeader
+        leftContent={
+          <AccountChip
+            accountName={account.name}
+            publicKey={account.stellarPublicKey}
+            onClick={() => setIsAccountSheetOpen(true)}
+          />
+        }
+        rightContent={
+          <div className="ThruputHome__header-btns">
+            <ThruputModePill />
+            <div className="AccountHeader__icon-btns">
+              <NavButton
+                title={t("Account details")}
+                id="thruput-nav-btn-receive"
+                icon={<Icon.QrCode02 />}
+                onClick={() => navigateTo(ROUTES.thruputReceive, navigate)}
+              />
+            </div>
+          </div>
+        }
+      />
+      <View.Inset hasVerticalBorder additionalClassName="AccountHeader__hero">
+        <div className="AccountHeader__account-info" data-testid="thruput-home">
+          <div
+            className="AccountHeader__total-usd-balance"
+            data-testid="account-view-total-balance"
+          >
+            {status === ActionStatus.PENDING && !balances ? (
+              <Shimmer width="8rem" height="2.5rem" />
+            ) : (
+              formatBalance(hog?.balance, HOG_TOKEN.decimals)
+            )}
+          </div>
+          <div className="AccountHeader__actions">
+            <NavLink
+              to={ROUTES.thruputReceive}
+              className="AccountHeader__actions__column"
+              data-testid="thruput-receive"
+            >
+              <Icon.Plus />
+              <span>{t("Receive")}</span>
+            </NavLink>
+            <NavLink
+              to={ROUTES.thruputSend}
+              className="AccountHeader__actions__column"
+              data-testid="thruput-send"
+            >
+              <Icon.ArrowUp />
+              <span>{t("Send")}</span>
+            </NavLink>
+            <button
+              type="button"
+              className="AccountHeader__actions__column ThruputHome__action"
+              disabled={isFunding}
+              onClick={fund}
+              data-testid="thruput-fund"
+            >
+              <Icon.Droplets01 />
+              <span>{isFunding ? t("Funding…") : t("Get test tokens")}</span>
+            </button>
+          </div>
+        </div>
+      </View.Inset>
+      <View.Content hasNoTopPadding>
+        <div className="ThruputHome">
+          {isNetworkReset ? (
+            <NetworkResetNotice
+              onReset={async () => {
+                await dispatch(loadThruputWallet());
+              }}
+            />
+          ) : null}
+          {notice ? (
+            <Notification
+              variant={notice.isError ? "error" : "success"}
+              title={notice.text}
+            />
+          ) : null}
+          {status === ActionStatus.ERROR && !isNetworkReset ? (
+            <div data-testid="thruput-balances-error">
+              <Notification variant="error" title={errorText(t, error)}>
+                <Button size="sm" variant="tertiary" onClick={reloadBalances}>
+                  {t("Try again")}
+                </Button>
+              </Notification>
+            </div>
+          ) : null}
+          <div className="ThruputHome__tokens" data-testid="thruput-tokens">
+            {!balances && status !== ActionStatus.ERROR
+              ? [0, 1].map((key) => (
+                  <div className="ThruputHome__loading-row" key={key}>
+                    <Shimmer width="100%" height="2.5rem" />
+                  </div>
+                ))
+              : visibleBalances?.map((token) => (
+                  <ThruputTokenRow
+                    key={token.address}
+                    name={tokenLabel(t, token)}
+                    badge={tokenBadge(token)}
+                    isNative={token.address === HOG_TOKEN.address}
+                    amount={
+                      token.error
+                        ? t("Unavailable")
+                        : formatBalance(token.balance, token.decimals)
+                    }
+                    onClick={
+                      token.address === HOG_TOKEN.address
+                        ? undefined
+                        : () => setSelectedToken(token)
+                    }
+                  />
+                ))}
+          </div>
+          {hasZeroBalances ? (
+            <div className="ThruputHome__toggle">
+              <Button
+                size="sm"
+                variant="tertiary"
+                aria-pressed={showsZeroBalances}
+                onClick={() => setShowsZeroBalances((shows) => !shows)}
+              >
+                {showsZeroBalances
+                  ? t("Hide zero balances")
+                  : t("Show zero balances")}
+              </Button>
+            </div>
+          ) : null}
+          <InlineAddButton
+            label={t("Add token")}
+            route={ROUTES.thruputAddToken}
+            data-testid="thruput-add-token"
+          />
+        </div>
+      </View.Content>
+      <AccountSheet
+        wallet={wallet}
+        account={account}
+        isOpen={isAccountSheetOpen}
+        onClose={() => setIsAccountSheetOpen(false)}
+      />
+      <TokenSheet
+        network={wallet.network}
+        account={account}
+        token={selectedToken}
+        onClose={() => setSelectedToken(undefined)}
+        onRemoved={reloadBalances}
+      />
+    </>
+  );
+};

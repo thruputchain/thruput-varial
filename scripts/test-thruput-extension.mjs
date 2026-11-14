@@ -22,6 +22,7 @@ import {
   deriveEntrypointID,
   prepareContractDeployment,
   pubkeyAccountPreimage,
+  addressToStrkey,
 } from "@thruputchain/client";
 import {
   defineContractMethod,
@@ -203,7 +204,7 @@ try {
   await wallet.goto(`chrome-extension://${extensionId}/index.html#/`);
   await wallet.reload();
   try {
-    await wallet.getByRole("heading", { name: "Assets" }).waitFor();
+    await wallet.getByTestId("thruput-home").waitFor();
   } catch (error) {
     console.error("Wallet route:", wallet.url());
     console.error(
@@ -250,17 +251,12 @@ try {
       return response.mnemonicPhrase;
     });
   const originalBackup = await backup();
-  assert.equal(
-    await wallet
-      .getByRole("button", { name: "Swap", exact: true })
-      .isDisabled(),
-    true,
-  );
+  const openRoute = async (route) => {
+    await wallet.goto(`chrome-extension://${extensionId}/index.html#${route}`);
+  };
   assert.equal(await wallet.getByTestId("thruput-mode-pill").isVisible(), true);
-  await wallet
-    .getByRole("button", { name: "View options", exact: true })
-    .click();
-  await wallet.getByRole("button", { name: "Settings", exact: true }).click();
+  await wallet.getByTestId("account-chip").click();
+  await wallet.getByTestId("thruput-account-sheet-settings").click();
   assert.equal(
     await wallet.locator('option[value="futurenet"]').isEnabled(),
     true,
@@ -307,76 +303,40 @@ try {
     true,
     "prototype import preserves the primary backup",
   );
-  await wallet
-    .getByText("Import a Thruput prototype account", { exact: true })
-    .click();
-  await wallet.getByRole("button", { name: "Back", exact: true }).click();
-  const fundingButton = wallet.getByRole("button", {
-    name: "Request test tokens",
-    exact: true,
-  });
-  const addTokenButton = wallet.getByRole("button", {
-    name: "Add token",
-    exact: true,
-  });
-  await fundingButton.waitFor();
-  assert.ok(
-    (await fundingButton.boundingBox()).y <
-      (await addTokenButton.boundingBox()).y,
-  );
-  await fundingButton.click();
+  await openRoute("/");
+  await wallet.getByTestId("thruput-fund").click();
   await wallet.getByText("Test funding confirmed.", { exact: true }).waitFor();
   assert.ok(
     (await client.getBalance({ address: addressFromBase58(account.address) }))
       .rawBalance > 0n,
   );
-  await wallet.getByRole("button", { name: "Refresh", exact: true }).click();
   await wallet
     .getByTestId("account-view-total-balance")
-    .filter({ hasText: /[0-9]/ })
+    .filter({ hasText: /[1-9]/ })
     .waitFor();
   assert.match(
-    await wallet.locator(".ThruputHome__balance > div").innerText(),
+    await wallet.getByTestId("account-view-total-balance").innerText(),
     /^\d+(?:\.\d+)?$/,
     "home balance has no token suffix",
   );
   await wallet.getByText("Thruput tokens", { exact: true }).waitFor();
-  await wallet.getByRole("button", { name: "Add token", exact: true }).click();
+  await wallet.getByTestId("thruput-add-token").click();
   await wallet.getByLabel("Token contract address", { exact: true }).waitFor();
   assert.equal(await wallet.getByTestId("thruput-receive-qr").count(), 0);
-  assert.equal(
-    await wallet.getByText(account.address, { exact: true }).count(),
-    0,
-  );
-  await wallet.getByRole("button", { name: "Back", exact: true }).click();
-  await wallet
-    .getByRole("button", { name: "View options", exact: true })
-    .click();
-  await wallet
-    .getByRole("button", { name: "Account details", exact: true })
-    .click();
+  await openRoute("/");
+  await wallet.locator("#thruput-nav-btn-receive").click();
   await wallet.getByTestId("thruput-receive-qr").waitFor();
+  const zAddress = addressToStrkey(addressFromBase58(account.address));
   assert.equal(
-    await wallet.getByLabel("Token contract address", { exact: true }).count(),
-    0,
-  );
-  await wallet.getByRole("button", { name: "Back", exact: true }).click();
-  await wallet.getByRole("button", { name: "Add", exact: true }).click();
-  await wallet.getByRole("heading", { name: "Receive", exact: true }).waitFor();
-  assert.equal(
-    await wallet.getByText("Stellar signing key", { exact: true }).count(),
-    0,
+    await wallet.getByTestId("thruput-address").innerText(),
+    zAddress,
+    "receive shows the Z address",
   );
   assert.equal(
     await wallet.getByText(account.stellarPublicKey, { exact: true }).count(),
     0,
   );
-  assert.equal(
-    await wallet
-      .getByRole("button", { name: "Request test tokens", exact: true })
-      .count(),
-    0,
-  );
+  assert.equal(await wallet.getByTestId("thruput-fund").count(), 0);
   if (process.env.THRUPUT_QR_DECODER) {
     const image = join(directory, "receive-qr.png");
     await wallet.getByTestId("thruput-receive-qr").screenshot({ path: image });
@@ -385,17 +345,11 @@ try {
       ["--quiet", "--raw", image],
       { encoding: "utf8" },
     ).trim();
-    assert.equal(
-      decoded,
-      account.address,
-      "rendered QR decodes to the exact Thruput address",
-    );
-    console.log(
-      "PASS: rendered receive QR decodes to the selected account address",
-    );
+    assert.equal(decoded, zAddress, "rendered QR decodes to the Z address");
+    console.log("PASS: rendered receive QR decodes to the selected account");
   }
-  await wallet.getByRole("button", { name: "Back", exact: true }).click();
-  await wallet.getByRole("button", { name: "Send", exact: true }).click();
+  await openRoute("/");
+  await wallet.getByTestId("thruput-send").click();
   await wallet
     .getByLabel("Recipient Thruput address", { exact: true })
     .waitFor();
@@ -404,7 +358,7 @@ try {
   ).rawBalance;
   await wallet
     .getByLabel("Recipient Thruput address", { exact: true })
-    .fill(imported.address);
+    .fill(addressToStrkey(addressFromBase58(imported.address)));
   await wallet.getByLabel("Amount", { exact: true }).fill("1");
   const transferPage = context.waitForEvent("page");
   await wallet
@@ -414,7 +368,7 @@ try {
   await transferPopup
     .getByRole("button", { name: "Approve signature", exact: true })
     .click();
-  await wallet.getByText(/^Submitted .* Check its status below\.$/).waitFor();
+  await wallet.getByText("Sent from this wallet", { exact: true }).waitFor();
   const transfer = (await callWallet("state")).outgoing.find(
     (item) => item.account === account.address,
   );
@@ -452,8 +406,8 @@ try {
     hash: transfer.hash,
     networkHash: state.networkHash,
   });
-  await wallet.getByRole("button", { name: "Back", exact: true }).click();
-  await wallet.getByRole("heading", { name: "Assets" }).waitFor();
+  await openRoute("/");
+  await wallet.getByTestId("thruput-home").waitFor();
   assert.deepEqual(
     stellarBalanceRequests,
     [],
@@ -474,39 +428,14 @@ try {
         path: join(process.env.WALLET_SCREENSHOT_DIR, `wallet-${width}.png`),
         fullPage: true,
       });
-      await wallet
-        .getByRole("button", { name: "View options", exact: true })
-        .click();
-      await wallet
-        .getByRole("dialog", { name: "View options", exact: true })
-        .waitFor();
-      await wallet.screenshot({
-        path: join(process.env.WALLET_SCREENSHOT_DIR, `options-${width}.png`),
-        fullPage: true,
-      });
-      await wallet.keyboard.press("Escape");
-      assert.equal(
-        await wallet
-          .getByRole("dialog", { name: "View options", exact: true })
-          .count(),
-        0,
-      );
-      assert.equal(
-        await wallet
-          .getByRole("button", { name: "View options", exact: true })
-          .evaluate((element) => element === document.activeElement),
-        true,
-      );
     }
   }
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "pt"));
   await wallet.reload();
-  await wallet
-    .getByRole("button", { name: "Adicionar", exact: true })
-    .waitFor();
+  await expect(wallet.getByTestId("thruput-receive")).toHaveText("Receber");
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "en"));
   await wallet.reload();
-  await wallet.getByRole("heading", { name: "Assets" }).waitFor();
+  await wallet.getByTestId("thruput-home").waitFor();
 
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${site.address().port}`);
@@ -530,11 +459,9 @@ try {
       async (request) => window.walletProvider.request(request),
       request,
     );
+  await openRoute("/settings");
   await wallet
-    .getByRole("button", { name: "View options", exact: true })
-    .click();
-  await wallet
-    .getByRole("button", { name: "Lock Freighter", exact: true })
+    .getByRole("button", { name: "Lock Varial", exact: true })
     .click();
   await wallet.getByRole("button", { name: "Unlock", exact: true }).waitFor();
   const connectionPage = context.waitForEvent("page");
@@ -912,8 +839,15 @@ try {
   await wallet.close();
   const reopened = await context.newPage();
   await reopened.goto(`chrome-extension://${extensionId}/index.html#/`);
-  await reopened.getByRole("button", { name: "History", exact: true }).click();
-  await reopened.getByText(signed.hash, { exact: true }).waitFor();
+  await reopened.goto(
+    `chrome-extension://${extensionId}/index.html#/thruput/activity`,
+  );
+  await reopened
+    .getByText(`${signed.hash.slice(0, 6)}…${signed.hash.slice(-6)}`, {
+      exact: true,
+    })
+    .first()
+    .waitFor();
   await invoke({ method: "disconnect" });
   assert.equal((await invoke({ method: "getSession" })).accounts.length, 0);
   passed = true;
