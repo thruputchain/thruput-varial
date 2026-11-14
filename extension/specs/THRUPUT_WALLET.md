@@ -119,9 +119,8 @@ Upstream baseline: `a701189d930bee1c75ba2c50059e158197ae17c3` (`master`). Local
 `main` starts at that revision; implementation branch is
 `feature/gh-484-thruput-wallet`. The Stellar remote is fetch-only.
 
-Current dependency qualification uses client 0.24.0 and protocol 0.19.0. The
-GitHub Packages scope requires a read-packages token supplied through
-`THRUPUT_NPM_TOKEN`; credentials must not enter tracked files.
+The wallet uses `@thruputchain/client` 0.25.0 and `@thruputchain/protocol`
+0.19.1 from the public npm registry. No token is necessary to install them.
 
 Build the public Stellar SDK before the full Jest suite, as the Node compatibility
 test imports its compiled package. Use Corepack when the local Yarn shim is not
