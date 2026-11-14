@@ -10,6 +10,7 @@ const webpack = require("webpack");
 const { DEFAULT_STATS } = require("../config/webpack");
 const packageJson = require("./package.json");
 const localSwapConfig = require("./webpack/thruput-swap-config");
+const { transformManifest } = require("./webpack/thruput-manifest");
 
 const BUILD_PATH = path.resolve(__dirname, "./build");
 
@@ -191,6 +192,7 @@ const commonConfig = (
         {
           from: path.resolve(__dirname, "./public/static/manifest/v3.json"),
           to: `${BUILD_PATH}/manifest.json`,
+          transform: transformManifest(env),
         },
       ],
     }),
