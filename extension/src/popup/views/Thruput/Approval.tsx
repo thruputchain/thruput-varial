@@ -80,7 +80,7 @@ export const Approval = ({ id }: { id: string }) => {
               <Button
                 type="button"
                 size="md"
-                variant="secondary"
+                variant="tertiary"
                 disabled={busy}
                 onClick={simulate}
               >
@@ -133,7 +133,7 @@ export const Approval = ({ id }: { id: string }) => {
             <Button
               type="button"
               size="md"
-              variant="secondary"
+              variant="tertiary"
               disabled={busy}
               onClick={() => decide(false)}
             >
@@ -142,7 +142,7 @@ export const Approval = ({ id }: { id: string }) => {
             <Button
               type="button"
               size="md"
-              variant="primary"
+              variant="secondary"
               disabled={busy || (!review.transaction && !accounts.length)}
               onClick={() => decide(true)}
             >
