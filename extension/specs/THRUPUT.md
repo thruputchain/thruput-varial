@@ -43,12 +43,29 @@ mode.
 | ----------------- | ----------------------------------------------------- | ---------------- |
 | Thruput Futurenet | `https://rpc.thruput.network`                         | All              |
 | Thruput Localnet  | `THRUPUT_LOCAL_RPC_URL`, else `http://127.0.0.1:9545` | Development only |
+| Custom networks   | Added by the user                                     | All              |
 
 The wallet pins each network's identity (its network hash). Every RPC client
-must prove the pinned hash before use. Futurenet can reset. When the hash no
-longer matches, the home screen asks the user to confirm the new network. Only
-then does the wallet save the new hash. Approvals and connections for the old
-identity end.
+must prove the pinned hash before use. Futurenet and local nodes can reset.
+When the hash no longer matches, the home screen asks the user to confirm the
+new network. Only then does the wallet save the new hash. Approvals and
+connections for the old identity end.
+
+**Custom networks.** Thruput settings → Network → **Custom network…** adds a
+network, for example a local node (**Use a local node** fills in
+`http://127.0.0.1:9545`):
+
+1. The user enters a name and an RPC URL. Remote RPCs must use HTTPS. Plain
+   HTTP is accepted only for `localhost` and `127.0.0.1`.
+2. Chrome asks for access to that host. The manifest lists custom RPC hosts as
+   `optional_host_permissions`, so a build has no access to them until the user
+   allows it.
+3. The wallet reads the network hash and shows it. The user confirms it.
+4. The wallet reads the hash again, and saves and selects the network only if
+   it did not change.
+
+A user can save up to 16 custom networks, and remove them in Thruput settings.
+If the selected network is removed, the wallet selects Futurenet.
 
 ### Tokens
 
@@ -125,7 +142,7 @@ Load `extension/build` at `chrome://extensions` with **Load unpacked**. Thruput
 mode does not need a Stellar backend. The placeholder URLs above turn off the
 Stellar features that need one.
 
-### Localnet
+### Local node
 
 Install the `thruput` CLI from
 [thruputchain/thruput-tools](https://github.com/thruputchain/thruput-tools)
@@ -135,7 +152,9 @@ and start a node:
 thruput node
 ```
 
-Development builds can use Localnet. To use another port, build with
+In any build, add it as a custom network: Thruput settings → Network →
+**Custom network…** → **Use a local node**. Development builds also have a
+built-in Localnet; to use another port for it, build with
 `THRUPUT_LOCAL_RPC_URL=http://127.0.0.1:<port>`.
 
 ### Tests

@@ -43,13 +43,13 @@ apps. Turn off one of them in `chrome://extensions` to choose which one answers.
 
 ## Use Thruput mode
 
-| Screen           | What it does                                                        |
-| ---------------- | ------------------------------------------------------------------- |
-| Home             | Your Thruput balance and tokens. Receive, Send and Get test tokens. |
-| Activity         | Transactions you sent, their status, and recent incoming transfers. |
-| Discover         | Example Thruput apps: swap, launchpad, voting, airdrop and counter. |
-| Wallets sheet    | Change account. The gear opens Thruput settings.                    |
-| Thruput settings | Network, connected apps, prototype account import.                  |
+| Screen           | What it does                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| Home             | Your Thruput balance and tokens. Receive, Send and Get test tokens.                             |
+| Activity         | Transactions you sent, their status, and recent incoming transfers.                             |
+| Discover         | Example Thruput apps: swap, launchpad, voting, airdrop and counter.                             |
+| Wallets sheet    | Change account. The gear opens Thruput settings.                                                |
+| Thruput settings | Network (also custom networks, such as a local node), connected apps, prototype account import. |
 
 Thruput apps find the wallet through the
 [Thruput wallet provider](https://docs.thruput.network/tools/wallet-provider/).
@@ -76,8 +76,8 @@ content-script code, build again and reload the extension.
   submission need the Varial backend. Set `INDEXER_URL` and `INDEXER_V2_URL` in
   `extension/.env`. With the placeholder URLs above, those Stellar features are
   off. Thruput mode does not use the backend.
-- **Localnet:** see
-  [Thruput mode: Develop](../extension/specs/THRUPUT.md#develop).
+- **Local node:** add it in Thruput settings → Network → **Custom network…**.
+  See [Thruput mode: Develop](../extension/specs/THRUPUT.md#develop).
 
 ### Tests
 

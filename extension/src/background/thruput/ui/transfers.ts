@@ -40,7 +40,10 @@ export const observe = async ({ message, value }: SessionRequest) => {
     (item) => item.hash === hash && item.networkHash === networkHash,
   );
   if (!record) throw new WalletProviderError(-32602, "Unknown transaction");
-  const client = await connectThruput(record);
+  const client = await connectThruput({
+    ...record,
+    customNetworks: value.data.customNetworks,
+  });
   let committed = record.blockHeight !== undefined;
   const receipt = await client
     .getTransactionReceipt({ transactionHash: hashFromBase58(hash) })

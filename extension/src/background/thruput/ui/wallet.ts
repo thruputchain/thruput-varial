@@ -1,12 +1,21 @@
 import {
   parseWalletIdentifier,
+  parseWalletNetworkHash,
   WalletProviderError,
 } from "@thruputchain/client/provider";
 
 import {
   IS_LOCALNET_AVAILABLE,
+  isCustomNetworkId,
+  isThruputNetworkId,
+  MAX_CUSTOM_NETWORK_NAME,
+  MAX_CUSTOM_NETWORKS,
+  parseThruputRpcUrl,
   THRUPUT_NETWORKS,
   ThruputNetwork,
+  thruputNetworkInfo,
+  type ThruputCustomNetwork,
+  type ThruputNetworkId,
 } from "thruput/networks";
 import type {
   ThruputState,
@@ -15,6 +24,7 @@ import type {
 } from "thruput/types";
 
 import { store } from "../context";
+import type { ThruputStorage } from "../storage";
 import { importThruputAccount } from "../importAccount";
 import {
   clearVerifiedThruputClients,
@@ -53,6 +63,7 @@ export const getState = ({ value }: SessionRequest): ThruputState => ({
   outgoing: value.vault.sessionKey ? value.data.outgoing : [],
   locked: !value.vault.sessionKey,
   selectedAccount: value.data.selectedAccounts?.[value.data.networkHash],
+  customNetworks: value.data.customNetworks ?? [],
 });
 
 export const selectAccount = async ({ message, value }: SessionRequest) => {
@@ -98,43 +109,145 @@ export const revokeSite = async ({ message }: SessionRequest) => {
   return null;
 };
 
-export const changeNetwork = async ({ message, value }: SessionRequest) => {
-  const network = requestText(message.network) as ThruputNetwork;
-  if (
-    !Object.values(ThruputNetwork).includes(network) ||
-    (network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE)
-  )
-    throw new WalletProviderError(-32602, "Unsupported network");
-  const { networkHash } = THRUPUT_NETWORKS[network];
+/** Where a network's pinned hash comes from. */
+const pinnedHash = (
+  network: ThruputNetworkId,
+  customNetworks: readonly ThruputCustomNetwork[],
+) => {
+  if (isCustomNetworkId(network))
+    return customNetworks.find((item) => item.id === network)?.networkHash;
+  if (network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE)
+    return undefined;
+  return THRUPUT_NETWORKS[network]?.networkHash;
+};
+
+/** Makes `network` the selected network. Old approvals and sessions end. */
+const selectNetwork = async (
+  network: ThruputNetworkId,
+  networkHash: string,
+  change: (next: ThruputStorage) => void = () => {},
+) => {
   clearVerifiedThruputClients();
-  await connectThruput({ network, networkHash });
-  await assertCurrent(value.epoch);
   invalidate();
   await store.update((next) => {
+    change(next);
     next.network = network;
     next.networkHash = networkHash;
     next.approvals = [];
   });
   await publish();
+};
+
+export const changeNetwork = async ({ message, value }: SessionRequest) => {
+  const network = requestText(message.network);
+  const customNetworks = value.data.customNetworks ?? [];
+  const networkHash = isThruputNetworkId(network)
+    ? pinnedHash(network, customNetworks)
+    : undefined;
+  if (!isThruputNetworkId(network) || !networkHash)
+    throw new WalletProviderError(-32602, "Unsupported network");
+  clearVerifiedThruputClients();
+  await connectThruput({ network, networkHash, customNetworks });
+  await assertCurrent(value.epoch);
+  await selectNetwork(network, networkHash);
   return null;
 };
 
 /**
- * Futurenet can reset. The user confirms before the wallet trusts the new
- * network identity. Approvals and connections for the old identity end.
+ * Futurenet and custom networks can reset. The user confirms before the
+ * wallet trusts the new network identity. Approvals and connections for the
+ * old identity end.
  */
 export const resetNetwork = async ({ value }: SessionRequest) => {
-  if (value.data.network !== ThruputNetwork.FUTURENET)
+  const { network } = value.data;
+  const info = thruputNetworkInfo(network, value.data.customNetworks);
+  if (
+    !info ||
+    !(network === ThruputNetwork.FUTURENET || isCustomNetworkId(network))
+  )
     throw new WalletProviderError(-32602, "Unsupported network");
-  const networkHash = await readThruputNetworkHash(value.data.network);
+  const networkHash = await readThruputNetworkHash(info.rpcUrl);
   await assertCurrent(value.epoch);
   if (networkHash === value.data.networkHash) return networkHash;
-  clearVerifiedThruputClients();
-  invalidate();
-  await store.update((next) => {
-    next.networkHash = networkHash;
-    next.approvals = [];
+  await selectNetwork(network, networkHash, (next) => {
+    const custom = next.customNetworks?.find((item) => item.id === network);
+    if (custom) custom.networkHash = networkHash;
   });
-  await publish();
   return networkHash;
+};
+
+const requireRpcUrl = (input: unknown) => {
+  const rpcUrl = parseThruputRpcUrl(requestText(input, 2048));
+  if (!rpcUrl) throw new WalletProviderError(-32602, "Invalid RPC URL");
+  return rpcUrl;
+};
+
+/**
+ * Reads the network hash of an RPC, so the user can confirm it. The popup
+ * gets the host permission first.
+ */
+export const probeNetwork = async ({ message }: SessionRequest) => {
+  const rpcUrl = requireRpcUrl(message.rpcUrl);
+  try {
+    return { rpcUrl, networkHash: await readThruputNetworkHash(rpcUrl) };
+  } catch (error) {
+    if (error instanceof WalletProviderError) throw error;
+    throw new WalletProviderError(4900, "Could not reach this RPC");
+  }
+};
+
+/**
+ * Adds a network with the hash that the user confirmed, and selects it. The
+ * RPC must still report that hash.
+ */
+export const addNetwork = async ({
+  message,
+  value,
+}: SessionRequest): Promise<ThruputCustomNetwork> => {
+  const name = requestText(message.name, MAX_CUSTOM_NETWORK_NAME).trim();
+  if (!name) throw new WalletProviderError(-32602, "Enter a network name");
+  const rpcUrl = requireRpcUrl(message.rpcUrl);
+  const confirmed = parseWalletNetworkHash(message.networkHash);
+  const existing = value.data.customNetworks ?? [];
+  if (existing.length >= MAX_CUSTOM_NETWORKS)
+    throw new WalletProviderError(-32602, "Network limit reached");
+  if (
+    existing.some((item) => item.rpcUrl === rpcUrl) ||
+    Object.values(THRUPUT_NETWORKS).some((item) => item.rpcUrl === rpcUrl)
+  )
+    throw new WalletProviderError(-32602, "Network already added");
+  if ((await readThruputNetworkHash(rpcUrl)) !== confirmed)
+    throw new WalletProviderError(4901, "Thruput network identity changed");
+  await assertCurrent(value.epoch);
+  const network: ThruputCustomNetwork = {
+    id: `custom:${crypto.randomUUID()}`,
+    name,
+    rpcUrl,
+    networkHash: confirmed,
+  };
+  await selectNetwork(network.id, network.networkHash, (next) => {
+    next.customNetworks = [...(next.customNetworks ?? []), network];
+  });
+  return network;
+};
+
+/** Removes a custom network. If it is selected, Futurenet is selected. */
+export const removeNetwork = async ({ message, value }: SessionRequest) => {
+  const id = requestText(message.network);
+  if (!value.data.customNetworks?.some((item) => item.id === id))
+    throw new WalletProviderError(-32602, "Unsupported network");
+  const remove = (next: ThruputStorage) => {
+    next.customNetworks = next.customNetworks?.filter((item) => item.id !== id);
+  };
+  if (value.data.network === id) {
+    const futurenet = THRUPUT_NETWORKS[ThruputNetwork.FUTURENET];
+    await selectNetwork(
+      ThruputNetwork.FUTURENET,
+      futurenet.networkHash,
+      remove,
+    );
+  } else {
+    await store.update(remove);
+  }
+  return null;
 };

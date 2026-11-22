@@ -5,8 +5,14 @@ import {
 } from "@thruputchain/client/provider";
 import {
   IS_LOCALNET_AVAILABLE,
+  isCustomNetworkId,
+  isThruputNetworkId,
+  MAX_CUSTOM_NETWORK_NAME,
+  MAX_CUSTOM_NETWORKS,
+  parseThruputRpcUrl,
   ThruputNetwork,
   THRUPUT_NETWORKS,
+  type ThruputCustomNetwork,
   type ThruputNetworkSelection,
   type ThruputToken,
 } from "thruput/networks";
@@ -28,7 +34,34 @@ export interface ThruputStorage extends ThruputNetworkSelection {
   selectedAccounts?: Record<string, string>;
   /** Absent or false: the wallet opens on Stellar. */
   thruputMode?: boolean;
+  /** Networks that the user added, for example a local node. */
+  customNetworks?: ThruputCustomNetwork[];
 }
+
+// Records from before Futurenet can still name the old Devnet.
+const isStoredNetwork = (network: unknown) =>
+  isThruputNetworkId(network) || network === "devnet";
+
+const validateCustomNetworks = (networks: unknown) => {
+  if (
+    !Array.isArray(networks) ||
+    networks.length > MAX_CUSTOM_NETWORKS ||
+    new Set(networks.map((item) => item?.id)).size !== networks.length
+  )
+    throw new Error("Thruput custom networks are damaged");
+  for (const item of networks) {
+    if (
+      !isCustomNetworkId(item?.id) ||
+      typeof item.name !== "string" ||
+      item.name.length < 1 ||
+      item.name.length > MAX_CUSTOM_NETWORK_NAME ||
+      typeof item.rpcUrl !== "string" ||
+      parseThruputRpcUrl(item.rpcUrl) !== item.rpcUrl
+    )
+      throw new Error("Thruput custom networks are damaged");
+    parseWalletNetworkHash(item.networkHash);
+  }
+};
 
 export const defaultThruputStorage = (): ThruputStorage => ({
   version: 2,
@@ -50,8 +83,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   const data = input as ThruputStorage;
   if (
     data.version !== 2 ||
-    (!Object.values(ThruputNetwork).includes(data.network) &&
-      (data.network as string) !== "devnet") ||
+    !isStoredNetwork(data.network) ||
     !Array.isArray(data.approvals) ||
     !Array.isArray(data.outgoing) ||
     !data.tokens ||
@@ -66,6 +98,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   parseWalletNetworkHash(data.networkHash);
   if (data.thruputMode !== undefined && typeof data.thruputMode !== "boolean")
     throw new Error("Thruput mode setting is damaged");
+  if (data.customNetworks !== undefined)
+    validateCustomNetworks(data.customNetworks);
   if (data.selectedAccounts !== undefined) {
     if (
       !data.selectedAccounts ||
@@ -100,8 +134,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     parseWalletIdentifier(item.account);
     parseWalletNetworkHash(item.networkHash);
     if (
-      (!Object.values(ThruputNetwork).includes(item.network) &&
-        (item.network as string) !== "devnet") ||
+      !isStoredNetwork(item.network) ||
       !Object.values(ThruputOutcome).includes(item.outcome) ||
       !Number.isSafeInteger(item.createdAt) ||
       item.createdAt < 0 ||
@@ -147,6 +180,9 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   if (
     (migrated.network as string) === "devnet" ||
     (migrated.network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE) ||
+    // The selected custom network was removed.
+    (isCustomNetworkId(migrated.network) &&
+      !migrated.customNetworks?.some((item) => item.id === migrated.network)) ||
     (migrated.network === ThruputNetwork.FUTURENET &&
       migrated.networkHash === "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J")
   ) {
