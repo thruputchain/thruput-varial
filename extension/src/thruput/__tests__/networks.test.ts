@@ -51,7 +51,6 @@ describe("custom Thruput networks", () => {
       name: "Local",
       rpcUrl: "http://127.0.0.1:9545",
       explorerUrl: null,
-      tokens: [],
     });
     expect(thruputNetworkInfo(id)).toBeUndefined();
   });

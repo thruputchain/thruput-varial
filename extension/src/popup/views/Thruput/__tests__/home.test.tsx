@@ -43,7 +43,11 @@ const account = {
   nonce: "0",
 };
 const recipient = toBase58(bytes(0x56));
-const knownToken = THRUPUT_NETWORKS.futurenet.tokens[0];
+const userToken = {
+  address: toBase58(bytes(0x66)),
+  symbol: "MINE",
+  decimals: 6,
+};
 const wallet: ThruputState = {
   accounts: [account],
   network: ThruputNetwork.FUTURENET,
@@ -92,7 +96,7 @@ beforeEach(() => {
   walletState = wallet;
   portfolio = async () => [
     { ...HOG_TOKEN, balance: "125000000" },
-    { ...knownToken, balance: "0" },
+    { ...userToken, balance: "0", manual: true },
   ];
   jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
@@ -140,7 +144,7 @@ describe("Thruput mode", () => {
 });
 
 describe("Thruput home", () => {
-  it("shows the native balance and hides known tokens with a zero balance", async () => {
+  it("shows the native balance and every token the user added, also at zero", async () => {
     mount();
     await waitFor(() =>
       expect(
@@ -148,9 +152,8 @@ describe("Thruput home", () => {
       ).toHaveTextContent("12.5"),
     );
     expect(screen.getByText("Thruput tokens")).toBeInTheDocument();
-    expect(screen.queryByText(knownToken.symbol)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show zero balances" }));
-    expect(screen.getByText(knownToken.symbol)).toBeInTheDocument();
+    expect(screen.getByText(userToken.symbol)).toBeInTheDocument();
+    expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
   });
 
   it("routes a fresh installation to onboarding before it requests balances", async () => {
