@@ -9,12 +9,14 @@ import { errorText } from "./helpers";
 
 /**
  * Shown when the RPC reports a network identity that does not match the saved
- * one. Futurenet resets from time to time. The user must confirm before the
- * wallet trusts the new identity.
+ * one. Futurenet and local nodes reset from time to time. The user must
+ * confirm before the wallet trusts the new identity.
  */
 export const NetworkResetNotice = ({
+  networkName,
   onReset,
 }: {
+  networkName: string;
   onReset: () => Promise<void>;
 }) => {
   const { t } = useTranslation();
@@ -36,7 +38,10 @@ export const NetworkResetNotice = ({
 
   return (
     <div data-testid="thruput-network-reset">
-      <Notification variant="warning" title={t("Futurenet was reset")}>
+      <Notification
+        variant="warning"
+        title={t("{{network}} was reset", { network: networkName })}
+      >
         <p>
           {t(
             "The network has a new identity. Use the new network to continue. Your connected apps must connect again.",

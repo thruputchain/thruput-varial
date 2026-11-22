@@ -35,6 +35,7 @@ import {
   errorText,
   formatBalance,
   NETWORK_CHANGED_CODE,
+  networkLabel,
   tokenBadge,
   tokenLabel,
 } from "./helpers";
@@ -164,6 +165,11 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
         <div className="ThruputHome">
           {isNetworkReset ? (
             <NetworkResetNotice
+              networkName={networkLabel(
+                t,
+                wallet.network,
+                wallet.customNetworks,
+              )}
               onReset={async () => {
                 await dispatch(loadThruputWallet());
               }}

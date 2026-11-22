@@ -20,6 +20,14 @@ const THRUPUT_ICONS = Object.fromEntries(
   ]),
 );
 
+// Custom Thruput networks: Chrome asks for one host when the user adds it.
+// Plain HTTP is for a node on this computer only.
+const CUSTOM_RPC_HOSTS = [
+  "https://*/*",
+  "http://127.0.0.1/*",
+  "http://localhost/*",
+];
+
 const applyThruputManifest = (manifest, env) => {
   const {
     browser_specific_settings: _firefoxOnly,
@@ -40,6 +48,7 @@ const applyThruputManifest = (manifest, env) => {
     content_scripts: [THRUPUT_INPAGE_SCRIPT, ...contentScripts],
     permissions: [...new Set([...permissions, "webNavigation"])],
     host_permissions: hostPermissions,
+    optional_host_permissions: CUSTOM_RPC_HOSTS,
   };
 };
 
