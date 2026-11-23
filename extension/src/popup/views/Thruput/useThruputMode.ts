@@ -29,7 +29,7 @@ export const useThruputMode = () => {
       if (status === ActionStatus.IDLE) dispatch(loadThruputMode());
       else if (status !== ActionStatus.PENDING)
         // The last known mode stays if the read fails.
-        thruputRequest<boolean>(ThruputUiAction.MODE)
+        thruputRequest(ThruputUiAction.MODE)
           .then((isEnabled) => dispatch(thruputModeRefreshed(isEnabled)))
           .catch(() => {});
     };

@@ -1,6 +1,8 @@
 import browser from "webextension-polyfill";
 import { WalletProviderError } from "@thruputchain/client/provider";
 
+import { DEV_SERVER, DEV_SERVER_URL } from "@shared/constants/services";
+
 export type ThruputSender = browser.Runtime.MessageSender & {
   documentId?: string;
   origin?: string;
@@ -27,13 +29,20 @@ export const requireThruputOrigin = (sender: ThruputSender): string => {
   return url.origin;
 };
 
+/**
+ * Only the wallet's own pages can send Thruput actions. In development, the
+ * webpack dev server popup also counts, with the same rule that upstream's
+ * popup message listener uses.
+ */
 export const requireThruputUi = (sender: ThruputSender) => {
-  if (
-    sender.id !== browser.runtime.id ||
-    !sender.url ||
-    !sender.url.startsWith(browser.runtime.getURL("index.html")) ||
-    new URL(sender.url).pathname !== "/index.html"
-  )
+  if (sender.id !== browser.runtime.id || !sender.url)
+    throw new WalletProviderError(4100, "Trusted wallet UI required");
+  const isWalletPage =
+    sender.url.startsWith(browser.runtime.getURL("index.html")) &&
+    new URL(sender.url).pathname === "/index.html";
+  const isDevServer =
+    !!DEV_SERVER && !!DEV_SERVER_URL && sender.url.startsWith(DEV_SERVER_URL);
+  if (!isWalletPage && !isDevServer)
     throw new WalletProviderError(4100, "Trusted wallet UI required");
 };
 

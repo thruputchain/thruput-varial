@@ -71,12 +71,47 @@ export const readThruputNetworkHash = async (network: ThruputNetwork) => {
 };
 
 /** Never learn a new signing identity implicitly from an RPC response. */
-export const connectThruput = async (selection: ThruputNetworkSelection) => {
+const connectVerified = async (selection: ThruputNetworkSelection) => {
   const client = await createCompatibleClient(selection.network);
   const identity = await client.getNetworkInfo({});
   if (toBase58(identity.networkHash) !== selection.networkHash) {
     throw new WalletProviderError(4901, "Thruput network identity changed");
   }
+  return client;
+};
+
+type VerifiedClient = Awaited<ReturnType<typeof connectVerified>>;
+
+// The wallet checks the RPC version and network identity again after this
+// time, so it finds a network reset quickly.
+const VERIFIED_CLIENT_TTL_MS = 30_000;
+const verifiedClients = new Map<
+  string,
+  { client: Promise<VerifiedClient>; expiresAt: number }
+>();
+
+/** Forgets verified clients, for example after a network change. */
+export const clearVerifiedThruputClients = () => verifiedClients.clear();
+
+/**
+ * Returns a client for the selected network, after the RPC proves the pinned
+ * network identity. Reuses a verified client for a short time.
+ */
+export const connectThruput = (
+  selection: ThruputNetworkSelection,
+): Promise<VerifiedClient> => {
+  const key = JSON.stringify([selection.network, selection.networkHash]);
+  const cached = verifiedClients.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.client;
+  const client = connectVerified(selection);
+  verifiedClients.set(key, {
+    client,
+    expiresAt: Date.now() + VERIFIED_CLIENT_TTL_MS,
+  });
+  client.catch(() => {
+    if (verifiedClients.get(key)?.client === client)
+      verifiedClients.delete(key);
+  });
   return client;
 };
 

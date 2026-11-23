@@ -1,3 +1,5 @@
+import { FUTURENET_RPC_URL } from "@thruputchain/client";
+
 export enum ThruputNetwork {
   FUTURENET = "futurenet",
   LOCALNET = "localnet",
@@ -75,7 +77,7 @@ const FUTURENET_TOKENS: readonly ThruputToken[] = [
 export const THRUPUT_NETWORKS = {
   [ThruputNetwork.FUTURENET]: {
     name: "Thruput Futurenet",
-    rpcUrl: "https://rpc.thruput.network",
+    rpcUrl: FUTURENET_RPC_URL,
     networkHash: "DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT",
     explorerUrl: "https://explorer.thruput.network",
     faucetUrl: "https://faucet.thruput.network",
