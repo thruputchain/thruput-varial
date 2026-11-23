@@ -70,6 +70,11 @@ other conflicts need a person.
 Then run `yarn test:ci`, `yarn build:extension` and `yarn test:e2e`, and open a
 pull request.
 
+Merge a sync pull request with **Create a merge commit**. Do not squash or
+rebase it. Only a merge commit records that `main` contains upstream's commits.
+Without it, the next sync compares from the old merge base, and every conflict
+that was already resolved comes back. Squash all other pull requests.
+
 Notes:
 
 - Commit a merge with `--no-verify`. The pre-commit hook runs Prettier on all
