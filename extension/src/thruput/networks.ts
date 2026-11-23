@@ -99,49 +99,6 @@ export const HOG_TOKEN: ThruputToken = {
   decimals: 7,
 };
 
-/**
- * Test tokens that the Thruput example apps deploy on Futurenet. Their
- * addresses do not change when Futurenet resets. The wallet shows a known
- * token only when the account holds it.
- */
-const FUTURENET_TOKENS: readonly ThruputToken[] = [
-  {
-    address: "BTrXCY8gpWRLDTa7WddV9xpGHWoFCDNXqMSptdLYMeyC",
-    symbol: "tUSDC",
-    decimals: 6,
-  },
-  {
-    address: "Hmg75eDELx9bza3tKcjNbPn4uryWVp5P5fX5gQMK6dwN",
-    symbol: "tUSDT",
-    decimals: 6,
-  },
-  {
-    address: "v9cCu48r8RUmMAP9JWW4nNXFvV3rRMuNxNuzY9MShsF",
-    symbol: "tEURC",
-    decimals: 6,
-  },
-  {
-    address: "HmSYvxrTDZxkDRjaJryDAU1BKnB7mBugdxdCWrLmjQ2V",
-    symbol: "tXLM",
-    decimals: 7,
-  },
-  {
-    address: "9cjQap5qbQkVCwfA1vdH5sgmi6Uq5T4HbFtSe1wy7282",
-    symbol: "tBTC",
-    decimals: 8,
-  },
-  {
-    address: "4LvdpcmyZabP3W9U9ym4RVTWM3E8m4dc4uNC6dzxoLBN",
-    symbol: "tETH",
-    decimals: 8,
-  },
-  {
-    address: "FpxLH33EQeax6Hzj2j9VTMNxB2nXfUCRb8yHBUWsrsv2",
-    symbol: "tXAUM",
-    decimals: 8,
-  },
-];
-
 export const THRUPUT_NETWORKS = {
   [ThruputNetwork.FUTURENET]: {
     name: "Thruput Futurenet",
@@ -149,7 +106,6 @@ export const THRUPUT_NETWORKS = {
     networkHash: "DFizVugYrvktaiKivvCx2P1ApArLuyYmH6vN3HN7FcNT",
     explorerUrl: "https://explorer.thruput.network",
     faucetUrl: "https://faucet.thruput.network",
-    tokens: FUTURENET_TOKENS,
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
@@ -157,7 +113,6 @@ export const THRUPUT_NETWORKS = {
     networkHash: "11111111111111111111111111111111",
     explorerUrl: null,
     faucetUrl: null,
-    tokens: [] as readonly ThruputToken[],
   },
 } as const;
 
@@ -169,7 +124,6 @@ export interface ThruputNetworkInfo {
   rpcUrl: string;
   explorerUrl: string | null;
   faucetUrl: string | null;
-  tokens: readonly ThruputToken[];
 }
 
 /** The details of a built-in or custom network, or undefined if unknown. */
@@ -185,7 +139,6 @@ export const thruputNetworkInfo = (
         rpcUrl: custom.rpcUrl,
         explorerUrl: null,
         faucetUrl: null,
-        tokens: [],
       }
     : undefined;
 };
