@@ -29,6 +29,9 @@ Thank you for your interest in Thruput Varial.
 5. For a UI change, add screenshots in light and dark mode.
 6. Put all text that users see through `t()`. The pre-commit hook updates the
    translation files. Add the Portuguese text for new keys.
+7. Maintainers squash pull requests when they merge them. Upstream sync pull
+   requests are the exception: merge them with a merge commit. See
+   [FORK.md](../FORK.md#sync-with-upstream).
 
 ## Security-sensitive code
 
