@@ -72,14 +72,11 @@ export const ThruputActivity = ({
       setIsLoading(true);
       setError("");
       try {
-        const page = await thruputRequest<ThruputHistoryPage>(
-          ThruputUiAction.HISTORY,
-          {
-            account: account.address,
-            networkHash: wallet.networkHash,
-            ...(previous ? { cursors: previous.cursors } : {}),
-          },
-        );
+        const page = await thruputRequest(ThruputUiAction.HISTORY, {
+          account: account.address,
+          networkHash: wallet.networkHash,
+          ...(previous ? { cursors: previous.cursors } : {}),
+        });
         setHistory({
           ...page,
           rows: mergeThruputHistory(previous?.rows ?? [], page.rows),

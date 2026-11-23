@@ -103,7 +103,7 @@ beforeEach(() => {
       case ThruputUiAction.MODE:
         return thruputMode;
       case ThruputUiAction.SET_MODE:
-        thruputMode = input?.enabled === true;
+        thruputMode = (input as { enabled?: boolean })?.enabled === true;
         return thruputMode;
       case ThruputUiAction.STATE:
         return walletState;

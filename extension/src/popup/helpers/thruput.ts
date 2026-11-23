@@ -1,6 +1,10 @@
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
-import { ThruputUiAction } from "thruput/types";
+import {
+  ThruputUiAction,
+  type ThruputUiInput,
+  type ThruputUiResult,
+} from "thruput/types";
 
 /** An error from the Thruput background service, with its provider code. */
 export class ThruputRequestError extends Error {
@@ -13,15 +17,19 @@ export class ThruputRequestError extends Error {
   }
 }
 
-export const thruputRequest = async <T>(
-  action: ThruputUiAction,
-  input: Record<string, unknown> = {},
-): Promise<T> => {
+type InputArgs<A extends ThruputUiAction> =
+  ThruputUiInput<A> extends Record<string, never> ? [] : [ThruputUiInput<A>];
+
+/** Sends one typed Thruput action to the background service. */
+export const thruputRequest = async <A extends ThruputUiAction>(
+  action: A,
+  ...[input]: InputArgs<A>
+): Promise<ThruputUiResult<A>> => {
   const response = await sendMessageToBackground<{
-    result?: T;
+    result?: ThruputUiResult<A>;
     error?: { code: number; message: string };
   }>({
-    ...input,
+    ...(input ?? {}),
     type: SERVICE_TYPES.THRUPUT_UI,
     activePublicKey: null,
     action,
@@ -29,5 +37,5 @@ export const thruputRequest = async <T>(
   if (!response) throw new ThruputRequestError(-32603, "Wallet disconnected");
   if (response.error)
     throw new ThruputRequestError(response.error.code, response.error.message);
-  return response.result as T;
+  return response.result as ThruputUiResult<A>;
 };

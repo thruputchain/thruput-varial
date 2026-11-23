@@ -42,17 +42,17 @@ const initialState: ThruputSliceState = {
 
 export const loadThruputMode = createAsyncThunk<boolean>(
   "thruput/loadMode",
-  () => thruputRequest<boolean>(ThruputUiAction.MODE),
+  () => thruputRequest(ThruputUiAction.MODE),
 );
 
 export const saveThruputMode = createAsyncThunk<boolean, boolean>(
   "thruput/saveMode",
-  (enabled) => thruputRequest<boolean>(ThruputUiAction.SET_MODE, { enabled }),
+  (enabled) => thruputRequest(ThruputUiAction.SET_MODE, { enabled }),
 );
 
 export const loadThruputWallet = createAsyncThunk<ThruputState>(
   "thruput/loadWallet",
-  () => thruputRequest<ThruputState>(ThruputUiAction.STATE),
+  () => thruputRequest(ThruputUiAction.STATE),
 );
 
 export const loadThruputBalances = createAsyncThunk<
@@ -61,7 +61,7 @@ export const loadThruputBalances = createAsyncThunk<
   { rejectValue: unknown }
 >("thruput/loadBalances", async (account, { rejectWithValue }) => {
   try {
-    return await thruputRequest<ThruputBalance[]>(ThruputUiAction.PORTFOLIO, {
+    return await thruputRequest(ThruputUiAction.PORTFOLIO, {
       account,
     });
   } catch (error) {
