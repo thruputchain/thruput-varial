@@ -9,7 +9,6 @@ const webpack = require("webpack");
 
 const { DEFAULT_STATS } = require("../config/webpack");
 const packageJson = require("./package.json");
-const localSwapConfig = require("./webpack/thruput-swap-config");
 const {
   isDevelopmentBuild,
   transformManifest,
@@ -211,7 +210,6 @@ const commonConfig = (
           ? process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545"
           : "",
       ),
-      THRUPUT_SWAP_DEPLOYMENT: JSON.stringify(localSwapConfig(env)),
       EXPERIMENTAL: env.EXPERIMENTAL,
       AMPLITUDE_KEY: JSON.stringify(env.AMPLITUDE_KEY),
       AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY: JSON.stringify(

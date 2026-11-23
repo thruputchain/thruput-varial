@@ -1,88 +1,95 @@
 import React from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Route, Routes, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { APPLICATION_STATE } from "@shared/constants/applicationState";
+
 import { View } from "popup/basics/layout/View";
-import { ROUTES } from "popup/constants/routes";
-import { navigateTo } from "popup/helpers/navigate";
-import { useThruputState } from "./useThruputState";
+
+import { ThruputActivity } from "./Activity";
+import { ThruputAddToken } from "./AddToken";
 import { Approval } from "./Approval";
-import { Dashboard } from "./Dashboard";
-import { ThruputModePill } from "./ModePill";
+import { ThruputDiscover } from "./Discover";
+import { ThruputGate } from "./Gate";
+import { ThruputHome } from "./Home";
+import { ThruputReceive } from "./Receive";
+import { ThruputSend } from "./Send";
+import { ThruputSettings } from "./Settings";
+
 import "./styles.scss";
 
-export const Thruput = () => {
+/** The home screen in Thruput mode. */
+export const ThruputHomeRoute = () => (
+  <ThruputGate>{(props) => <ThruputHome {...props} />}</ThruputGate>
+);
+
+const ThruputApproval = ({ id }: { id: string }) => {
   const { t } = useTranslation();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { state, error, refresh, applicationState } = useThruputState();
-  const approval = new URLSearchParams(location.search).get("approval");
-  if (applicationState === APPLICATION_STATE.APPLICATION_STARTED) {
-    return <Navigate to={ROUTES.welcome} replace />;
-  }
-  if (
-    applicationState === APPLICATION_STATE.PASSWORD_CREATED ||
-    applicationState === APPLICATION_STATE.MNEMONIC_PHRASE_FAILED
-  ) {
-    return (
-      <Navigate
-        to={`${ROUTES.accountCreator}?isRestartingOnboarding=true`}
-        replace
-      />
-    );
-  }
-  if (applicationState && state?.locked) {
-    return (
-      <Navigate
-        to={`${ROUTES.unlockAccount}${location.search}`}
-        state={{ from: location }}
-        replace
-      />
-    );
-  }
-  const account =
-    state?.accounts.find((item) => item.address === state.selectedAccount) ||
-    state?.accounts[0];
-  if (applicationState && state && account && !approval) {
-    return (
-      <Dashboard
-        key={`${state.networkHash}:${account.address}`}
-        state={state}
-        account={account}
-        refresh={refresh}
-      />
-    );
-  }
   return (
-    <>
-      <View.AppHeader
-        pageTitle={t("Thruput")}
-        rightContent={!approval ? <ThruputModePill /> : undefined}
+    <ThruputGate>
+      {() => (
+        <>
+          <View.AppHeader pageTitle={t("Thruput")} />
+          <View.Content>
+            <Approval key={id} id={id} />
+          </View.Content>
+        </>
+      )}
+    </ThruputGate>
+  );
+};
+
+/** All Thruput screens, under /thruput. Approval windows use ?approval=. */
+export const Thruput = () => {
+  const [searchParams] = useSearchParams();
+  const approval = searchParams.get("approval");
+  if (approval) return <ThruputApproval id={approval} />;
+
+  return (
+    <Routes>
+      <Route index element={<ThruputHomeRoute />} />
+      <Route
+        path="send"
+        element={
+          <ThruputGate>{(props) => <ThruputSend {...props} />}</ThruputGate>
+        }
       />
-      <View.Content>
-        {error ? (
-          <p role="alert">{t("Thruput wallet data could not be loaded.")}</p>
-        ) : !state || !applicationState ? (
-          <p role="status">{t("Loading wallet…")}</p>
-        ) : approval ? (
-          <Approval key={approval} id={approval} />
-        ) : (
-          <div className="Thruput">
-            <h1>{t("Add a software account")}</h1>
-            <p>
-              {t(
-                "Thruput uses your software account keys. Hardware signing is not supported yet.",
-              )}
-            </p>
-            <button
-              type="button"
-              onClick={() => navigateTo(ROUTES.addAccount, navigate)}
-            >
-              {t("Add wallet")}
-            </button>
-          </div>
-        )}
-      </View.Content>
-    </>
+      <Route
+        path="receive"
+        element={
+          <ThruputGate>{(props) => <ThruputReceive {...props} />}</ThruputGate>
+        }
+      />
+      <Route
+        path="activity"
+        element={
+          <ThruputGate>
+            {(props) => (
+              // A new account or network starts with an empty history.
+              <ThruputActivity
+                key={`${props.account.address}:${props.wallet.networkHash}`}
+                {...props}
+              />
+            )}
+          </ThruputGate>
+        }
+      />
+      <Route
+        path="add-token"
+        element={
+          <ThruputGate>{(props) => <ThruputAddToken {...props} />}</ThruputGate>
+        }
+      />
+      <Route
+        path="settings"
+        element={
+          <ThruputGate>{(props) => <ThruputSettings {...props} />}</ThruputGate>
+        }
+      />
+      <Route
+        path="discover"
+        element={
+          <ThruputGate>{(props) => <ThruputDiscover {...props} />}</ThruputGate>
+        }
+      />
+    </Routes>
   );
 };

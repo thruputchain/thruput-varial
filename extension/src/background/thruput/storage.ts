@@ -15,8 +15,6 @@ import {
   type ThruputApproval,
   type ThruputOutgoing,
 } from "thruput/types";
-import type { SwapRecord } from "thruput/swap/types";
-import { validateSwapRecord } from "thruput/swap/record";
 import type { ThruputFunding } from "./funding";
 
 export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
@@ -24,12 +22,10 @@ export const THRUPUT_STORAGE_KEY = "thruputWallet.v2";
 export interface ThruputStorage extends ThruputNetworkSelection {
   version: 2;
   tokens: Record<string, ThruputToken[]>;
-  discoveredTokens?: Record<string, ThruputToken[]>;
   approvals: ThruputApproval[];
   outgoing: ThruputOutgoing[];
   airdrops: Record<string, ThruputFunding>;
   selectedAccounts?: Record<string, string>;
-  swaps?: SwapRecord[];
   /** Absent or false: the wallet opens on Stellar. */
   thruputMode?: boolean;
 }
@@ -43,7 +39,6 @@ export const defaultThruputStorage = (): ThruputStorage => ({
   outgoing: [],
   airdrops: {},
   selectedAccounts: {},
-  swaps: [],
 });
 
 /** Corrupt recovery data is preserved on disk and blocks mutation. */
@@ -71,15 +66,6 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
   parseWalletNetworkHash(data.networkHash);
   if (data.thruputMode !== undefined && typeof data.thruputMode !== "boolean")
     throw new Error("Thruput mode setting is damaged");
-  if (data.swaps !== undefined) {
-    if (
-      !Array.isArray(data.swaps) ||
-      data.swaps.length > 128 ||
-      new Set(data.swaps.map((record) => record.id)).size !== data.swaps.length
-    )
-      throw new Error("Swap recovery data is damaged");
-    data.swaps.forEach(validateSwapRecord);
-  }
   if (data.selectedAccounts !== undefined) {
     if (
       !data.selectedAccounts ||
@@ -92,17 +78,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       parseWalletIdentifier(account);
     }
   }
-  if (
-    data.discoveredTokens !== undefined &&
-    (!data.discoveredTokens ||
-      typeof data.discoveredTokens !== "object" ||
-      Array.isArray(data.discoveredTokens))
-  )
-    throw new Error("Thruput token storage is damaged");
-  for (const [network, tokens] of [
-    ...Object.entries(data.tokens),
-    ...Object.entries(data.discoveredTokens || {}),
-  ]) {
+  for (const [network, tokens] of Object.entries(data.tokens)) {
     parseWalletNetworkHash(network);
     if (!Array.isArray(tokens))
       throw new Error("Thruput token storage is damaged");
@@ -164,6 +140,10 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       throw new Error("Thruput funding recovery data is damaged");
   }
   const migrated = structuredClone(data);
+  // Swap records and pool-discovered tokens came from the removed swap feature.
+  const legacy = migrated as ThruputStorage & Record<string, unknown>;
+  delete legacy.swaps;
+  delete legacy.discoveredTokens;
   if (
     (migrated.network as string) === "devnet" ||
     (migrated.network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE) ||
