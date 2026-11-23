@@ -49,7 +49,9 @@ The wallet pins each network's identity (its network hash). Every RPC client
 must prove the pinned hash before use. Futurenet and local nodes can reset.
 When the hash no longer matches, the home screen asks the user to confirm the
 new network. Only then does the wallet save the new hash. Approvals and
-connections for the old identity end.
+connections for the old identity end. The user can switch to Futurenet or a
+custom network that has reset: the wallet selects it with the old hash, and
+every request fails until the user confirms the reset.
 
 **Custom networks.** Thruput settings → Network → **Custom network…** adds a
 network, for example a local node (**Use a local node** fills in
