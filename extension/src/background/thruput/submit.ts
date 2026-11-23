@@ -94,6 +94,8 @@ export const submit = async (
   if (isPage) await requireLiveThruputDocument(sender);
   if (currentEpoch() !== value.epoch)
     throw new WalletProviderError(4100, "Wallet session changed");
+  // Revoke does not change the epoch. Check the grant after the last await.
+  assertGrant(origin, params.account, value);
   try {
     await submitThruputTransaction(client, store, approved);
     return { hash: approved.hash };

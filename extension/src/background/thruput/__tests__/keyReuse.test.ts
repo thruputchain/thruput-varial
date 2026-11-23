@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { execFileSync } from "node:child_process";
 import { Keypair } from "stellar-sdk";
 import {
   createPubkeyAccount,
@@ -35,45 +34,96 @@ import { ed25519SignerEntry } from "../signer";
 const background = join(__dirname, "../..");
 
 /**
- * Every call to `.sign(` in the background, and what it signs. A new call
- * fails this test until someone checks it and adds it here.
+ * Every signing call in the background, and what it signs. A new call fails
+ * this test until someone checks it and updates the count here.
  */
-const REVIEWED_SIGN_CALLS: Record<string, string> = {
-  "helpers/migration.ts": "Stellar transactions: the 32-byte transaction hash",
-  "messageListener/handlers/migrateAccounts.ts":
-    "Stellar transactions: the 32-byte transaction hash",
-  "messageListener/handlers/signAuthEntry.ts":
-    "Soroban auth entries: Sdk.hash(entry), 32 bytes",
-  "messageListener/handlers/signBlob.ts":
-    "SEP-53 messages: encodeSep53Message, a 32-byte hash",
-  "messageListener/handlers/signFreighterTransaction.ts":
-    "Stellar transactions: the 32-byte transaction hash",
-  "messageListener/handlers/signTransaction.ts":
-    "Stellar transactions: the 32-byte transaction hash",
-  "thruput/signer.ts": "Thruput transactions: a domain-separated preimage",
+const REVIEWED_SIGN_CALLS: Record<string, { count: number; signs: string }> = {
+  "helpers/migration.ts": {
+    count: 3,
+    signs: "Stellar transactions: the 32-byte transaction hash",
+  },
+  "messageListener/handlers/migrateAccounts.ts": {
+    count: 2,
+    signs: "Stellar transactions: the 32-byte transaction hash",
+  },
+  "messageListener/handlers/signAuthEntry.ts": {
+    count: 1,
+    signs: "Soroban auth entries: Sdk.hash(entry), 32 bytes",
+  },
+  "messageListener/handlers/signBlob.ts": {
+    count: 1,
+    signs: "SEP-53 messages: encodeSep53Message, a 32-byte hash",
+  },
+  "messageListener/handlers/signFreighterTransaction.ts": {
+    count: 1,
+    signs: "Stellar transactions: the 32-byte transaction hash",
+  },
+  "messageListener/handlers/signTransaction.ts": {
+    count: 1,
+    signs: "Stellar transactions: the 32-byte transaction hash",
+  },
+  "thruput/signer.ts": {
+    count: 1,
+    signs: "Thruput transactions: a domain-separated preimage",
+  },
 };
 
-const signCallFiles = () =>
-  execFileSync("grep", ["-rlE", "\\.sign\\(", background], {
-    encoding: "utf8",
-  })
-    .trim()
-    .split("\n")
-    .map((file) => relative(background, file))
-    .filter((file) => !file.includes("__tests__"))
-    .sort();
+/** Method calls and property reads that can sign with an Ed25519 key. */
+const SIGN_CALL =
+  /\.(?:sign|signDecorated|signPayloadDecorated)\b|\bsign\.detached\b|\[\s*["'`]sign\w*["'`]\s*\]|\{[^}]*\bsign\b[^}]*\}\s*=/g;
+
+const withoutComments = (source: string) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+const sourceFiles = (directory: string): string[] =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory())
+      return entry.name === "__tests__" ? [] : sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+
+const signCalls = () => {
+  const counts: Record<string, number> = {};
+  for (const file of sourceFiles(background)) {
+    const count =
+      withoutComments(readFileSync(file, "utf8")).match(SIGN_CALL)?.length ?? 0;
+    if (count > 0) counts[relative(background, file)] = count;
+  }
+  return counts;
+};
 
 describe("Ed25519 key reuse across Stellar and Thruput", () => {
   it("has no unreviewed signing call in the background", () => {
-    expect(signCallFiles()).toEqual(Object.keys(REVIEWED_SIGN_CALLS).sort());
+    expect(signCalls()).toEqual(
+      Object.fromEntries(
+        Object.entries(REVIEWED_SIGN_CALLS).map(([file, { count }]) => [
+          file,
+          count,
+        ]),
+      ),
+    );
+  });
+
+  it("finds other ways to sign", () => {
+    for (const call of [
+      "key.signDecorated(data)",
+      "key.signPayloadDecorated(data)",
+      "nacl.sign.detached(data, secret)",
+      'key["sign"](data)',
+      "const { sign } = key;",
+    ])
+      expect(call.match(SIGN_CALL)).toHaveLength(1);
   });
 
   it("signs a 32-byte hash for SEP-53 messages", () => {
     expect(encodeSep53Message("any message")).toHaveLength(32);
     expect(
-      readFileSync(
-        join(background, "messageListener/handlers/signBlob.ts"),
-        "utf8",
+      withoutComments(
+        readFileSync(
+          join(background, "messageListener/handlers/signBlob.ts"),
+          "utf8",
+        ),
       ),
     ).toContain("sign(signPayload)");
   });

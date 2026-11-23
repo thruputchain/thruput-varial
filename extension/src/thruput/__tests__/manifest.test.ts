@@ -36,6 +36,12 @@ describe("Thruput manifest override", () => {
     ).toEqual(["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]);
   });
 
+  it("keeps only the service worker, which Chrome 120 needs", () => {
+    expect(applyThruputManifest(upstream, {}).background).toEqual({
+      service_worker: upstream.background.service_worker,
+    });
+  });
+
   it("removes the upstream Firefox identity because the build is Chrome only", () => {
     expect(
       applyThruputManifest(upstream, {}).browser_specific_settings,
@@ -60,6 +66,8 @@ describe("Thruput manifest override", () => {
       transformManifest({})(Buffer.from(JSON.stringify(upstream))),
     );
     expect(output.version).toBe(upstream.version);
-    expect(output.background).toEqual(upstream.background);
+    expect(output.background.service_worker).toBe(
+      upstream.background.service_worker,
+    );
   });
 });

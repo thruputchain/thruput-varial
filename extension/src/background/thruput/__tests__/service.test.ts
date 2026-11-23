@@ -740,6 +740,25 @@ describe("Thruput provider boundaries", () => {
     }
   });
 
+  it("ignores wallet actions that name an Object property", async () => {
+    for (const action of ["constructor", "toString", "__proto__"])
+      expect(await call(action as ThruputUiAction, {}, uiSender)).toMatchObject(
+        { error: { code: 4200 } },
+      );
+  });
+
+  it("restricts storage access before it uses Thruput storage", async () => {
+    const session = browser.storage.session as unknown as {
+      setAccessLevel: jest.Mock;
+    };
+    const restrict = session.setAccessLevel;
+    restrict.mockRejectedValueOnce(new Error("Unavailable"));
+    expect(await call(ThruputUiAction.STATE)).toMatchObject({
+      error: { code: -32603 },
+    });
+    expect(browser.storage.local.set).not.toHaveBeenCalled();
+  });
+
   it("rejects page access to trusted UI and rejects subframes", async () => {
     expect(await call(ThruputUiAction.STATE, {}, pageSender)).toMatchObject({
       error: { code: 4100 },
@@ -849,6 +868,29 @@ describe("Thruput provider boundaries", () => {
       error: { code: 4100 },
     });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not broadcast when the site is revoked during submission", async () => {
+    await connect();
+    const signed = await sign();
+    // Revoke the site while submit checks the page after it saves the record.
+    const getFrame = browser.webNavigation.getFrame as jest.Mock;
+    const frame = getFrame.getMockImplementation()!;
+    getFrame.mockImplementation(async (details) => {
+      if (disk.outgoing.length > 0)
+        await call(ThruputUiAction.REVOKE, { origin: pageSender.origin });
+      return frame(details);
+    });
+    const response = await request({
+      method: "submitTransaction",
+      params: {
+        account: account.address,
+        networkHash: disk.networkHash,
+        signedTransaction: signed.signedTransaction,
+      },
+    }).response;
+    expect(response).toMatchObject({ error: { code: 4100 } });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("disconnect retires signatures but preserves transaction recovery", async () => {

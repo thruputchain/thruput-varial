@@ -83,6 +83,15 @@ const ACCOUNT: Partial<
 };
 
 /** Handles one action from the wallet's own pages. */
+/** Finds a handler. Names such as "constructor" do not match. */
+const handlerFor = <T>(
+  table: Partial<Record<ThruputUiAction, T>>,
+  action: unknown,
+): T | undefined =>
+  typeof action === "string" && Object.hasOwn(table, action)
+    ? table[action as ThruputUiAction]
+    : undefined;
+
 export const handleThruputUiMessage = async (
   message: Record<string, unknown>,
   sender: ThruputSender,
@@ -90,19 +99,19 @@ export const handleThruputUiMessage = async (
   requireThruputUi(sender);
   const action = message.action as ThruputUiAction;
 
-  const noSession = NO_SESSION[action];
+  const noSession = handlerFor(NO_SESSION, action);
   if (noSession) return noSession({ message, sender });
 
   const value = await snapshot();
-  const locked = LOCKED[action];
+  const locked = handlerFor(LOCKED, action);
   if (locked) return locked({ message, sender, value });
 
   if (!value.vault.sessionKey)
     throw new WalletProviderError(4100, "Unlock the wallet first");
-  const unlocked = UNLOCKED[action];
+  const unlocked = handlerFor(UNLOCKED, action);
   if (unlocked) return unlocked({ message, sender, value });
 
-  const handler = ACCOUNT[action];
+  const handler = handlerFor(ACCOUNT, action);
   if (!handler)
     throw new WalletProviderError(4200, "Unsupported wallet action");
   const account = accountFor(value, parseWalletIdentifier(message.account));

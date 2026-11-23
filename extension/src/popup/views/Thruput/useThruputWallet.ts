@@ -22,12 +22,17 @@ export const useThruputWallet = () => {
   const account = useSelector(thruputAccountSelector);
   const [applicationState, setApplicationState] = useState<APPLICATION_STATE>();
   const [hasBootstrapError, setHasBootstrapError] = useState(false);
+  // True after a wallet load that started on this screen. A wallet in Redux
+  // from before can be stale, for example still locked after an unlock.
+  const [isFresh, setIsFresh] = useState(false);
 
   const refresh = useCallback(() => dispatch(loadThruputWallet()), [dispatch]);
 
   useEffect(() => {
     let isMounted = true;
-    void refresh();
+    void refresh().finally(() => {
+      if (isMounted) setIsFresh(true);
+    });
     // The shared session timer and lock listener read these from Redux.
     Promise.all([loadAccount(), loadSettings()])
       .then(([accountData, settings]) => {
@@ -58,6 +63,7 @@ export const useThruputWallet = () => {
   return {
     wallet,
     walletStatus,
+    isFresh,
     account,
     applicationState,
     hasBootstrapError,
