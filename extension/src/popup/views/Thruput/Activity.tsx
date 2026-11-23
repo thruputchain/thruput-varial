@@ -20,7 +20,13 @@ import {
   type ThruputState,
 } from "thruput/types";
 
-import { errorText, explorerLink, formatBalance, tokenLabel } from "./helpers";
+import {
+  errorText,
+  explorerLink,
+  formatBalance,
+  networkLabel,
+  tokenLabel,
+} from "./helpers";
 
 const recordKey = (record: ThruputOutgoing) =>
   `${record.networkHash}:${record.hash}`;
@@ -93,6 +99,17 @@ export const ThruputActivity = ({
 
   // A sent record keeps the network it was sent on, which can differ from
   // the current one.
+  // Records from another network, or from before a reset, say so.
+  const recordOrigin = (record: ThruputOutgoing) => {
+    if (record.network !== wallet.network)
+      return t("Sent on {{network}}", {
+        network: networkLabel(t, record.network),
+      });
+    if (record.networkHash !== wallet.networkHash)
+      return t("Sent before the network reset");
+    return "";
+  };
+
   const explorerButton = (hash: string, network = wallet.network) => {
     const url = explorerLink(network, "tx", hash);
     return url ? (
@@ -137,6 +154,11 @@ export const ThruputActivity = ({
                     </span>
                     {explorerButton(record.hash, record.network)}
                   </div>
+                  {recordOrigin(record) ? (
+                    <div className="ThruputActivity__note">
+                      {recordOrigin(record)}
+                    </div>
+                  ) : null}
                   {record.diagnostic ? (
                     <div className="ThruputActivity__note">
                       {record.diagnostic}

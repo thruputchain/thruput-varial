@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import { loadAccount, loadSettings } from "@shared/api/internal";
@@ -26,27 +26,42 @@ export const useThruputWallet = () => {
   // from before can be stale, for example still locked after an unlock.
   const [isFresh, setIsFresh] = useState(false);
 
+  const isMounted = useRef(false);
+
   const refresh = useCallback(() => dispatch(loadThruputWallet()), [dispatch]);
 
+  // The shared session timer and lock listener read these from Redux.
+  const loadAppState = useCallback(async () => {
+    try {
+      const [accountData, settings] = await Promise.all([
+        loadAccount(),
+        loadSettings(),
+      ]);
+      if (!isMounted.current || !accountData) return;
+      dispatch(saveAccount(accountData));
+      dispatch(saveSettingsAction(settings));
+      const state =
+        accountData.applicationState || APPLICATION_STATE.APPLICATION_STARTED;
+      dispatch(saveApplicationState(state));
+      setApplicationState(state);
+      setHasBootstrapError(false);
+    } catch {
+      if (isMounted.current) setHasBootstrapError(true);
+    }
+  }, [dispatch]);
+
+  /** Loads everything again, for example after an error. */
+  const retry = useCallback(() => {
+    void loadAppState();
+    void refresh();
+  }, [loadAppState, refresh]);
+
   useEffect(() => {
-    let isMounted = true;
+    isMounted.current = true;
     void refresh().finally(() => {
-      if (isMounted) setIsFresh(true);
+      if (isMounted.current) setIsFresh(true);
     });
-    // The shared session timer and lock listener read these from Redux.
-    Promise.all([loadAccount(), loadSettings()])
-      .then(([accountData, settings]) => {
-        if (!isMounted || !accountData) return;
-        dispatch(saveAccount(accountData));
-        dispatch(saveSettingsAction(settings));
-        const state =
-          accountData.applicationState || APPLICATION_STATE.APPLICATION_STARTED;
-        dispatch(saveApplicationState(state));
-        setApplicationState(state);
-      })
-      .catch(() => {
-        if (isMounted) setHasBootstrapError(true);
-      });
+    void loadAppState();
 
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -54,11 +69,11 @@ export const useThruputWallet = () => {
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      isMounted = false;
+      isMounted.current = false;
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [dispatch, refresh]);
+  }, [loadAppState, refresh]);
 
   return {
     wallet,
@@ -67,6 +82,6 @@ export const useThruputWallet = () => {
     account,
     applicationState,
     hasBootstrapError,
-    refresh,
+    retry,
   };
 };

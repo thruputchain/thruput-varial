@@ -61,7 +61,15 @@ export const Thruput = () => {
       <Route
         path="activity"
         element={
-          <ThruputGate>{(props) => <ThruputActivity {...props} />}</ThruputGate>
+          <ThruputGate>
+            {(props) => (
+              // A new account or network starts with an empty history.
+              <ThruputActivity
+                key={`${props.account.address}:${props.wallet.networkHash}`}
+                {...props}
+              />
+            )}
+          </ThruputGate>
         }
       />
       <Route
