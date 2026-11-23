@@ -54,7 +54,6 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   const { balances, status, error } = useSelector(thruputBalancesSelector);
   const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
   const [selectedToken, setSelectedToken] = useState<ThruputBalance>();
-  const [showsZeroBalances, setShowsZeroBalances] = useState(false);
   const [isFunding, setIsFunding] = useState(false);
   const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
 
@@ -95,15 +94,6 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   };
 
   const hog = balances?.find((token) => token.address === HOG_TOKEN.address);
-  const visibleBalances = balances?.filter(
-    (token) =>
-      showsZeroBalances ||
-      token.address === HOG_TOKEN.address ||
-      token.balance !== "0",
-  );
-  const hasZeroBalances = balances?.some(
-    (token) => token.address !== HOG_TOKEN.address && token.balance === "0",
-  );
   const isNetworkReset =
     status === ActionStatus.ERROR &&
     (error as { code?: number })?.code === NETWORK_CHANGED_CODE;
@@ -211,7 +201,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
                     <Shimmer width="100%" height="2.5rem" />
                   </div>
                 ))
-              : visibleBalances?.map((token) => (
+              : balances?.map((token) => (
                   <ThruputTokenRow
                     key={token.address}
                     name={tokenLabel(t, token)}
@@ -230,20 +220,6 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
                   />
                 ))}
           </div>
-          {hasZeroBalances ? (
-            <div className="ThruputHome__toggle">
-              <Button
-                size="sm"
-                variant="tertiary"
-                aria-pressed={showsZeroBalances}
-                onClick={() => setShowsZeroBalances((shows) => !shows)}
-              >
-                {showsZeroBalances
-                  ? t("Hide zero balances")
-                  : t("Show zero balances")}
-              </Button>
-            </div>
-          ) : null}
           <InlineAddButton
             label={t("Add token")}
             route={ROUTES.thruputAddToken}
