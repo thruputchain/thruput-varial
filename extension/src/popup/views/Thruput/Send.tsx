@@ -134,7 +134,7 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
           <Button
             type="submit"
             size="lg"
-            variant="primary"
+            variant="secondary"
             isFullWidth
             isRounded
             isLoading={isBusy}

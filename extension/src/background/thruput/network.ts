@@ -11,10 +11,21 @@ import { WalletProviderError } from "@thruputchain/client/provider";
 import semver from "semver";
 import { AuthClaimType } from "@thruputchain/protocol";
 import {
-  THRUPUT_NETWORKS,
-  type ThruputNetwork,
+  thruputNetworkInfo,
+  type ThruputCustomNetwork,
   type ThruputNetworkSelection,
 } from "thruput/networks";
+
+/** A selection, with the custom networks that it can refer to. */
+export type ThruputEndpoint = ThruputNetworkSelection & {
+  customNetworks?: readonly ThruputCustomNetwork[];
+};
+
+const rpcUrlFor = (endpoint: ThruputEndpoint) => {
+  const info = thruputNetworkInfo(endpoint.network, endpoint.customNetworks);
+  if (!info) throw new WalletProviderError(-32602, "Unsupported network");
+  return info.rpcUrl;
+};
 
 /** Retry only a snapshot that has not reached the requested commitment height. */
 export const waitForThruputRead = async <T>(
@@ -51,9 +62,9 @@ export const requireThruputCompatibility = async (
   }
 };
 
-const createCompatibleClient = async (network: ThruputNetwork) => {
+const createCompatibleClient = async (rpcUrl: string) => {
   const client = await createThruputClient({
-    transport: new HttpTransport(THRUPUT_NETWORKS[network].rpcUrl, {
+    transport: new HttpTransport(rpcUrl, {
       timeoutMs: 15000,
     }),
   });
@@ -62,17 +73,20 @@ const createCompatibleClient = async (network: ThruputNetwork) => {
 };
 
 /**
- * Reads the network hash that the RPC reports now. Use it only after the user
- * confirms that the network was reset.
+ * Reads the network hash that an RPC reports now. Pin it only after the user
+ * confirms it: for a new network, or after a reset.
  */
-export const readThruputNetworkHash = async (network: ThruputNetwork) => {
-  const client = await createCompatibleClient(network);
+export const readThruputNetworkHash = async (rpcUrl: string) => {
+  const client = await createCompatibleClient(rpcUrl);
   return toBase58((await client.getNetworkInfo({})).networkHash);
 };
 
 /** Never learn a new signing identity implicitly from an RPC response. */
-const connectVerified = async (selection: ThruputNetworkSelection) => {
-  const client = await createCompatibleClient(selection.network);
+const connectVerified = async (
+  selection: ThruputNetworkSelection,
+  rpcUrl: string,
+) => {
+  const client = await createCompatibleClient(rpcUrl);
   const identity = await client.getNetworkInfo({});
   if (toBase58(identity.networkHash) !== selection.networkHash) {
     throw new WalletProviderError(4901, "Thruput network identity changed");
@@ -97,13 +111,14 @@ export const clearVerifiedThruputClients = () => verifiedClients.clear();
  * Returns a client for the selected network, after the RPC proves the pinned
  * network identity. Reuses a verified client for a short time.
  */
-export const connectThruput = (
-  selection: ThruputNetworkSelection,
+export const connectThruput = async (
+  endpoint: ThruputEndpoint,
 ): Promise<VerifiedClient> => {
-  const key = JSON.stringify([selection.network, selection.networkHash]);
+  const rpcUrl = rpcUrlFor(endpoint);
+  const key = JSON.stringify([endpoint.network, endpoint.networkHash, rpcUrl]);
   const cached = verifiedClients.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.client;
-  const client = connectVerified(selection);
+  const client = connectVerified(endpoint, rpcUrl);
   verifiedClients.set(key, {
     client,
     expiresAt: Date.now() + VERIFIED_CLIENT_TTL_MS,
@@ -117,7 +132,7 @@ export const connectThruput = (
 
 /** Callers must first check the transaction's pubkey claim against `account`. */
 export const simulateThruput = async (
-  selection: ThruputNetworkSelection,
+  selection: ThruputEndpoint,
   transaction: Transaction,
 ) => {
   const client = await connectThruput(selection);

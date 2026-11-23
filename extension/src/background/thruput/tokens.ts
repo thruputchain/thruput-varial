@@ -1,4 +1,4 @@
-import { HOG_TOKEN, THRUPUT_NETWORKS } from "thruput/networks";
+import { HOG_TOKEN, thruputNetworkInfo } from "thruput/networks";
 import type { ThruputStorage } from "./storage";
 
 /**
@@ -9,7 +9,7 @@ export const trackedThruputTokens = (data: ThruputStorage) => [
   HOG_TOKEN,
   ...new Map(
     [
-      ...THRUPUT_NETWORKS[data.network].tokens,
+      ...(thruputNetworkInfo(data.network, data.customNetworks)?.tokens ?? []),
       ...(data.tokens[data.networkHash] || []),
     ]
       .filter((token) => token.address !== HOG_TOKEN.address)

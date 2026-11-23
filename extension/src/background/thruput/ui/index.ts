@@ -20,10 +20,13 @@ import {
 } from "./transfers";
 import type { AccountRequest, SessionRequest, UiRequest } from "./types";
 import {
+  addNetwork,
   changeNetwork,
   getMode,
   getState,
   importAccount,
+  probeNetwork,
+  removeNetwork,
   resetNetwork,
   revokeSite,
   selectAccount,
@@ -58,6 +61,9 @@ const UNLOCKED: Partial<
   [ThruputUiAction.REVOKE]: revokeSite,
   [ThruputUiAction.RESET_NETWORK]: resetNetwork,
   [ThruputUiAction.NETWORK]: changeNetwork,
+  [ThruputUiAction.PROBE_NETWORK]: probeNetwork,
+  [ThruputUiAction.ADD_NETWORK]: addNetwork,
+  [ThruputUiAction.REMOVE_NETWORK]: removeNetwork,
   [ThruputUiAction.OBSERVE]: observe,
   [ThruputUiAction.ACKNOWLEDGE]: acknowledge,
 };

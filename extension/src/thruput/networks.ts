@@ -14,10 +14,78 @@ export const IS_LOCALNET_AVAILABLE = LOCAL_RPC_URL !== "";
 
 export const HOG_ADDRESS = "11111111111111111111111111111112";
 
+/** A network that the user added, for example a local node. */
+export type ThruputCustomNetworkId = `custom:${string}`;
+
+/** A built-in network or a custom network. */
+export type ThruputNetworkId = ThruputNetwork | ThruputCustomNetworkId;
+
 export interface ThruputNetworkSelection {
-  network: ThruputNetwork;
+  network: ThruputNetworkId;
   networkHash: string;
 }
+
+export interface ThruputCustomNetwork {
+  id: ThruputCustomNetworkId;
+  name: string;
+  rpcUrl: string;
+  /** Pinned after the user confirmed it. */
+  networkHash: string;
+}
+
+export const MAX_CUSTOM_NETWORKS = 16;
+export const MAX_CUSTOM_NETWORK_NAME = 40;
+/** The default RPC of a `thruput node`. */
+export const LOCALNET_PRESET_URL = "http://127.0.0.1:9545";
+
+const CUSTOM_NETWORK_ID = /^custom:[a-f0-9-]{36}$/;
+
+export const isCustomNetworkId = (
+  network: unknown,
+): network is ThruputCustomNetworkId =>
+  typeof network === "string" && CUSTOM_NETWORK_ID.test(network);
+
+export const isThruputNetworkId = (
+  network: unknown,
+): network is ThruputNetworkId =>
+  Object.values(ThruputNetwork).includes(network as ThruputNetwork) ||
+  isCustomNetworkId(network);
+
+// Plain HTTP only for a node on this computer.
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost"];
+
+/**
+ * Returns the RPC URL in a fixed form, or null. Remote RPCs must use HTTPS.
+ * Plain HTTP is for a node on this computer only.
+ */
+export const parseThruputRpcUrl = (input: string): string | null => {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  const isLoopback = LOOPBACK_HOSTS.includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    // Also an empty query or fragment, such as "https://rpc.example/?".
+    /[?#]/.test(url.href) ||
+    !(url.protocol === "https:" || (url.protocol === "http:" && isLoopback))
+  )
+    return null;
+  // Remove all trailing slashes, so the result parses to itself.
+  return url.href.replace(/\/+$/, "");
+};
+
+/**
+ * The host permission pattern for an RPC URL. Chrome match patterns do not
+ * include a port.
+ */
+export const rpcHostPermission = (rpcUrl: string) => {
+  const url = new URL(rpcUrl);
+  return `${url.protocol}//${url.hostname}/*`;
+};
 
 export interface ThruputToken {
   address: string;
@@ -95,3 +163,29 @@ export const THRUPUT_NETWORKS = {
 
 export const thruputScope = (networkHash: string, address: string) =>
   JSON.stringify(["thruput", networkHash, address]);
+
+export interface ThruputNetworkInfo {
+  name: string;
+  rpcUrl: string;
+  explorerUrl: string | null;
+  faucetUrl: string | null;
+  tokens: readonly ThruputToken[];
+}
+
+/** The details of a built-in or custom network, or undefined if unknown. */
+export const thruputNetworkInfo = (
+  network: ThruputNetworkId,
+  customNetworks: readonly ThruputCustomNetwork[] = [],
+): ThruputNetworkInfo | undefined => {
+  if (!isCustomNetworkId(network)) return THRUPUT_NETWORKS[network];
+  const custom = customNetworks.find((item) => item.id === network);
+  return custom
+    ? {
+        name: custom.name,
+        rpcUrl: custom.rpcUrl,
+        explorerUrl: null,
+        faucetUrl: null,
+        tokens: [],
+      }
+    : undefined;
+};

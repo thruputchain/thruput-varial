@@ -26,7 +26,11 @@ import {
   SERVICE_TYPES,
 } from "@shared/constants/services";
 import { thruputAccount } from "thruput/accounts";
-import { ThruputUiAction } from "thruput/types";
+import {
+  ThruputOutcome,
+  ThruputUiAction,
+  type ThruputState,
+} from "thruput/types";
 import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   THRUPUT_STORAGE_KEY,
@@ -286,12 +290,225 @@ describe("Thruput network reset", () => {
     });
   });
 
+  it("keeps the confirmed Futurenet identity when the user switches back", async () => {
+    const { readThruputNetworkHash, connectThruput } = require("../network");
+    const networkHash = toBase58(new Uint8Array(32).fill(7));
+    (readThruputNetworkHash as jest.Mock).mockResolvedValue(networkHash);
+    await call(ThruputUiAction.RESET_NETWORK);
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    const localHash = toBase58(new Uint8Array(32).fill(5));
+    disk.customNetworks = [
+      {
+        id,
+        name: "Local",
+        rpcUrl: "http://127.0.0.1:19545",
+        networkHash: localHash,
+      },
+    ];
+    disk.network = id;
+    disk.networkHash = localHash;
+    expect(
+      await call(ThruputUiAction.NETWORK, {
+        network: ThruputNetwork.FUTURENET,
+      }),
+    ).toEqual({ result: null });
+    expect(connectThruput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ networkHash }),
+    );
+    expect(disk.networkHash).toBe(networkHash);
+    disk.network = id;
+    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
+      { result: null },
+    );
+    expect(disk.networkHash).toBe(networkHash);
+  });
+
+  it("keeps a Futurenet reset that was confirmed before futurenetHash existed", async () => {
+    const confirmed = toBase58(new Uint8Array(32).fill(7));
+    disk.networkHash = confirmed;
+    delete disk.futurenetHash;
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      {
+        id,
+        name: "Local",
+        rpcUrl: "http://127.0.0.1:19545",
+        networkHash: toBase58(new Uint8Array(32).fill(5)),
+      },
+    ];
+    expect(await call(ThruputUiAction.NETWORK, { network: id })).toEqual({
+      result: null,
+    });
+    expect(disk.futurenetHash).toBe(confirmed);
+    expect(
+      await call(ThruputUiAction.NETWORK, {
+        network: ThruputNetwork.FUTURENET,
+      }),
+    ).toEqual({ result: null });
+    expect(disk.networkHash).toBe(confirmed);
+  });
+
   it("does not reset Localnet", async () => {
     disk.network = ThruputNetwork.LOCALNET;
     disk.networkHash = THRUPUT_NETWORKS.localnet.networkHash;
     expect(await call(ThruputUiAction.RESET_NETWORK)).toMatchObject({
       error: { code: -32602 },
     });
+  });
+});
+
+describe("Thruput custom networks", () => {
+  // Not 9545: development builds have a built-in Localnet there.
+  const rpcUrl = "http://127.0.0.1:19545";
+  const localHash = toBase58(new Uint8Array(32).fill(5));
+  const mockHash = (hash: string) => {
+    const { readThruputNetworkHash } = require("../network");
+    (readThruputNetworkHash as jest.Mock).mockResolvedValue(hash);
+  };
+
+  it("probes an RPC, then adds and selects the network that the user confirmed", async () => {
+    mockHash(localHash);
+    expect(
+      await call(ThruputUiAction.PROBE_NETWORK, { rpcUrl: `${rpcUrl}/` }),
+    ).toEqual({ result: { rpcUrl, networkHash: localHash } });
+    const added = (await call(ThruputUiAction.ADD_NETWORK, {
+      name: "Localnet",
+      rpcUrl,
+      networkHash: localHash,
+    })) as { result: { id: string } };
+    expect(added.result.id).toMatch(/^custom:/);
+    expect(disk.customNetworks).toEqual([
+      { id: added.result.id, name: "Localnet", rpcUrl, networkHash: localHash },
+    ]);
+    expect(disk.network).toBe(added.result.id);
+    expect(disk.networkHash).toBe(localHash);
+    expect(
+      ((await call(ThruputUiAction.STATE)) as { result: ThruputState }).result
+        .customNetworks,
+    ).toHaveLength(1);
+  });
+
+  it("does not add a network whose identity changed after the user saw it", async () => {
+    mockHash(toBase58(new Uint8Array(32).fill(6)));
+    expect(
+      await call(ThruputUiAction.ADD_NETWORK, {
+        name: "Localnet",
+        rpcUrl,
+        networkHash: localHash,
+      }),
+    ).toMatchObject({ error: { code: 4901 } });
+    expect(disk.customNetworks).toBeUndefined();
+  });
+
+  it.each([
+    "http://example.com",
+    "ftp://127.0.0.1",
+    "https://user:pw@rpc.example",
+  ])("rejects the RPC URL %s", async (url) => {
+    expect(
+      await call(ThruputUiAction.PROBE_NETWORK, { rpcUrl: url }),
+    ).toMatchObject({ error: { code: -32602, message: "Invalid RPC URL" } });
+  });
+
+  it("resets a custom network to the identity that the user confirms", async () => {
+    const id = `custom:${randomUUID()}`;
+    disk.customNetworks = [
+      {
+        id: id as `custom:${string}`,
+        name: "Local",
+        rpcUrl,
+        networkHash: localHash,
+      },
+    ];
+    disk.network = id as `custom:${string}`;
+    disk.networkHash = localHash;
+    const resetHash = toBase58(new Uint8Array(32).fill(9));
+    mockHash(resetHash);
+    expect(await call(ThruputUiAction.RESET_NETWORK)).toEqual({
+      result: resetHash,
+    });
+    expect(disk.networkHash).toBe(resetHash);
+    expect(disk.customNetworks?.[0].networkHash).toBe(resetHash);
+  });
+
+  it("selects a reset network with its old identity so the user can confirm the reset", async () => {
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    const { connectThruput } = require("../network");
+    const { WalletProviderError } = require("@thruputchain/client/provider");
+    connectThruput.mockRejectedValueOnce(
+      new WalletProviderError(4901, "Thruput network identity changed"),
+    );
+    expect(await call(ThruputUiAction.NETWORK, { network: id })).toEqual({
+      result: null,
+    });
+    expect(disk.network).toBe(id);
+    expect(disk.networkHash).toBe(localHash);
+    const resetHash = toBase58(new Uint8Array(32).fill(9));
+    mockHash(resetHash);
+    expect(await call(ThruputUiAction.RESET_NETWORK)).toEqual({
+      result: resetHash,
+    });
+    expect(disk.customNetworks?.[0].networkHash).toBe(resetHash);
+  });
+
+  it("does not select Localnet when its identity changed", async () => {
+    const before = structuredClone(disk);
+    const { connectThruput } = require("../network");
+    const { WalletProviderError } = require("@thruputchain/client/provider");
+    connectThruput.mockRejectedValueOnce(
+      new WalletProviderError(4901, "Thruput network identity changed"),
+    );
+    expect(
+      await call(ThruputUiAction.NETWORK, { network: ThruputNetwork.LOCALNET }),
+    ).toMatchObject({ error: { code: 4901 } });
+    expect(disk).toEqual(before);
+  });
+
+  it("keeps a network while it has an unresolved transfer", async () => {
+    await connect();
+    const signed = await sign();
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    disk.outgoing = [
+      {
+        network: id,
+        networkHash: localHash,
+        hash: signed.hash,
+        signedTransaction: signed.signedTransaction,
+        account: account.address,
+        createdAt: 1,
+        outcome: ThruputOutcome.SUBMITTED,
+      },
+    ];
+    expect(
+      await call(ThruputUiAction.REMOVE_NETWORK, { network: id }),
+    ).toMatchObject({ error: { code: -32002 } });
+    expect(disk.customNetworks).toHaveLength(1);
+    disk.outgoing[0].outcome = ThruputOutcome.CONFIRMED;
+    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
+      { result: null },
+    );
+    expect(disk.customNetworks).toEqual([]);
+  });
+
+  it("selects Futurenet when the selected custom network is removed", async () => {
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    disk.network = id;
+    disk.networkHash = localHash;
+    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
+      { result: null },
+    );
+    expect(disk.customNetworks).toEqual([]);
+    expect(disk.network).toBe(ThruputNetwork.FUTURENET);
+    expect(disk.networkHash).toBe(THRUPUT_NETWORKS.futurenet.networkHash);
   });
 });
 
@@ -304,10 +521,12 @@ describe("Thruput provider boundaries", () => {
     expect(
       await call(ThruputUiAction.NETWORK, { network: "localnet" }),
     ).toEqual({ result: null });
-    expect(connectThruput).toHaveBeenLastCalledWith({
-      network: ThruputNetwork.LOCALNET,
-      networkHash: THRUPUT_NETWORKS.localnet.networkHash,
-    });
+    expect(connectThruput).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        network: ThruputNetwork.LOCALNET,
+        networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+      }),
+    );
     expect(disk.approvals).toEqual([]);
     expect(await request({ method: "getSession" }).response).toMatchObject({
       result: { accounts: [] },
@@ -315,10 +534,12 @@ describe("Thruput provider boundaries", () => {
     expect(
       await call(ThruputUiAction.NETWORK, { network: "futurenet" }),
     ).toEqual({ result: null });
-    expect(connectThruput).toHaveBeenLastCalledWith({
-      network: ThruputNetwork.FUTURENET,
-      networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
-    });
+    expect(connectThruput).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        network: ThruputNetwork.FUTURENET,
+        networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
+      }),
+    );
   });
 
   it("keeps the current selection and permissions when network validation fails", async () => {

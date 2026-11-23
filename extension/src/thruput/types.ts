@@ -1,6 +1,7 @@
 import type { ThruputAccount } from "./accounts";
 import type {
-  ThruputNetwork,
+  ThruputCustomNetwork,
+  ThruputNetworkId,
   ThruputNetworkSelection,
   ThruputToken,
 } from "./networks";
@@ -39,6 +40,7 @@ export interface ThruputState extends ThruputNetworkSelection {
   outgoing: ThruputOutgoing[];
   locked: boolean;
   selectedAccount?: string;
+  customNetworks: ThruputCustomNetwork[];
 }
 
 export enum ThruputHistoryKind {
@@ -91,6 +93,9 @@ export enum ThruputUiAction {
   SET_MODE = "setMode",
   NETWORK = "network",
   RESET_NETWORK = "resetNetwork",
+  PROBE_NETWORK = "probeNetwork",
+  ADD_NETWORK = "addNetwork",
+  REMOVE_NETWORK = "removeNetwork",
   PORTFOLIO = "portfolio",
   ADD_TOKEN = "addToken",
   REMOVE_TOKEN = "removeToken",
@@ -148,7 +153,19 @@ export interface ThruputUiRequests {
   };
   [ThruputUiAction.REVOKE]: { input: { origin: string }; result: null };
   [ThruputUiAction.NETWORK]: {
-    input: { network: ThruputNetwork | string };
+    input: { network: ThruputNetworkId | string };
+    result: null;
+  };
+  [ThruputUiAction.PROBE_NETWORK]: {
+    input: { rpcUrl: string };
+    result: { rpcUrl: string; networkHash: string };
+  };
+  [ThruputUiAction.ADD_NETWORK]: {
+    input: { name: string; rpcUrl: string; networkHash: string };
+    result: ThruputCustomNetwork;
+  };
+  [ThruputUiAction.REMOVE_NETWORK]: {
+    input: { network: string };
     result: null;
   };
   [ThruputUiAction.RESET_NETWORK]: { input: NoInput; result: string };

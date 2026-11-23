@@ -158,6 +158,11 @@
   @extend %thruput-stack;
   gap: pxToRem(16px);
 
+  &__actions {
+    @extend %thruput-stack;
+    gap: pxToRem(8px);
+  }
+
   &__note {
     @extend %thruput-note;
   }
@@ -329,6 +334,13 @@
     align-items: center;
     justify-content: space-between;
     gap: pxToRem(8px);
+  }
+
+  &__network {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: pxToRem(14px);
   }
 
   &__origin {
