@@ -17,7 +17,8 @@ permissions:
 concurrency:
   group:
     ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Cancel older runs of a pull request, but let every push to main finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Builds need these variables. With the placeholder, Stellar features that
@@ -46,15 +47,19 @@ jobs:
       - run: yarn build:extension
       - run: yarn test:ci --maxWorkers=2
       - name: Name the developer build
+        env:
+          # On pull requests, github.sha is a temporary merge commit.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          jq --arg version "dev-${GITHUB_SHA:0:7}" \
+          echo "COMMIT_SHORT=${COMMIT:0:7}" >> "$GITHUB_ENV"
+          jq --arg version "dev-${COMMIT:0:7}" \
             '.name = "Thruput Freighter Dev" | .version_name = $version' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: thruput-freighter-dev-${{ github.sha }}
+          name: thruput-freighter-dev-${{ env.COMMIT_SHORT }}
           path: extension/build/
           if-no-files-found: error
           retention-days: 14
@@ -62,6 +67,9 @@ jobs:
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## Developer build
+
+          This is a development build, for testing only. It has looser
+          security settings than a release. Do not use it with real funds.
 
           1. Download the `thruput-freighter-dev-*` artifact and extract it.
           2. Open `chrome://extensions` and turn on **Developer mode**.
