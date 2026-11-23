@@ -10,8 +10,10 @@ import {
 import { ThruputRequestError } from "popup/helpers/thruput";
 import {
   HOG_TOKEN,
-  THRUPUT_NETWORKS,
   ThruputNetwork,
+  thruputNetworkInfo,
+  type ThruputCustomNetwork,
+  type ThruputNetworkId,
   type ThruputToken,
 } from "thruput/networks";
 
@@ -51,17 +53,24 @@ export const tokenBadge = (token: ThruputToken) =>
         .charAt(0)
         .toUpperCase();
 
-export const networkLabel = (t: TFunction, network: ThruputNetwork) =>
-  network === ThruputNetwork.LOCALNET
-    ? t("Thruput Localnet")
-    : t("Thruput Futurenet");
+export const networkLabel = (
+  t: TFunction,
+  network: ThruputNetworkId,
+  customNetworks: readonly ThruputCustomNetwork[] = [],
+) => {
+  if (network === ThruputNetwork.FUTURENET) return t("Thruput Futurenet");
+  if (network === ThruputNetwork.LOCALNET) return t("Thruput Localnet");
+  return (
+    thruputNetworkInfo(network, customNetworks)?.name ?? t("Removed network")
+  );
+};
 
 export const explorerLink = (
-  network: ThruputNetwork,
+  network: ThruputNetworkId,
   kind: "tx" | "address",
   value: string,
 ) => {
-  const base = THRUPUT_NETWORKS[network].explorerUrl;
+  const base = thruputNetworkInfo(network)?.explorerUrl;
   return base ? `${base}/${kind}/${value}` : null;
 };
 
@@ -72,13 +81,23 @@ export const INCOMPATIBLE_RPC_MESSAGE =
 /** The provider code that marks a pinned network that no longer matches. */
 export const NETWORK_CHANGED_CODE = 4901;
 
+/** A ThruputRequestError, or its code and message from Redux state. */
+const isThruputError = (
+  error: unknown,
+): error is Pick<ThruputRequestError, "code" | "message"> =>
+  error instanceof ThruputRequestError ||
+  (!!error &&
+    typeof error === "object" &&
+    !(error instanceof Error) &&
+    typeof (error as { code?: unknown }).code === "number" &&
+    typeof (error as { message?: unknown }).message === "string");
+
 /**
  * Turns a background error into translated text. The text comes from fixed
  * translation keys, never from the error message itself.
  */
 export const errorText = (t: TFunction, error: unknown): string => {
-  if (!(error instanceof ThruputRequestError))
-    return t("Wallet request failed");
+  if (!isThruputError(error)) return t("Wallet request failed");
   switch (error.message) {
     case "Add the token first":
       return t("Add the token first");
@@ -88,6 +107,20 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Amount is out of range");
     case "Observe the unresolved transfer before sending again":
       return t("Observe the unresolved transfer before sending again");
+    case "Check the unresolved transfers on this network first":
+      return t(
+        "Check the unresolved transfers on this network in Activity before you remove it.",
+      );
+    case "Invalid RPC URL":
+      return t(
+        "Use https, or http for a node on this computer (localhost or 127.0.0.1).",
+      );
+    case "Could not reach this RPC":
+      return t("Could not reach this RPC. Check that the node is running.");
+    case "Network already added":
+      return t("This network is already added.");
+    case "Network limit reached":
+      return t("Remove a network before you add another.");
     case "Unsupported token precision":
       return t("This contract is not a supported token.");
     case INCOMPATIBLE_RPC_MESSAGE:

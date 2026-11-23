@@ -30,6 +30,12 @@ describe("Thruput manifest override", () => {
     expect(manifest.action.default_popup).toBe(upstream.action.default_popup);
   });
 
+  it("asks for custom RPC hosts only when the user adds a network", () => {
+    expect(
+      applyThruputManifest(upstream, {}).optional_host_permissions,
+    ).toEqual(["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]);
+  });
+
   it("keeps only the service worker, which Chrome 120 needs", () => {
     expect(applyThruputManifest(upstream, {}).background).toEqual({
       service_worker: upstream.background.service_worker,

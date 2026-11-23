@@ -27,7 +27,7 @@ export const ThruputReceive = ({
         <div className="ThruputReceive">
           <div className="ThruputReceive__name">{account.name}</div>
           <div className="ThruputReceive__network">
-            {networkLabel(t, wallet.network)}
+            {networkLabel(t, wallet.network, wallet.customNetworks)}
           </div>
           <div className="ThruputReceive__qr" data-testid="thruput-receive-qr">
             <QRCodeSVG

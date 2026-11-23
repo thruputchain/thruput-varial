@@ -9,7 +9,7 @@ import { SheetHeader, SheetHeaderLayout } from "popup/components/SheetHeader";
 import { openTab } from "popup/helpers/navigate";
 import { thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
-import type { ThruputNetwork } from "thruput/networks";
+import type { ThruputNetworkId } from "thruput/networks";
 import { ThruputUiAction, type ThruputBalance } from "thruput/types";
 
 import {
@@ -20,7 +20,7 @@ import {
 } from "./helpers";
 
 interface TokenSheetProps {
-  network: ThruputNetwork;
+  network: ThruputNetworkId;
   account: ThruputAccount;
   token?: ThruputBalance;
   onClose: () => void;

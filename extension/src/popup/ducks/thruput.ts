@@ -1,11 +1,12 @@
 import {
   createAsyncThunk,
+  createSelector,
   createSlice,
   type PayloadAction,
 } from "@reduxjs/toolkit";
 
 import { ActionStatus } from "@shared/api/types";
-import { thruputRequest } from "popup/helpers/thruput";
+import { thruputRequest, ThruputRequestError } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
 import {
   ThruputUiAction,
@@ -65,7 +66,12 @@ export const loadThruputBalances = createAsyncThunk<
       account,
     });
   } catch (error) {
-    return rejectWithValue(error);
+    // Keep Redux state serializable: store the code and message only.
+    return rejectWithValue(
+      error instanceof ThruputRequestError
+        ? { code: error.code, message: error.message }
+        : { code: -32603, message: "Wallet request failed" },
+    );
   }
 });
 
@@ -164,8 +170,12 @@ export const thruputAccountSelector = (
   );
 };
 
-export const thruputBalancesSelector = (state: State) => ({
-  balances: state.thruput.balances,
-  status: state.thruput.balancesStatus,
-  error: state.thruput.balancesError,
-});
+// Memoized: a new object on every call would re-render each subscriber.
+export const thruputBalancesSelector = createSelector(
+  [
+    (state: State) => state.thruput.balances,
+    (state: State) => state.thruput.balancesStatus,
+    (state: State) => state.thruput.balancesError,
+  ],
+  (balances, status, error) => ({ balances, status, error }),
+);

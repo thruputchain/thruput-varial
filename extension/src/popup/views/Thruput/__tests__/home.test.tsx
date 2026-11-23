@@ -23,6 +23,10 @@ jest.mock("popup/helpers/thruput", () => ({
   ...jest.requireActual("popup/helpers/thruput"),
   thruputRequest: jest.fn(),
 }));
+jest.mock("webextension-polyfill", () => ({
+  permissions: { request: jest.fn(async () => true) },
+  tabs: { create: jest.fn() },
+}));
 jest.mock("popup/views/Account", () => ({
   Account: () => <div>Stellar home</div>,
 }));
@@ -47,12 +51,14 @@ const wallet: ThruputState = {
   sites: [],
   outgoing: [],
   locked: false,
+  customNetworks: [],
 };
 
 let thruputMode: boolean;
 let walletState: ThruputState;
 let portfolio: () => Promise<unknown>;
 const request = jest.mocked(thruputRequest);
+const probedHash = toBase58(bytes(0x77));
 
 const createStore = () =>
   configureStore({
@@ -109,6 +115,8 @@ beforeEach(() => {
         return walletState;
       case ThruputUiAction.PORTFOLIO:
         return portfolio();
+      case ThruputUiAction.PROBE_NETWORK:
+        return { rpcUrl: "http://127.0.0.1:9545", networkHash: probedHash };
       default:
         return null;
     }
@@ -346,6 +354,34 @@ describe("Thruput screens", () => {
         token: HOG_TOKEN.address,
         recipient,
         amount: "1.5",
+      }),
+    );
+  });
+});
+
+describe("Thruput custom networks", () => {
+  it("asks for the RPC host, shows the network identity, then adds the network", async () => {
+    const browser = jest.requireMock("webextension-polyfill");
+    mount(ROUTES.thruputSettings);
+    fireEvent.change(await screen.findByLabelText("Network"), {
+      target: { value: "add-network" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use a local node" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByTestId("thruput-probed-hash")).toHaveTextContent(
+      probedHash,
+    );
+    expect(browser.permissions.request).toHaveBeenCalledWith({
+      origins: ["http://127.0.0.1/*"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add network" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.ADD_NETWORK, {
+        name: "Localnet",
+        rpcUrl: "http://127.0.0.1:9545",
+        networkHash: probedHash,
       }),
     );
   });
