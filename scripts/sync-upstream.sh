@@ -2,7 +2,7 @@
 # Merges stellar/freighter (Varial) into the current branch. See FORK.md.
 #
 # The script resolves the conflicts that repeat on every sync:
-# - Workflows that upstream changed and this fork deleted stay deleted.
+# - Upstream workflows and actions stay deleted, also new ones.
 # - Translation files: upstream's files, plus the keys that this fork added.
 # It stops when other conflicts need a person. It does not push.
 #
@@ -13,6 +13,11 @@ ref="${1:-upstream/master}"
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
+branch="$(git branch --show-current)"
+if [ -z "$branch" ] || [ "$branch" = main ]; then
+  echo "Run this on a new branch, not on main. See FORK.md." >&2
+  exit 1
+fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "Commit or stash your changes first." >&2
   exit 1
@@ -23,13 +28,20 @@ fi
 git fetch upstream
 
 base="$(git merge-base HEAD "$ref")"
-echo "Merging $ref ($(git rev-parse --short "$ref")) into $(git branch --show-current)"
+echo "Merging $ref ($(git rev-parse --short "$ref")) into $branch"
+# A merge with conflicts exits non-zero. The MERGE_HEAD check below finds a
+# merge that did not start.
 git merge --no-ff --no-commit "$ref" || true
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  echo "The merge did not start. Read the git output above." >&2
+  exit 1
+fi
 
-# Workflows that this fork deleted stay deleted.
-git diff --name-only --diff-filter=U -- .github/workflows | while read -r path; do
+# Upstream workflows and actions stay deleted. This also removes the ones that
+# upstream added since the last sync, so they never run in this repository.
+git ls-files -- .github/workflows .github/actions | sort -u | while read -r path; do
   if ! git cat-file -e "HEAD:$path" 2>/dev/null; then
-    git rm -q -- "$path"
+    git rm -q -f -- "$path"
     echo "Kept deleted: $path"
   fi
 done
@@ -37,7 +49,7 @@ done
 # Translations: upstream's files plus the keys that this fork added.
 for locale in en pt; do
   path="extension/src/popup/locales/$locale/translation.json"
-  if git diff --name-only --diff-filter=U -- "$path" | grep -q .; then
+  if [ -n "$(git diff --name-only --diff-filter=U -- "$path")" ]; then
     node - "$path" "$base" "$ref" <<'NODE'
 const { execFileSync } = require("child_process");
 const fs = require("fs");
@@ -65,7 +77,8 @@ if [ -n "$remaining" ]; then
   echo "Resolve these conflicts by hand, then run this script's last steps:"
   echo "$remaining"
   echo
-  echo "  yarn build:extension:translations && git add extension/src/popup/locales"
+  echo "  INDEXER_URL=http://indexer.invalid INDEXER_V2_URL=http://indexer.invalid \\"
+  echo "    yarn build:extension:translations && git add extension/src/popup/locales"
   echo "  git commit --no-verify"
   exit 2
 fi

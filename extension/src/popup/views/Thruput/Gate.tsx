@@ -32,6 +32,7 @@ export const ThruputGate = ({ children }: GateProps) => {
   const {
     wallet,
     walletStatus,
+    isFresh,
     account,
     applicationState,
     hasBootstrapError,
@@ -52,6 +53,7 @@ export const ThruputGate = ({ children }: GateProps) => {
       />
     );
   }
+  if (wallet?.locked && !isFresh) return <Loading />;
   if (applicationState && wallet?.locked) {
     return (
       <Navigate

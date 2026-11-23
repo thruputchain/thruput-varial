@@ -23,6 +23,9 @@ interface ThruputSliceState {
   balances: ThruputBalance[] | null;
   balancesStatus: ActionStatus;
   balancesError: unknown;
+  /** The latest request of each kind. Older responses are ignored. */
+  walletRequestId: string | null;
+  balancesRequestId: string | null;
 }
 
 const initialState: ThruputSliceState = {
@@ -33,6 +36,8 @@ const initialState: ThruputSliceState = {
   balances: null,
   balancesStatus: ActionStatus.IDLE,
   balancesError: null,
+  walletRequestId: null,
+  balancesRequestId: null,
 };
 
 export const loadThruputMode = createAsyncThunk<boolean>(
@@ -91,11 +96,13 @@ const thruputSlice = createSlice({
         state.isEnabled = action.payload;
         state.status = ActionStatus.SUCCESS;
       })
-      .addCase(loadThruputWallet.pending, (state) => {
+      .addCase(loadThruputWallet.pending, (state, action) => {
+        state.walletRequestId = action.meta.requestId;
         // Keep showing the last state while it refreshes.
         if (!state.wallet) state.walletStatus = ActionStatus.PENDING;
       })
       .addCase(loadThruputWallet.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.walletRequestId) return;
         const changed =
           state.wallet?.networkHash !== action.payload.networkHash ||
           state.wallet?.selectedAccount !== action.payload.selectedAccount;
@@ -106,18 +113,25 @@ const thruputSlice = createSlice({
           state.balancesStatus = ActionStatus.IDLE;
         }
       })
-      .addCase(loadThruputWallet.rejected, (state) => {
-        state.walletStatus = ActionStatus.ERROR;
+      // A failed refresh keeps the wallet that is already loaded.
+      .addCase(loadThruputWallet.rejected, (state, action) => {
+        if (action.meta.requestId !== state.walletRequestId) return;
+        if (!state.wallet) state.walletStatus = ActionStatus.ERROR;
       })
-      .addCase(loadThruputBalances.pending, (state) => {
+      .addCase(loadThruputBalances.pending, (state, action) => {
+        state.balancesRequestId = action.meta.requestId;
         state.balancesStatus = ActionStatus.PENDING;
         state.balancesError = null;
       })
+      // Ignore a response for an older request, for example for the account
+      // that was selected before.
       .addCase(loadThruputBalances.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.balancesRequestId) return;
         state.balances = action.payload;
         state.balancesStatus = ActionStatus.SUCCESS;
       })
       .addCase(loadThruputBalances.rejected, (state, action) => {
+        if (action.meta.requestId !== state.balancesRequestId) return;
         state.balancesStatus = ActionStatus.ERROR;
         state.balancesError = action.payload ?? action.error;
       });
