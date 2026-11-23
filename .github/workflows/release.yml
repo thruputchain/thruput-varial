@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Builds with read-only access. No job that runs npm code can write to the
+  # repository.
+  build:
+    name: Build the Chrome package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INDEXER_URL: ${{ vars.INDEXER_URL }}
+      INDEXER_V2_URL: ${{ vars.INDEXER_V2_URL }}
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag and the backend
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # The tag is the extension version, with an optional fourth number
+          # for a fork release on the same Varial version: v5.52.0 or v5.52.0.1.
+          version="$(jq -r .version extension/package.json)"
+          manifest="$(jq -r .version extension/public/static/manifest/v3.json)"
+          if [ "$version" != "$manifest" ]; then
+            echo "::error::extension/package.json ($version) and the manifest ($manifest) disagree."
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v${version//./\\.}(\.[0-9]{1,5})?$ ]]; then
+            echo "::error::Tag $TAG must be v$version or v$version.<n>."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Release tags must point to a commit on main."
+            exit 1
+          fi
+          # Stellar mode needs a real backend. Set both repository variables.
+          if [ -z "$INDEXER_URL" ] || [ -z "$INDEXER_V2_URL" ]; then
+            echo "::error::Set the INDEXER_URL and INDEXER_V2_URL repository variables."
+            exit 1
+          fi
+      - run: corepack enable
+      # No dependency cache: a release builds from a clean install.
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --immutable
+      - run: yarn allow-scripts
+      - run: yarn build:freighter-api
+      - run: yarn test:ci --maxWorkers=2
+      - run: yarn build:extension:production
+      - name: Package the extension
+        id: package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Chrome compares .version, so it must match the tag.
+          jq --arg name "$TAG" --arg version "${TAG#v}" \
+            '.version = $version | .version_name = $name' \
+            extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
+          mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
+          archive="thruput-freighter-${TAG}-chrome.zip"
+          (cd extension/build && zip -qr "${GITHUB_WORKSPACE}/${archive}" .)
+          sha256sum "$archive" > "${archive}.sha256"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release
+          path: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.archive }}.sha256
+          if-no-files-found: error
+
+  # Publishes with write access. It runs no project code.
+  publish:
+    name: Publish the GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: release
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          ARCHIVE: ${{ needs.build.outputs.archive }}
+        run: |
+          gh release create "$TAG" "$ARCHIVE" "${ARCHIVE}.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag
