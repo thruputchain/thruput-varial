@@ -31,6 +31,7 @@ const CUSTOM_RPC_HOSTS = [
 const applyThruputManifest = (manifest, env) => {
   const {
     browser_specific_settings: _firefoxOnly,
+    background: { scripts: _firefoxScripts, ...background } = {},
     content_scripts: contentScripts = [],
     permissions = [],
     ...rest
@@ -40,6 +41,9 @@ const applyThruputManifest = (manifest, env) => {
 
   return {
     ...rest,
+    // Chrome uses the service worker. Chrome 120 refuses an MV3 manifest that
+    // also lists background scripts, which only Firefox uses.
+    background,
     name: "Thruput Varial",
     icons: THRUPUT_ICONS,
     action: { ...rest.action, default_icon: THRUPUT_ICONS },

@@ -61,10 +61,10 @@ git checkout -b chore/sync-varial
 scripts/sync-upstream.sh
 ```
 
-It merges `upstream/master` (it never rebases), keeps the deleted workflows
-deleted, adds this fork's translation keys to upstream's files, regenerates the
-translations and commits with `--no-verify`. It stops if other conflicts need a
-person.
+It merges `upstream/master` (it never rebases), removes every upstream workflow
+and action (also new ones), adds this fork's translation keys to upstream's
+files, regenerates the translations and commits with `--no-verify`. It stops if
+other conflicts need a person.
 
 Then run `yarn test:ci`, `yarn build:extension` and `yarn test:e2e`, and open a
 pull request.

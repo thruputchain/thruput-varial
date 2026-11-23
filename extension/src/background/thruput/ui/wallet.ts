@@ -24,7 +24,7 @@ import type {
 } from "thruput/types";
 
 import { store } from "../context";
-import type { ThruputStorage } from "../storage";
+import { type ThruputStorage, trustedFuturenetHash } from "../storage";
 import { importThruputAccount } from "../importAccount";
 import {
   clearVerifiedThruputClients,
@@ -109,13 +109,15 @@ export const revokeSite = async ({ message }: SessionRequest) => {
   return null;
 };
 
-/** Where a network's pinned hash comes from. */
-const pinnedHash = (
-  network: ThruputNetworkId,
-  customNetworks: readonly ThruputCustomNetwork[],
-) => {
+/**
+ * The hash that the wallet trusts for a network. After a reset, it is the
+ * hash that the user confirmed.
+ */
+const pinnedHash = (network: ThruputNetworkId, data: ThruputStorage) => {
   if (isCustomNetworkId(network))
-    return customNetworks.find((item) => item.id === network)?.networkHash;
+    return data.customNetworks?.find((item) => item.id === network)
+      ?.networkHash;
+  if (network === ThruputNetwork.FUTURENET) return trustedFuturenetHash(data);
   if (network === ThruputNetwork.LOCALNET && !IS_LOCALNET_AVAILABLE)
     return undefined;
   return THRUPUT_NETWORKS[network]?.networkHash;
@@ -142,7 +144,7 @@ export const changeNetwork = async ({ message, value }: SessionRequest) => {
   const network = requestText(message.network);
   const customNetworks = value.data.customNetworks ?? [];
   const networkHash = isThruputNetworkId(network)
-    ? pinnedHash(network, customNetworks)
+    ? pinnedHash(network, value.data)
     : undefined;
   if (!isThruputNetworkId(network) || !networkHash)
     throw new WalletProviderError(-32602, "Unsupported network");
@@ -170,6 +172,7 @@ export const resetNetwork = async ({ value }: SessionRequest) => {
   await assertCurrent(value.epoch);
   if (networkHash === value.data.networkHash) return networkHash;
   await selectNetwork(network, networkHash, (next) => {
+    if (network === ThruputNetwork.FUTURENET) next.futurenetHash = networkHash;
     const custom = next.customNetworks?.find((item) => item.id === network);
     if (custom) custom.networkHash = networkHash;
   });
@@ -240,10 +243,9 @@ export const removeNetwork = async ({ message, value }: SessionRequest) => {
     next.customNetworks = next.customNetworks?.filter((item) => item.id !== id);
   };
   if (value.data.network === id) {
-    const futurenet = THRUPUT_NETWORKS[ThruputNetwork.FUTURENET];
     await selectNetwork(
       ThruputNetwork.FUTURENET,
-      futurenet.networkHash,
+      trustedFuturenetHash(value.data),
       remove,
     );
   } else {

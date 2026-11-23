@@ -9,7 +9,7 @@ import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { reducer as auth } from "popup/ducks/accountServices";
 import { reducer as settings } from "popup/ducks/settings";
-import { reducer as thruput } from "popup/ducks/thruput";
+import { loadThruputWallet, reducer as thruput } from "popup/ducks/thruput";
 import { reducer as transactionSubmission } from "popup/ducks/transactionSubmission";
 import { View } from "popup/basics/layout/View";
 import { ROUTES } from "popup/constants/routes";
@@ -64,13 +64,14 @@ let portfolio: () => Promise<unknown>;
 const request = jest.mocked(thruputRequest);
 const probedHash = toBase58(bytes(0x77));
 
-const mount = (path = "/") =>
+const createStore = () =>
+  configureStore({
+    reducer: { auth, settings, thruput, transactionSubmission },
+  });
+
+const mount = (path = "/", store = createStore()) =>
   render(
-    <Provider
-      store={configureStore({
-        reducer: { auth, settings, thruput, transactionSubmission },
-      })}
-    >
+    <Provider store={store}>
       <MemoryRouter initialEntries={[path]}>
         <View>
           <Routes>
@@ -170,6 +171,38 @@ describe("Thruput home", () => {
     mount();
     expect(await screen.findByText("Unlock wallet")).toBeInTheDocument();
     expect(portfolioCalls()).toHaveLength(0);
+  });
+
+  it("does not act on a locked state from before the screen opened", async () => {
+    const store = createStore();
+    store.dispatch(loadThruputWallet.pending("before"));
+    store.dispatch(
+      loadThruputWallet.fulfilled({ ...wallet, locked: true }, "before"),
+    );
+    // The account loads before the wallet state, as after an unlock.
+    let releaseState = () => {};
+    const stateLoaded = new Promise<void>((resolve) => {
+      releaseState = resolve;
+    });
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.STATE) await stateLoaded;
+      return respond(action, input);
+    });
+    mount("/", store);
+    await waitFor(() =>
+      expect(store.getState().auth.applicationState).toBe(
+        APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+      ),
+    );
+    expect(screen.queryByText("Unlock wallet")).not.toBeInTheDocument();
+    releaseState();
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-view-total-balance"),
+      ).toHaveTextContent("12.5"),
+    );
+    expect(screen.queryByText("Unlock wallet")).not.toBeInTheDocument();
   });
 
   it("shows a balance error without replacing the unknown balance with zero", async () => {

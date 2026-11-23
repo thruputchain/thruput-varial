@@ -9,23 +9,8 @@ import {
   publish,
 } from "./session";
 
-/**
- * Keeps extension storage out of reach of content scripts. Thruput keeps
- * permissions in session storage and signed transactions in local storage.
- */
-const restrictStorageAccess = async () => {
-  for (const area of [browser.storage.local, browser.storage.session]) {
-    const restrictable = area as typeof area & {
-      setAccessLevel?: (options: { accessLevel: string }) => Promise<void>;
-    };
-    await restrictable.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
-  }
-};
-
 /** Starts the Thruput listeners. Call once when the service worker starts. */
 export const initThruputLifecycle = () => {
-  void restrictStorageAccess().catch(() => {});
-
   browser.windows.onRemoved.addListener((windowId) => {
     for (const item of pending.values())
       if (item.window === windowId) cancel(item);

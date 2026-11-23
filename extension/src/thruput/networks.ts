@@ -69,12 +69,13 @@ export const parseThruputRpcUrl = (input: string): string | null => {
   if (
     url.username ||
     url.password ||
-    url.search ||
-    url.hash ||
+    // Also an empty query or fragment, such as "https://rpc.example/?".
+    /[?#]/.test(url.href) ||
     !(url.protocol === "https:" || (url.protocol === "http:" && isLoopback))
   )
     return null;
-  return url.href.replace(/\/$/, "");
+  // Remove all trailing slashes, so the result parses to itself.
+  return url.href.replace(/\/+$/, "");
 };
 
 /**
