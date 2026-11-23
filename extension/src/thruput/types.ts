@@ -195,5 +195,5 @@ export type ThruputUiInput<A extends ThruputUiAction> =
 export type ThruputUiResult<A extends ThruputUiAction> =
   ThruputUiRequests[A]["result"];
 
-export const THRUPUT_REQUEST_CHANNEL = "freighter:thruput:request";
-export const THRUPUT_RESPONSE_CHANNEL = "freighter:thruput:response";
+export const THRUPUT_REQUEST_CHANNEL = "thruput-varial:request";
+export const THRUPUT_RESPONSE_CHANNEL = "thruput-varial:response";

@@ -22,6 +22,14 @@ describe("Thruput manifest override", () => {
     expect(manifest.minimum_chrome_version).toBe("120");
   });
 
+  it("names the build Thruput Varial and uses the badged icons", () => {
+    const manifest = applyThruputManifest(upstream, {});
+    expect(manifest.name).toBe("Thruput Varial");
+    expect(manifest.icons["128"]).toBe("thruput-icons/icon128.png");
+    expect(manifest.action.default_icon["16"]).toBe("thruput-icons/icon16.png");
+    expect(manifest.action.default_popup).toBe(upstream.action.default_popup);
+  });
+
   it("keeps only the service worker, which Chrome 120 needs", () => {
     expect(applyThruputManifest(upstream, {}).background).toEqual({
       service_worker: upstream.background.service_worker,

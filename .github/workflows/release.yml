@@ -75,7 +75,7 @@ jobs:
             '.version = $version | .version_name = $name' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
-          archive="thruput-freighter-${TAG}-chrome.zip"
+          archive="thruput-varial-${TAG}-chrome.zip"
           (cd extension/build && zip -qr "${GITHUB_WORKSPACE}/${archive}" .)
           sha256sum "$archive" > "${archive}.sha256"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"

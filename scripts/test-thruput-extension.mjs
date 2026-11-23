@@ -51,7 +51,7 @@ const localPort = Number(process.env.THRUPUT_LOCAL_RPC_PORT || "9545");
 if (!hosted && !existingLocalnet && (!cli || !cli.startsWith("/")))
   throw new Error("Set THRUPUT_CLI to the absolute path of a compatible CLI");
 const extension = resolve("extension/build");
-const directory = await mkdtemp(join(tmpdir(), "freighter-thruput-"));
+const directory = await mkdtemp(join(tmpdir(), "thruput-varial-"));
 let node;
 if (!hosted && !existingLocalnet) {
   const probe = createServer();
@@ -444,7 +444,7 @@ try {
     () =>
       new Promise((accept) => {
         window.addEventListener("thruput:announceProvider", (event) => {
-          if (event.detail.info.id !== "org.groundhogchain.freighter") return;
+          if (event.detail.info.id !== "network.thruput.varial") return;
           window.walletProvider = event.detail;
           window.walletChanges = [];
           event.detail.on("change", (session) =>
@@ -494,7 +494,7 @@ try {
       .find((entry) => entry.url() === background.url);
     assert.ok(oldWorker, "Playwright tracks the original worker");
     await oldWorker.evaluate(() => {
-      globalThis.__freighterRestartProbe = true;
+      globalThis.__thruputRestartProbe = true;
     });
     const versions = new Map();
     cdp.on("ServiceWorker.workerVersionUpdated", ({ versions: updates }) => {
@@ -519,7 +519,7 @@ try {
       .find((entry) => entry.url() === background.url);
     assert.ok(restartedWorker, "extension worker is running again");
     assert.equal(
-      await restartedWorker.evaluate(() => globalThis.__freighterRestartProbe),
+      await restartedWorker.evaluate(() => globalThis.__thruputRestartProbe),
       undefined,
       "restarted worker has a fresh global context",
     );
