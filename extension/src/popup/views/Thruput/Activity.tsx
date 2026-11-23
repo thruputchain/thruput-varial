@@ -88,8 +88,10 @@ export const ThruputActivity = ({
     }
   };
 
-  const explorerButton = (hash: string) => {
-    const url = explorerLink(wallet.network, "tx", hash);
+  // A sent record keeps the network it was sent on, which can differ from
+  // the current one.
+  const explorerButton = (hash: string, network = wallet.network) => {
+    const url = explorerLink(network, "tx", hash);
     return url ? (
       <button
         type="button"
@@ -130,7 +132,7 @@ export const ThruputActivity = ({
                     <span className="ThruputActivity__hash">
                       {shortHash(record.hash)}
                     </span>
-                    {explorerButton(record.hash)}
+                    {explorerButton(record.hash, record.network)}
                   </div>
                   {record.diagnostic ? (
                     <div className="ThruputActivity__note">

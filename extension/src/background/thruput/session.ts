@@ -100,9 +100,25 @@ const isSavedPermissions = (
       entry[1].every((address: unknown) => typeof address === "string"),
   );
 
+/**
+ * Keeps extension storage out of reach of content scripts. Thruput keeps
+ * permissions in session storage and signed transactions in local storage.
+ */
+const restrictStorageAccess = async () => {
+  for (const area of [browser.storage.local, browser.storage.session]) {
+    const restrictable = area as typeof area & {
+      setAccessLevel?: (options: { accessLevel: string }) => Promise<void>;
+    };
+    await restrictable.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+  }
+};
+
+// Thruput uses storage only after the restriction is set. If it cannot be
+// set, every Thruput request fails.
 const initialize = () => {
   if (!ready)
     ready = (async () => {
+      await restrictStorageAccess();
       // Signatures from an earlier worker are never submitted.
       await store.update((next) => {
         next.approvals = [];
