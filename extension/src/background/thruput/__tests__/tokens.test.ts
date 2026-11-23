@@ -1,113 +1,50 @@
 import { toBase58 } from "@thruputchain/client";
-import { HOG_TOKEN, ThruputNetwork } from "thruput/networks";
-import { FUTURENET_SWAP_FACTORY } from "thruput/swap/deployment";
-import type { SwapDeployment } from "thruput/swap/types";
-import {
-  defaultThruputStorage,
-  ThruputStore,
-  parseThruputStorage,
-} from "../storage";
-import { refreshThruputTokens, trackedThruputTokens } from "../tokens";
+import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import { defaultThruputStorage, parseThruputStorage } from "../storage";
+import { trackedThruputTokens } from "../tokens";
 
 const address = (n: number) => toBase58(new Uint8Array(32).fill(n));
-const tokenA = { address: address(10), symbol: "TEST", decimals: 6 };
-const tokenB = { address: address(20), symbol: "TEST", decimals: 6 };
-const pool: SwapDeployment = {
-  version: 1,
-  ...FUTURENET_SWAP_FACTORY,
-  handler: address(30),
-  driver: address(31),
-  tokens: [tokenA, tokenB],
-};
-const fixture = () => {
-  let data = defaultThruputStorage();
-  const write = jest.fn(async (next) => {
-    data = structuredClone(next);
-  });
-  const store = new ThruputStore({ read: async () => data, write });
-  const discover = jest.fn(async () => [pool]);
-  const refresh = (guard = () => {}) =>
-    refreshThruputTokens(store, FUTURENET_SWAP_FACTORY, guard, discover);
-  return { store, write, discover, refresh };
-};
+const known = THRUPUT_NETWORKS.futurenet.tokens;
 
-describe("pool token catalog", () => {
-  it("merges native, manual, and discovered tokens by address, preserving manual capacity and metadata", async () => {
-    const f = fixture();
-    await f.store.update((data) => {
-      data.tokens[data.networkHash] = [
-        { ...tokenA, symbol: "Manual" },
-        { ...HOG_TOKEN, symbol: "Wrong" },
-      ];
-    });
-    const data = await f.refresh();
-    expect(trackedThruputTokens(data)).toEqual([
+describe("tracked Thruput tokens", () => {
+  it("lists the native token, then the known Futurenet tokens", () => {
+    expect(trackedThruputTokens(defaultThruputStorage())).toEqual([
       HOG_TOKEN,
-      { ...tokenA, symbol: "Manual" },
-      tokenB,
-    ]);
-    expect(data.tokens[data.networkHash]).toHaveLength(2);
-    expect(data.discoveredTokens?.[data.networkHash]).toEqual([tokenA, tokenB]);
-    f.write.mockClear();
-    await f.refresh();
-    expect(f.write).not.toHaveBeenCalled();
-  });
-
-  it("keeps discovered tokens through failures, empty catalogs, and a new store instance", async () => {
-    const f = fixture();
-    await f.refresh();
-    f.discover.mockRejectedValueOnce(new Error("RPC unavailable"));
-    expect(trackedThruputTokens(await f.refresh())).toEqual([
-      HOG_TOKEN,
-      tokenA,
-      tokenB,
-    ]);
-    f.discover.mockResolvedValue([]);
-    const data = await f.refresh();
-    const restarted = new ThruputStore({
-      read: async () => structuredClone(data),
-      write: async () => {},
-    });
-    expect(trackedThruputTokens(await restarted.read())).toEqual([
-      HOG_TOKEN,
-      tokenA,
-      tokenB,
+      ...known,
     ]);
   });
 
-  it("deduplicates shared pool tokens under concurrent refresh and refreshes metadata", async () => {
-    const f = fixture();
-    f.discover.mockResolvedValue([pool, pool]);
-    await Promise.all([f.refresh(), f.refresh()]);
-    expect(trackedThruputTokens(await f.store.read())).toHaveLength(3);
-    f.discover.mockResolvedValue([
-      { ...pool, tokens: [{ ...tokenA, symbol: "Updated" }, tokenB] },
-    ]);
-    expect(trackedThruputTokens(await f.refresh())[1].symbol).toBe("Updated");
-  });
-
-  it("scopes assets by network and rejects persistence after a wallet session change", async () => {
-    const f = fixture();
-    await expect(
-      f.refresh(() => {
-        throw new Error("Session changed");
-      }),
-    ).rejects.toThrow("Session changed");
-    expect(f.write).not.toHaveBeenCalled();
-    await f.refresh();
-    await f.store.update((data) => {
-      data.network = ThruputNetwork.LOCALNET;
-      data.networkHash = address(99);
-    });
-    expect(trackedThruputTokens(await f.store.read())).toEqual([HOG_TOKEN]);
-  });
-
-  it("accepts older storage and validates discovered token metadata", () => {
+  it("adds user tokens and lets user metadata replace known metadata", () => {
     const data = defaultThruputStorage();
-    expect(parseThruputStorage(data).discoveredTokens).toBeUndefined();
-    data.discoveredTokens = {
-      [data.networkHash]: [{ ...tokenA, decimals: -1 }],
-    };
-    expect(() => parseThruputStorage(data)).toThrow("metadata");
+    const custom = { address: address(10), symbol: "MINE", decimals: 6 };
+    data.tokens[data.networkHash] = [
+      { ...known[0], symbol: "Renamed" },
+      { ...HOG_TOKEN, symbol: "Wrong" },
+      custom,
+    ];
+    const tokens = trackedThruputTokens(data);
+    expect(tokens[0]).toEqual(HOG_TOKEN);
+    expect(tokens).toContainEqual({ ...known[0], symbol: "Renamed" });
+    expect(tokens).toContainEqual(custom);
+    expect(tokens).toHaveLength(1 + known.length + 1);
+  });
+
+  it("has no known tokens on Localnet", () => {
+    const data = parseThruputStorage({
+      ...defaultThruputStorage(),
+      network: ThruputNetwork.LOCALNET,
+      networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+    });
+    expect(trackedThruputTokens(data)).toEqual([HOG_TOKEN]);
+  });
+
+  it("drops records from the removed swap feature", () => {
+    const data = parseThruputStorage({
+      ...defaultThruputStorage(),
+      swaps: [],
+      discoveredTokens: { [THRUPUT_NETWORKS.futurenet.networkHash]: [] },
+    });
+    expect(data).not.toHaveProperty("swaps");
+    expect(data).not.toHaveProperty("discoveredTokens");
   });
 });

@@ -65,7 +65,6 @@ export interface ThruputHistoryPage {
 }
 
 export interface ThruputBalance extends ThruputToken {
-  discovered?: boolean;
   manual?: boolean;
   balance?: string;
   error?: string;
@@ -81,18 +80,13 @@ export interface ThruputPendingReview {
 }
 
 export enum ThruputUiAction {
-  SWAP_INFO = "swapInfo",
-  SWAP_QUOTE = "swapQuote",
-  SWAP_CONFIRM = "swapConfirm",
-  SWAP_RESUME = "swapResume",
-  SWAP_RETRY = "swapRetry",
-  SWAP_DISMISS = "swapDismiss",
   SELECT_ACCOUNT = "selectAccount",
   IMPORT = "import",
   STATE = "state",
   MODE = "mode",
   SET_MODE = "setMode",
   NETWORK = "network",
+  RESET_NETWORK = "resetNetwork",
   PORTFOLIO = "portfolio",
   ADD_TOKEN = "addToken",
   REMOVE_TOKEN = "removeToken",

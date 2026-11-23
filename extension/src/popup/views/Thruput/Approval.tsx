@@ -4,6 +4,7 @@ import { Button } from "@stellar/design-system";
 import { thruputRequest } from "popup/helpers/thruput";
 import { ThruputUiAction, type ThruputPendingReview } from "thruput/types";
 import { TransactionReview } from "./TransactionReview";
+import { displayAddress, errorText } from "./helpers";
 
 export const Approval = ({ id }: { id: string }) => {
   const { t } = useTranslation();
@@ -22,24 +23,19 @@ export const Approval = ({ id }: { id: string }) => {
         }
       })
       .catch((cause: unknown) => {
-        if (live)
-          setError(
-            cause instanceof Error ? cause.message : "Wallet request failed",
-          );
+        if (live) setError(errorText(t, cause));
       });
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, t]);
   const decide = async (accepted: boolean) => {
     setBusy(true);
     setError("");
     try {
       await thruputRequest(ThruputUiAction.DECIDE, { id, accepted, accounts });
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Wallet request failed",
-      );
+      setError(errorText(t, cause));
     } finally {
       setBusy(false);
     }
@@ -54,9 +50,7 @@ export const Approval = ({ id }: { id: string }) => {
       });
       setSimulation(JSON.stringify(result, null, 2));
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Wallet request failed",
-      );
+      setError(errorText(t, cause));
     } finally {
       setBusy(false);
     }
@@ -70,7 +64,7 @@ export const Approval = ({ id }: { id: string }) => {
       </h1>
       {error ? (
         <p role="alert" className="Thruput__notice">
-          {t(error)}
+          {error}
         </p>
       ) : null}
       {review ? (
@@ -127,7 +121,9 @@ export const Approval = ({ id }: { id: string }) => {
                   />
                   <span>
                     {account.name}
-                    <span className="Thruput__address">{account.address}</span>
+                    <span className="Thruput__address">
+                      {displayAddress(account.address)}
+                    </span>
                   </span>
                 </label>
               ))}

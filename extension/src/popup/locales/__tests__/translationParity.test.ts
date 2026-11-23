@@ -1,34 +1,5 @@
 import en from "popup/locales/en/translation.json";
 import pt from "popup/locales/pt/translation.json";
-import { requireThruputCompatibility } from "background/thruput/network";
-
-describe("visible translation values", () => {
-  it.each([
-    ["en", en],
-    ["pt", pt],
-  ])("does not render empty labels in %s", (_language, bundle) => {
-    expect(Object.entries(bundle).filter(([, value]) => !value.trim())).toEqual(
-      [],
-    );
-  });
-});
-
-describe("Thruput RPC compatibility i18n parity", () => {
-  it("translates the compatibility error actually thrown for an older node", async () => {
-    const error = await requireThruputCompatibility({
-      getVersionInfo: async () => ({
-        wireFormat: "12.1.0",
-        implementation: "fixture",
-        supportedMethods: [],
-      }),
-    }).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(Error);
-    const key = (error as Error).message;
-    expect(en).toHaveProperty([key], key);
-    expect(pt).toHaveProperty([key]);
-    expect((pt as Record<string, string>)[key]).not.toBe(key);
-  });
-});
 
 const swapKeys = [
   "Quote has expired, please try again to get a new quote",

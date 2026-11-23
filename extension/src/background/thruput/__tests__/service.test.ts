@@ -165,6 +165,9 @@ beforeEach(() => {
       sendTransaction: send,
     })),
     simulateThruput: jest.fn(),
+    readThruputNetworkHash: jest.fn(
+      async () => "NewFuturenetHash1111111111111111",
+    ),
   }));
   browser = require("webextension-polyfill");
   handle = require("../service").handleThruputMessage;
@@ -261,6 +264,33 @@ describe("Thruput mode", () => {
       await call(ThruputUiAction.SET_MODE, { enabled: true }, pageSender),
     ).toMatchObject({ error: {} });
     expect(disk.thruputMode).toBeUndefined();
+  });
+});
+
+describe("Thruput network reset", () => {
+  it("pins the new Futurenet identity only on request and ends approvals", async () => {
+    await connect();
+    await sign();
+    expect(disk.approvals).toHaveLength(1);
+    const { readThruputNetworkHash } = require("../network");
+    const networkHash = toBase58(new Uint8Array(32).fill(7));
+    (readThruputNetworkHash as jest.Mock).mockResolvedValue(networkHash);
+    expect(await call(ThruputUiAction.RESET_NETWORK)).toEqual({
+      result: networkHash,
+    });
+    expect(disk.networkHash).toBe(networkHash);
+    expect(disk.approvals).toEqual([]);
+    expect(await request({ method: "getSession" }).response).toMatchObject({
+      result: { accounts: [] },
+    });
+  });
+
+  it("does not reset Localnet", async () => {
+    disk.network = ThruputNetwork.LOCALNET;
+    disk.networkHash = THRUPUT_NETWORKS.localnet.networkHash;
+    expect(await call(ThruputUiAction.RESET_NETWORK)).toMatchObject({
+      error: { code: -32602 },
+    });
   });
 });
 

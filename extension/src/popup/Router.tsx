@@ -66,6 +66,7 @@ import { LeaveFeedback } from "popup/views/LeaveFeedback";
 import { AccountMigration } from "popup/views/AccountMigration";
 import { AddFunds } from "popup/views/AddFunds";
 import { Thruput } from "popup/views/Thruput";
+import { isThruputTabRoute, ThruputTabBar } from "popup/views/Thruput/TabBar";
 import { ConfirmSidebarRequest } from "popup/views/ConfirmSidebarRequest";
 
 import { DEV_SERVER } from "@shared/constants/services";
@@ -157,7 +158,7 @@ const Layout = () => {
 
   const applicationState = useSelector(applicationStateSelector);
   const error = useSelector(authErrorSelector);
-  // The tab bar links to Stellar screens, so Thruput mode hides it.
+  // Thruput mode has its own tabs.
   const { isEnabled: isThruputMode } = useSelector(thruputModeSelector);
 
   const isAppLayout = NO_APP_LAYOUT_ROUTES.every(
@@ -173,7 +174,9 @@ const Layout = () => {
   // signing routes, which the allow-list already excludes. If a mode ever does
   // need to opt out, that predicate belongs here rather than in
   // shouldShowTabBar, which stays pure and unit-testable.
-  const hasTabBar = shouldShowTabBar(location.pathname) && !isThruputMode;
+  const hasTabBar = isThruputMode
+    ? isThruputTabRoute(location.pathname)
+    : shouldShowTabBar(location.pathname);
 
   return (
     <View
@@ -184,7 +187,7 @@ const Layout = () => {
       hasTabBar={hasTabBar}
     >
       <Outlet />
-      {hasTabBar && <TabBar />}
+      {hasTabBar && (isThruputMode ? <ThruputTabBar /> : <TabBar />)}
     </View>
   );
 };
@@ -196,7 +199,7 @@ export const Router = () => (
     {isSidebarMode() && <SidebarSigningListener />}
     <Routes>
       <Route path="/" element={<Layout />}>
-        <Route path={ROUTES.thruput} element={<Thruput />} />
+        <Route path={`${ROUTES.thruput}/*`} element={<Thruput />} />
         <Route index element={<Home />}></Route>
         <Route path={ROUTES.discover} element={<Discover />}></Route>
         <Route
