@@ -2,7 +2,9 @@ version: 2
 updates:
   # Upstream Varial bumps the other dependencies. We take those bumps when we
   # merge upstream, so Dependabot updates only the Thruput packages here.
-  # Security alerts are set in the repository settings and cover all packages.
+  # `allow` also limits security updates: Dependabot opens security pull
+  # requests only for @thruputchain packages. Alerts still show for every
+  # package. Fix them by hand, or with the next upstream merge.
   - package-ecosystem: "npm"
     directory: "/extension"
     schedule:
