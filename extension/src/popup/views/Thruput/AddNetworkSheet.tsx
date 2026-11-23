@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type FormEvent } from "react";
+import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Notification } from "@stellar/design-system";
 import browser from "webextension-polyfill";
@@ -46,6 +46,9 @@ export const AddNetworkSheet = ({
   const [probe, setProbe] = useState<Probe>();
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
+  // Each opening and each request is a new attempt. A result from an older
+  // attempt, for example from before the sheet was closed, is ignored.
+  const attempt = useRef(0);
 
   const parsedUrl = parseThruputRpcUrl(rpcUrl);
   const hasUrlError = rpcUrl.trim() !== "" && !parsedUrl;
@@ -54,21 +57,26 @@ export const AddNetworkSheet = ({
   // form while the sheet slides out.
   useEffect(() => {
     if (!isOpen) return;
+    attempt.current += 1;
     setName("");
     setRpcUrl("");
     setProbe(undefined);
     setError("");
+    setIsBusy(false);
   }, [isOpen]);
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: (isCurrent: () => boolean) => Promise<void>) => {
+    attempt.current += 1;
+    const current = attempt.current;
+    const isCurrent = () => attempt.current === current;
     setIsBusy(true);
     setError("");
     try {
-      await action();
+      await action(isCurrent);
     } catch (cause) {
-      setError(errorText(t, cause));
+      if (isCurrent()) setError(errorText(t, cause));
     } finally {
-      setIsBusy(false);
+      if (isCurrent()) setIsBusy(false);
     }
   };
 
@@ -79,24 +87,25 @@ export const AddNetworkSheet = ({
     const permission = browser.permissions.request({
       origins: [rpcHostPermission(parsedUrl)],
     });
-    void run(async () => {
+    void run(async (isCurrent) => {
       if (!(await permission)) {
-        setError(t("Allow access to this RPC to add the network."));
+        if (isCurrent())
+          setError(t("Allow access to this RPC to add the network."));
         return;
       }
       const result = await thruputRequest(ThruputUiAction.PROBE_NETWORK, {
         rpcUrl: parsedUrl,
       });
-      setProbe({ name: name.trim(), ...result });
+      if (isCurrent()) setProbe({ name: name.trim(), ...result });
     });
   };
 
   const add = () =>
-    run(async () => {
+    run(async (isCurrent) => {
       if (!probe) return;
       await thruputRequest(ThruputUiAction.ADD_NETWORK, probe);
       await onAdded();
-      onClose();
+      if (isCurrent()) onClose();
     });
 
   return (
