@@ -12,8 +12,12 @@ describe("custom Thruput networks", () => {
     ["https://rpc.example.com/v1", "https://rpc.example.com/v1"],
     [" http://127.0.0.1:9545 ", "http://127.0.0.1:9545"],
     ["http://localhost:9545/", "http://localhost:9545"],
+    ["https://rpc.example.com//", "https://rpc.example.com"],
+    ["https://rpc.example.com/v1//", "https://rpc.example.com/v1"],
   ])("accepts %s", (input, expected) => {
     expect(parseThruputRpcUrl(input)).toBe(expected);
+    // Storage checks that a saved URL parses to itself.
+    expect(parseThruputRpcUrl(expected)).toBe(expected);
   });
 
   it.each([
@@ -22,6 +26,8 @@ describe("custom Thruput networks", () => {
     "ws://127.0.0.1:9545",
     "https://user:pw@rpc.example.com",
     "https://rpc.example.com/?key=1",
+    "https://rpc.example.com/?",
+    "https://rpc.example.com/#",
     "not a url",
   ])("rejects %s", (input) => {
     expect(parseThruputRpcUrl(input)).toBeNull();

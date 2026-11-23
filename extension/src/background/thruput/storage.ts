@@ -36,6 +36,8 @@ export interface ThruputStorage extends ThruputNetworkSelection {
   thruputMode?: boolean;
   /** Networks that the user added, for example a local node. */
   customNetworks?: ThruputCustomNetwork[];
+  /** The Futurenet hash that the user confirmed after a reset. */
+  futurenetHash?: string;
 }
 
 // Records from before Futurenet can still name the old Devnet.
@@ -62,6 +64,10 @@ const validateCustomNetworks = (networks: unknown) => {
     parseWalletNetworkHash(item.networkHash);
   }
 };
+
+/** The Futurenet hash that the wallet trusts. */
+export const trustedFuturenetHash = (data: ThruputStorage) =>
+  data.futurenetHash ?? THRUPUT_NETWORKS.futurenet.networkHash;
 
 export const defaultThruputStorage = (): ThruputStorage => ({
   version: 2,
@@ -100,6 +106,8 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
     throw new Error("Thruput mode setting is damaged");
   if (data.customNetworks !== undefined)
     validateCustomNetworks(data.customNetworks);
+  if (data.futurenetHash !== undefined)
+    parseWalletNetworkHash(data.futurenetHash);
   if (data.selectedAccounts !== undefined) {
     if (
       !data.selectedAccounts ||
@@ -187,7 +195,7 @@ export const parseThruputStorage = (input: unknown): ThruputStorage => {
       migrated.networkHash === "6RgqYi69r94rCG1qKZ5NfCMAxonNAMXbDsFZMgGwgP2J")
   ) {
     migrated.network = ThruputNetwork.FUTURENET;
-    migrated.networkHash = THRUPUT_NETWORKS.futurenet.networkHash;
+    migrated.networkHash = trustedFuturenetHash(migrated);
     migrated.approvals = [];
   }
   // Rename historical records without moving their signed bytes or evidence
