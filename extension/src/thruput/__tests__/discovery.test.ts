@@ -10,7 +10,7 @@ describe("Thruput provider discovery", () => {
       expect(announce).toHaveBeenLastCalledWith(
         expect.objectContaining({
           detail: expect.objectContaining({
-            info: expect.objectContaining({ name: "Freighter Thruput" }),
+            info: expect.objectContaining({ name: "Thruput Varial" }),
             request: expect.any(Function),
           }),
         }),

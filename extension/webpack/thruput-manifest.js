@@ -12,6 +12,14 @@ const THRUPUT_INPAGE_SCRIPT = {
   world: "MAIN",
 };
 
+// Varial's icons with a "T" badge. See scripts/generate-thruput-icons.sh.
+const THRUPUT_ICONS = Object.fromEntries(
+  ["16", "32", "48", "128"].map((size) => [
+    size,
+    `thruput-icons/icon${size}.png`,
+  ]),
+);
+
 const applyThruputManifest = (manifest, env) => {
   const {
     browser_specific_settings: _firefoxOnly,
@@ -28,7 +36,9 @@ const applyThruputManifest = (manifest, env) => {
     // Chrome uses the service worker. Chrome 120 refuses an MV3 manifest that
     // also lists background scripts, which only Firefox uses.
     background,
-    name: "Freighter Thruput Preview",
+    name: "Thruput Varial",
+    icons: THRUPUT_ICONS,
+    action: { ...rest.action, default_icon: THRUPUT_ICONS },
     // MAIN-world content scripts and `documentId` need Chrome 120.
     minimum_chrome_version: "120",
     content_scripts: [THRUPUT_INPAGE_SCRIPT, ...contentScripts],

@@ -49,12 +49,12 @@ jobs:
           set -euo pipefail
           echo "COMMIT_SHORT=${COMMIT:0:7}" >> "$GITHUB_ENV"
           jq --arg version "dev-${COMMIT:0:7}" \
-            '.name = "Thruput Freighter Dev" | .version_name = $version' \
+            '.name = "Thruput Varial Dev" | .version_name = $version' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: thruput-freighter-dev-${{ env.COMMIT_SHORT }}
+          name: thruput-varial-dev-${{ env.COMMIT_SHORT }}
           path: extension/build/
           if-no-files-found: error
           retention-days: 14
@@ -66,7 +66,7 @@ jobs:
           This is a development build, for testing only. It has looser
           security settings than a release. Do not use it with real funds.
 
-          1. Download the `thruput-freighter-dev-*` artifact and extract it.
+          1. Download the `thruput-varial-dev-*` artifact and extract it.
           2. Open `chrome://extensions` and turn on **Developer mode**.
           3. Click **Load unpacked** and select the folder that contains `manifest.json`.
           EOF

@@ -167,3 +167,15 @@ Read the relevant file when working in that area:
 | Anti-Patterns        | `docs/skills/freighter-best-practices/references/anti-patterns.md`  | Code review, avoiding common mistakes                                                      |
 | Troubleshooting      | `docs/troubleshooting-guide.md`                                     | Build failures, setup issues, known bugs and gotchas                                       |
 | dApp API Integration | `docs/api-integration.md`                                           | Writing or reviewing dApp code that uses `@stellar/freighter-api` or `stellar-wallets-kit` |
+
+## Thruput Varial (this fork)
+
+This repository is Thruput Varial: Varial with Thruput mode. The default branch
+is `main`, not `master`.
+
+- Read [FORK.md](./FORK.md) before you change an upstream file, and
+  [extension/specs/THRUPUT.md](./extension/specs/THRUPUT.md) before you change
+  Thruput code. Keep Thruput code in the Thruput folders.
+- Builds need `INDEXER_URL` and `INDEXER_V2_URL`. Use `http://indexer.invalid`
+  for both when you do not have a backend. Thruput mode does not use them.
+- Merge upstream with `scripts/sync-upstream.sh`. Never rebase `main`.
