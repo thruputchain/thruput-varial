@@ -286,6 +286,39 @@ describe("Thruput network reset", () => {
     });
   });
 
+  it("keeps the confirmed Futurenet identity when the user switches back", async () => {
+    const { readThruputNetworkHash, connectThruput } = require("../network");
+    const networkHash = toBase58(new Uint8Array(32).fill(7));
+    (readThruputNetworkHash as jest.Mock).mockResolvedValue(networkHash);
+    await call(ThruputUiAction.RESET_NETWORK);
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    const localHash = toBase58(new Uint8Array(32).fill(5));
+    disk.customNetworks = [
+      {
+        id,
+        name: "Local",
+        rpcUrl: "http://127.0.0.1:19545",
+        networkHash: localHash,
+      },
+    ];
+    disk.network = id;
+    disk.networkHash = localHash;
+    expect(
+      await call(ThruputUiAction.NETWORK, {
+        network: ThruputNetwork.FUTURENET,
+      }),
+    ).toEqual({ result: null });
+    expect(connectThruput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ networkHash }),
+    );
+    expect(disk.networkHash).toBe(networkHash);
+    disk.network = id;
+    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
+      { result: null },
+    );
+    expect(disk.networkHash).toBe(networkHash);
+  });
+
   it("does not reset Localnet", async () => {
     disk.network = ThruputNetwork.LOCALNET;
     disk.networkHash = THRUPUT_NETWORKS.localnet.networkHash;

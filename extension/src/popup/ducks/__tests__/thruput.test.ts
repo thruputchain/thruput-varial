@@ -14,6 +14,7 @@ const wallet = (selectedAccount: string): ThruputState => ({
   networkHash: "hash",
   sites: [],
   outgoing: [],
+  customNetworks: [],
   locked: false,
   selectedAccount,
 });
