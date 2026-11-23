@@ -72,6 +72,7 @@ const mount = (path = "/", store = createStore()) =>
               path={ROUTES.unlockAccount}
               element={<div>Unlock wallet</div>}
             />
+            <Route path={ROUTES.addAccount} element={<div>Add account</div>} />
           </Routes>
         </View>
       </MemoryRouter>
@@ -201,6 +202,38 @@ describe("Thruput home", () => {
       ).toHaveTextContent("12.5"),
     );
     expect(screen.queryByText("Unlock wallet")).not.toBeInTheDocument();
+  });
+
+  it("reloads balances when the wallet gets focus", async () => {
+    mount();
+    await waitFor(() => expect(portfolioCalls()).toHaveLength(1));
+    portfolio = async () => [{ ...HOG_TOKEN, balance: "250000000" }];
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-view-total-balance"),
+      ).toHaveTextContent("25"),
+    );
+  });
+
+  it("offers to add a wallet when there is no software account", async () => {
+    walletState = { ...wallet, accounts: [] };
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Add wallet" }));
+    expect(await screen.findByText("Add account")).toBeInTheDocument();
+  });
+
+  it("loads the wallet again after a failed start", async () => {
+    jest
+      .spyOn(ApiInternal, "loadAccount")
+      .mockRejectedValueOnce(new Error("Background unavailable"));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("account-view-total-balance"),
+      ).toHaveTextContent("12.5"),
+    );
   });
 
   it("shows a balance error without replacing the unknown balance with zero", async () => {
