@@ -1,10 +1,12 @@
 import React from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Icon, Toggle } from "@stellar/design-system";
 
 import { AppDispatch } from "popup/App";
-import { saveThruputMode, thruputModeSelector } from "popup/ducks/thruput";
+import { saveThruputMode } from "popup/ducks/thruput";
+
+import { useThruputMode } from "./useThruputMode";
 
 import "./modeSetting.scss";
 
@@ -12,7 +14,7 @@ import "./modeSetting.scss";
 export const ThruputModeSetting = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
-  const { isEnabled } = useSelector(thruputModeSelector);
+  const { isEnabled } = useThruputMode();
 
   return (
     <div className="Settings__row ThruputModeSetting">
