@@ -18,6 +18,7 @@ import {
   authErrorSelector,
 } from "popup/ducks/accountServices";
 import { settingsStateSelector } from "popup/ducks/settings";
+import { thruputModeSelector } from "popup/ducks/thruput";
 import { navigate } from "popup/ducks/views";
 
 import { AppError } from "popup/components/AppError";
@@ -27,7 +28,6 @@ import { ActiveTabProvider } from "popup/views/Account/contexts/activeTabContext
 import { AccountHistory } from "popup/views/AccountHistory";
 import { AccountCreator } from "popup/views/AccountCreator";
 import { AddAccount } from "popup/views/AddAccount/AddAccount";
-import { ManageConnectedApps } from "popup/views/ManageConnectedApps";
 import { ManageAssetsLists } from "popup/views/ManageAssetsLists";
 import { ImportAccount } from "popup/views/AddAccount/ImportAccount";
 import { SelectHardwareWallet } from "popup/views/AddAccount/connect/SelectHardwareWallet";
@@ -41,6 +41,7 @@ import { AddToken } from "popup/views/AddToken";
 import { SignTransaction } from "popup/views/SignTransaction";
 import { SignAuthEntry } from "popup/views/SignAuthEntry";
 import { UnlockAccount } from "popup/views/UnlockAccount";
+import { RebrandAnnouncement } from "popup/views/RebrandAnnouncement";
 import { Welcome } from "popup/views/Welcome";
 import { DisplayBackupPhrase } from "popup/views/DisplayBackupPhrase";
 import { Debug } from "popup/views/Debug";
@@ -54,6 +55,9 @@ import { AutoLockTimer } from "popup/views/AutoLockTimer";
 import { About } from "popup/views/About";
 import { Send } from "popup/views/Send";
 import { ManageAssets } from "popup/views/ManageAssets";
+import { Discover } from "popup/views/Discover";
+import { TabBar } from "popup/components/TabBar";
+import { shouldShowTabBar } from "popup/constants/tabBar";
 import { AddCollectibles } from "popup/views/AddCollectibles";
 import { VerifyAccount } from "popup/views/VerifyAccount";
 import { Swap } from "popup/views/Swap";
@@ -61,7 +65,6 @@ import { ManageNetwork } from "popup/views/ManageNetwork";
 import { LeaveFeedback } from "popup/views/LeaveFeedback";
 import { AccountMigration } from "popup/views/AccountMigration";
 import { AddFunds } from "popup/views/AddFunds";
-import { Wallets } from "popup/views/Wallets";
 import { Thruput } from "popup/views/Thruput";
 import { ConfirmSidebarRequest } from "popup/views/ConfirmSidebarRequest";
 
@@ -154,6 +157,8 @@ const Layout = () => {
 
   const applicationState = useSelector(applicationStateSelector);
   const error = useSelector(authErrorSelector);
+  // The tab bar links to Stellar screens, so Thruput mode hides it.
+  const { isEnabled: isThruputMode } = useSelector(thruputModeSelector);
 
   const isAppLayout = NO_APP_LAYOUT_ROUTES.every(
     (route) => route !== location.pathname,
@@ -163,14 +168,23 @@ const Layout = () => {
     return <AppError>{error}</AppError>;
   }
 
+  // No window-mode check is needed: the bar is wanted in popup, sidebar and
+  // fullscreen alike, and standalone dApp signing popups open directly onto
+  // signing routes, which the allow-list already excludes. If a mode ever does
+  // need to opt out, that predicate belongs here rather than in
+  // shouldShowTabBar, which stays pure and unit-testable.
+  const hasTabBar = shouldShowTabBar(location.pathname) && !isThruputMode;
+
   return (
     <View
       isAppLayout={isAppLayout}
       isScrollableView={
         location.pathname === "/" || location.pathname === ROUTES.thruput
       }
+      hasTabBar={hasTabBar}
     >
       <Outlet />
+      {hasTabBar && <TabBar />}
     </View>
   );
 };
@@ -184,6 +198,7 @@ export const Router = () => (
       <Route path="/" element={<Layout />}>
         <Route path={ROUTES.thruput} element={<Thruput />} />
         <Route index element={<Home />}></Route>
+        <Route path={ROUTES.discover} element={<Discover />}></Route>
         <Route
           path={ROUTES.accountHistory}
           element={<AccountHistory />}
@@ -238,6 +253,14 @@ export const Router = () => (
           }
         ></Route>
         <Route
+          path={ROUTES.rebrandAnnouncement}
+          element={
+            <VerifiedAccountRoute>
+              <RebrandAnnouncement />
+            </VerifiedAccountRoute>
+          }
+        ></Route>
+        <Route
           path={ROUTES.mnemonicPhraseConfirmed}
           element={<FullscreenSuccessMessage />}
         ></Route>
@@ -276,9 +299,12 @@ export const Router = () => (
           path={`${ROUTES.manageNetwork}/*`}
           element={<ManageNetwork />}
         ></Route>
+        {/* Both of these are sheets on Home now. The route strings stay so a
+            popup restoring its last location lands on Home rather than a blank
+            screen. */}
         <Route
           path={ROUTES.manageConnectedApps}
-          element={<ManageConnectedApps />}
+          element={<Navigate to={ROUTES.account} replace />}
         ></Route>
         <Route
           path={`${ROUTES.manageAssetsLists}/*`}
@@ -294,7 +320,10 @@ export const Router = () => (
         ></Route>
         <Route path={ROUTES.autoLockTimer} element={<AutoLockTimer />}></Route>
         <Route path={ROUTES.addFunds} element={<AddFunds />} />
-        <Route path={ROUTES.wallets} element={<Wallets />} />
+        <Route
+          path={ROUTES.wallets}
+          element={<Navigate to={ROUTES.account} replace />}
+        />
 
         {DEV_SERVER && (
           <>
@@ -306,6 +335,16 @@ export const Router = () => (
           </>
         )}
         <Route path={ROUTES.welcome} element={<Welcome />} />
+
+        {/* Last, so it only catches what nothing above claimed. Retiring a
+            route deletes its ROUTES entry and its <Route>, but a fullscreen
+            tab or a bookmark can still be sitting on the old hash when the
+            extension updates and reloads its pages -- and with no catch-all
+            those rendered nothing at all. `/mnemonic-phrase/confirm`, retired
+            in this release, was a blank screen for exactly that reason.
+            Redirect to Home instead; `metrics/views.ts` keeps these paths out
+            of screen-view tracking. */}
+        <Route path="*" element={<Navigate to={ROUTES.account} replace />} />
       </Route>
     </Routes>
   </HashRouter>

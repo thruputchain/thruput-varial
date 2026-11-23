@@ -1,28 +1,27 @@
 {
-  "name": "Freighter Thruput Preview",
-  "minimum_chrome_version": "120",
-  "version": "5.49.0",
-  "version_name": "5.49.0",
-  "description": "Freighter is a non-custodial wallet extension that enables you to sign Stellar transactions via your browser.",
+  "name": "Varial Wallet",
+  "version": "5.52.0",
+  "version_name": "5.52.0",
+  "description": "Varial is a non-custodial Stellar wallet for trading, connecting to defi, and discovering apps on Stellar.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "freighter-thruput@groundhogchain.org"
+      "id": "{3ee0dd4e-8c64-4b92-b539-25718a10f62f}"
     }
   },
   "background": {
     "service_worker": "background.min.js",
-    "scripts": ["background.min.js"]
+    "scripts": [
+      "background.min.js"
+    ]
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["thruputInpage.min.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["<all_urls>"],
-      "js": ["contentScript.min.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "contentScript.min.js"
+      ],
       "run_at": "document_start"
     }
   ],
@@ -41,8 +40,11 @@
     "48": "images/icon48.png",
     "128": "images/icon128.png"
   },
-  "permissions": ["storage", "webNavigation", "alarms", "sidePanel"],
-  "host_permissions": ["http://127.0.0.1/*", "https://rpc.thruput.network/*"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "sidePanel"
+  ],
   "side_panel": {
     "default_path": "index.html?mode=sidebar"
   },

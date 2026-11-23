@@ -3,8 +3,9 @@ import { toBase58 } from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
-import { configureStore } from "@reduxjs/toolkit";
+import { configureStore, type Middleware } from "@reduxjs/toolkit";
 import { reducer as auth } from "popup/ducks/accountServices";
+import { reducer as thruput } from "popup/ducks/thruput";
 import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { HOG_TOKEN, ThruputNetwork } from "thruput/networks";
@@ -40,12 +41,15 @@ const state: ThruputState = {
   outgoing: [],
   locked: false,
 };
+let thruputMode = true;
 const refresh = jest.fn(async () => {});
 const mockState = jest.mocked(useThruputState);
 const request = jest.mocked(thruputRequest);
-const mount = () =>
+const createStore = () => configureStore({ reducer: { auth, thruput } });
+
+const mount = (store = createStore()) =>
   render(
-    <Provider store={configureStore({ reducer: { auth } })}>
+    <Provider store={store}>
       <MemoryRouter>
         <View>
           <Routes>
@@ -62,7 +66,7 @@ const mount = () =>
   );
 
 beforeEach(() => {
-  sessionStorage.clear();
+  thruputMode = true;
   jest.clearAllMocks();
   mockState.mockReturnValue({
     state,
@@ -70,11 +74,16 @@ beforeEach(() => {
     refresh,
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
   });
-  request.mockImplementation(async (action) =>
-    action === ThruputUiAction.PORTFOLIO
+  request.mockImplementation(async (action, input) => {
+    if (action === ThruputUiAction.MODE) return thruputMode;
+    if (action === ThruputUiAction.SET_MODE) {
+      thruputMode = input?.enabled === true;
+      return thruputMode;
+    }
+    return action === ThruputUiAction.PORTFOLIO
       ? [{ ...HOG_TOKEN, balance: "125000000" }]
-      : null,
-  );
+      : null;
+  });
 });
 
 describe("Thruput default home", () => {
@@ -225,12 +234,57 @@ describe("Thruput default home", () => {
     ).toBeInTheDocument();
   });
 
-  it("makes Stellar reachable through the visible chain selector", async () => {
+  it("opens Varial's Stellar home when Thruput mode is off", async () => {
+    thruputMode = false;
     mount();
-    fireEvent.change(await screen.findByLabelText("Chain"), {
-      target: { value: "stellar" },
-    });
     expect(await screen.findByText("Stellar home")).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.PORTFOLIO,
+      expect.anything(),
+    );
+  });
+
+  it("shows the mode that another wallet view saved when it gets focus", async () => {
+    thruputMode = false;
+    mount();
+    expect(await screen.findByText("Stellar home")).toBeInTheDocument();
+    thruputMode = true;
+    fireEvent.focus(window);
+    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+  });
+
+  it("refreshes the mode on focus without a pending thunk", async () => {
+    // Varial's account-mismatch middleware runs on every pending thunk.
+    const actions: { type: string; meta?: { requestStatus?: string } }[] = [];
+    const record: Middleware = () => (next) => (action) => {
+      actions.push(action as (typeof actions)[number]);
+      return next(action);
+    };
+    const store = configureStore({
+      reducer: { auth, thruput },
+      middleware: (getDefault) => getDefault().concat(record),
+    });
+    mount(store);
+    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+    actions.length = 0;
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(actions.map(({ type }) => type)).toContain(
+        "thruput/thruputModeRefreshed",
+      ),
+    );
+    expect(
+      actions.filter(({ meta }) => meta?.requestStatus === "pending"),
+    ).toEqual([]);
+  });
+
+  it("returns to Stellar from the Thruput mode pill", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId("thruput-mode-pill"));
+    expect(await screen.findByText("Stellar home")).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.SET_MODE, {
+      enabled: false,
+    });
   });
 
   it("routes a fresh installation to onboarding before requesting balances", async () => {
@@ -242,7 +296,10 @@ describe("Thruput default home", () => {
     });
     mount();
     expect(await screen.findByText("Onboarding")).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.PORTFOLIO,
+      expect.anything(),
+    );
   });
 
   it("routes a locked wallet to unlock before requesting balances", async () => {
@@ -254,11 +311,17 @@ describe("Thruput default home", () => {
     });
     mount();
     expect(await screen.findByText("Unlock wallet")).toBeInTheDocument();
-    expect(request).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.PORTFOLIO,
+      expect.anything(),
+    );
   });
 
   it("shows an RPC failure without replacing the unknown native balance with zero", async () => {
-    request.mockRejectedValue(new Error("Balances could not be loaded."));
+    request.mockImplementation(async (action) => {
+      if (action === ThruputUiAction.MODE) return true;
+      throw new Error("Balances could not be loaded.");
+    });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Balances could not be loaded.",

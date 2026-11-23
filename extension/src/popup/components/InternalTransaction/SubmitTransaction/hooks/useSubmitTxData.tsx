@@ -32,7 +32,6 @@ import { getSdk, isCustomNetwork } from "@shared/helpers/stellar";
 import { AssetIcons, ErrorMessage } from "@shared/api/types";
 import { allAccountsSelector } from "popup/ducks/accountServices";
 import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
-import { tokenPricesV2Selector } from "popup/ducks/remoteConfig";
 import { getResultCodes } from "popup/helpers/parseTransaction";
 import {
   classifyAssetIdentity,
@@ -116,7 +115,6 @@ function useSubmitTxData({
   const allAccounts = useSelector(allAccountsSelector);
   const allBalancesCache = useSelector(balancesSelector);
   const allTokenPricesCache = useSelector(tokenPricesSelector);
-  const useTokenPricesV2 = useSelector(tokenPricesV2Selector);
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: false,
     includeIcons: false,
@@ -135,6 +133,7 @@ function useSubmitTxData({
       destinationAmount,
       isCollectible,
       collectibleData,
+      swapSource,
     },
     transactionSimulation,
   } = submission;
@@ -313,7 +312,6 @@ function useSubmitTxData({
                 : []),
             ],
             networkDetails,
-            useV2: useTokenPricesV2,
             cachedDisplayPrices,
           })
         : null;
@@ -443,6 +441,9 @@ function useSubmitTxData({
                 ? { execution_slippage_pct: executionSlippagePct }
                 : {}),
               ...sourceUsd.usdProps,
+              // Entry-point tag, present only when the swap flow was entered
+              // from the token detail view (`source: "token_details"`).
+              ...(swapSource ? { source: swapSource } : {}),
             });
             // Trustline added only once the combined changeTrust +
             // pathPaymentStrictSend transaction confirmed it. Gate on the

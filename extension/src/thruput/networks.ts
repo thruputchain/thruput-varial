@@ -3,6 +3,13 @@ export enum ThruputNetwork {
   LOCALNET = "localnet",
 }
 
+// Webpack sets an empty URL in release builds, which turns Localnet off.
+const LOCAL_RPC_URL =
+  process.env.THRUPUT_LOCAL_RPC_URL ?? "http://127.0.0.1:9545";
+
+/** Localnet is for development builds only. */
+export const IS_LOCALNET_AVAILABLE = LOCAL_RPC_URL !== "";
+
 export const THRUPUT_NETWORKS = {
   [ThruputNetwork.FUTURENET]: {
     name: "Thruput Futurenet",
@@ -11,7 +18,7 @@ export const THRUPUT_NETWORKS = {
   },
   [ThruputNetwork.LOCALNET]: {
     name: "Thruput Localnet",
-    rpcUrl: process.env.THRUPUT_LOCAL_RPC_URL || "http://127.0.0.1:9545",
+    rpcUrl: LOCAL_RPC_URL,
     networkHash: "11111111111111111111111111111111",
   },
 } as const;
