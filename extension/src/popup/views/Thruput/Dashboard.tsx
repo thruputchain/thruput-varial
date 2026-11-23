@@ -11,6 +11,7 @@ import { thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
 import {
   HOG_TOKEN,
+  IS_LOCALNET_AVAILABLE,
   ThruputNetwork,
   THRUPUT_NETWORKS,
   type ThruputToken,
@@ -229,18 +230,20 @@ export const Dashboard = ({
                   <option value={ThruputNetwork.FUTURENET}>
                     {t("Thruput Futurenet")}
                   </option>
-                  <option value={ThruputNetwork.LOCALNET}>
-                    {t("Thruput Localnet")}
-                  </option>
+                  {IS_LOCALNET_AVAILABLE && (
+                    <option value={ThruputNetwork.LOCALNET}>
+                      {t("Thruput Localnet")}
+                    </option>
+                  )}
                 </select>
               </div>
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
-                onClick={() => navigate(ROUTES.wallets)}
+                onClick={() => navigate(ROUTES.addAccount)}
               >
-                {t("Manage accounts")}
+                {t("Add wallet")}
               </Button>
               <Button
                 type="button"

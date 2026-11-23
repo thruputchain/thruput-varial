@@ -1,0 +1,51 @@
+// Applies the Thruput changes to upstream's manifest at build time, so
+// `public/static/manifest/v3.json` stays the same as upstream and does not
+// cause merge conflicts.
+
+const isDevelopmentBuild = (env) =>
+  !env.PRODUCTION && (env.BUILD_TYPE || "development") === "development";
+
+const THRUPUT_INPAGE_SCRIPT = {
+  matches: ["http://*/*", "https://*/*"],
+  js: ["thruputInpage.min.js"],
+  run_at: "document_start",
+  world: "MAIN",
+};
+
+const applyThruputManifest = (manifest, env) => {
+  const {
+    browser_specific_settings: _firefoxOnly,
+    background: { scripts: _firefoxScripts, ...background } = {},
+    content_scripts: contentScripts = [],
+    permissions = [],
+    ...rest
+  } = manifest;
+  const hostPermissions = ["https://rpc.thruput.network/*"];
+  if (isDevelopmentBuild(env)) hostPermissions.push("http://127.0.0.1/*");
+
+  return {
+    ...rest,
+    // Chrome uses the service worker. Chrome 120 refuses an MV3 manifest that
+    // also lists background scripts, which only Firefox uses.
+    background,
+    name: "Freighter Thruput Preview",
+    // MAIN-world content scripts and `documentId` need Chrome 120.
+    minimum_chrome_version: "120",
+    content_scripts: [THRUPUT_INPAGE_SCRIPT, ...contentScripts],
+    permissions: [...new Set([...permissions, "webNavigation"])],
+    host_permissions: hostPermissions,
+  };
+};
+
+const transformManifest = (env) => (content) =>
+  JSON.stringify(
+    applyThruputManifest(JSON.parse(content.toString()), env),
+    null,
+    2,
+  );
+
+module.exports = {
+  applyThruputManifest,
+  isDevelopmentBuild,
+  transformManifest,
+};

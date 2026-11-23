@@ -3,12 +3,12 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { View } from "popup/basics/layout/View";
-import { ChainSelector } from "popup/components/account/ChainSelector";
 import { ROUTES } from "popup/constants/routes";
 import { navigateTo } from "popup/helpers/navigate";
 import { useThruputState } from "./useThruputState";
 import { Approval } from "./Approval";
 import { Dashboard } from "./Dashboard";
+import { ThruputModePill } from "./ModePill";
 import "./styles.scss";
 
 export const Thruput = () => {
@@ -57,7 +57,7 @@ export const Thruput = () => {
     <>
       <View.AppHeader
         pageTitle={t("Thruput")}
-        rightContent={!approval ? <ChainSelector /> : undefined}
+        rightContent={!approval ? <ThruputModePill /> : undefined}
       />
       <View.Content>
         {error ? (
@@ -76,9 +76,9 @@ export const Thruput = () => {
             </p>
             <button
               type="button"
-              onClick={() => navigateTo(ROUTES.wallets, navigate)}
+              onClick={() => navigateTo(ROUTES.addAccount, navigate)}
             >
-              {t("Manage accounts")}
+              {t("Add wallet")}
             </button>
           </div>
         )}

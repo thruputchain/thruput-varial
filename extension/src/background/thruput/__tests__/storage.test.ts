@@ -98,6 +98,39 @@ describe("Thruput storage transactions", () => {
     },
   );
 
+  it("accepts only a boolean Thruput mode", () => {
+    expect(
+      parseThruputStorage({ ...defaultThruputStorage(), thruputMode: true })
+        .thruputMode,
+    ).toBe(true);
+    expect(() =>
+      parseThruputStorage({ ...defaultThruputStorage(), thruputMode: "on" }),
+    ).toThrow("Thruput mode setting is damaged");
+  });
+
+  it("moves a Localnet selection to Futurenet in release builds", () => {
+    const original = process.env.THRUPUT_LOCAL_RPC_URL;
+    process.env.THRUPUT_LOCAL_RPC_URL = "";
+    try {
+      jest.isolateModules(() => {
+        const release = require("../storage");
+        const migrated = release.parseThruputStorage({
+          ...defaultThruputStorage(),
+          network: ThruputNetwork.LOCALNET,
+          networkHash: THRUPUT_NETWORKS.localnet.networkHash,
+        });
+        expect(migrated).toMatchObject({
+          network: ThruputNetwork.FUTURENET,
+          networkHash: THRUPUT_NETWORKS.futurenet.networkHash,
+          approvals: [],
+        });
+      });
+    } finally {
+      if (original === undefined) delete process.env.THRUPUT_LOCAL_RPC_URL;
+      else process.env.THRUPUT_LOCAL_RPC_URL = original;
+    }
+  });
+
   it("preserves an existing Localnet selection", () => {
     const existing = {
       ...defaultThruputStorage(),

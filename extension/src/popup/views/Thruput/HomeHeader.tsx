@@ -6,12 +6,12 @@ import {
   AccountAction,
   AccountSummary,
 } from "popup/components/account/AccountSummary";
-import { ChainSelector } from "popup/components/account/ChainSelector";
 import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
 import type { ThruputAccount } from "thruput/accounts";
 import { ThruputNetwork } from "thruput/networks";
 import type { ThruputState } from "thruput/types";
 import { OptionsMenu } from "./OptionsMenu";
+import { ThruputModePill } from "./ModePill";
 
 export enum ThruputPanel {
   TOKENS = "tokens",
@@ -63,29 +63,30 @@ export const HomeHeader = ({
             onClick={() => onPanel(ThruputPanel.TOKENS)}
           />
         }
-        rightContent={<ChainSelector />}
+        rightContent={<ThruputModePill />}
       />
     );
   return (
-    <View.AppHeader
-      isAccountHeader
-      leftContent={
-        <div className="AccountHeader__icon-btn__left">
-          <OptionsMenu
-            address={account.address}
-            onAccountDetails={() => onPanel(ThruputPanel.RECEIVE)}
-            onSettings={() => onPanel(ThruputPanel.SETTINGS)}
-          />
-          <NavButton
-            showBorder
-            title={t("Recent activity")}
-            icon={<Icon.ClockRewind />}
-            onClick={() => onPanel(ThruputPanel.ACTIVITY)}
-          />
-        </div>
-      }
-      rightContent={<ChainSelector />}
-    >
+    <>
+      <View.AppHeader
+        isAccountHeader
+        leftContent={
+          <div className="AccountHeader__icon-btn__left">
+            <OptionsMenu
+              address={account.address}
+              onAccountDetails={() => onPanel(ThruputPanel.RECEIVE)}
+              onSettings={() => onPanel(ThruputPanel.SETTINGS)}
+            />
+            <NavButton
+              showBorder
+              title={t("Recent activity")}
+              icon={<Icon.ClockRewind />}
+              onClick={() => onPanel(ThruputPanel.ACTIVITY)}
+            />
+          </div>
+        }
+        rightContent={<ThruputModePill />}
+      />
       <View.Inset hasVerticalBorder additionalClassName="ThruputHome__inset">
         <AccountSummary
           className="ThruputHome__summary"
@@ -166,6 +167,6 @@ export const HomeHeader = ({
           </button>
         </nav>
       </View.Inset>
-    </View.AppHeader>
+    </>
   );
 };

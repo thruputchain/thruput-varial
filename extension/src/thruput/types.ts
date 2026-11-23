@@ -90,6 +90,8 @@ export enum ThruputUiAction {
   SELECT_ACCOUNT = "selectAccount",
   IMPORT = "import",
   STATE = "state",
+  MODE = "mode",
+  SET_MODE = "setMode",
   NETWORK = "network",
   PORTFOLIO = "portfolio",
   ADD_TOKEN = "addToken",

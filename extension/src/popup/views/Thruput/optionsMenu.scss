@@ -1,7 +1,7 @@
 .ThruputOptions {
   width: 13rem;
   max-width: calc(100vw - 3rem);
-  max-height: var(--radix-popover-content-available-height);
+  max-height: calc(100vh - 6rem);
   overflow-y: auto;
   padding: 0.25rem;
   background: var(--sds-clr-gray-01);
