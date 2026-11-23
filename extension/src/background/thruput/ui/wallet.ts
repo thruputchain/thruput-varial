@@ -140,6 +140,18 @@ const selectNetwork = async (
   await publish();
 };
 
+/** Futurenet and custom networks can reset. Localnet cannot. */
+const canReset = (network: ThruputNetworkId) =>
+  network === ThruputNetwork.FUTURENET || isCustomNetworkId(network);
+
+const isIdentityChange = (error: unknown) =>
+  error instanceof WalletProviderError && error.code === 4901;
+
+/**
+ * Selects a network. A network that can reset is selected also when its RPC
+ * reports a new identity. The wallet keeps the old pinned hash, so every
+ * request fails until the user confirms the reset on Home.
+ */
 export const changeNetwork = async ({ message, value }: SessionRequest) => {
   const network = requestText(message.network);
   const customNetworks = value.data.customNetworks ?? [];
@@ -149,7 +161,11 @@ export const changeNetwork = async ({ message, value }: SessionRequest) => {
   if (!isThruputNetworkId(network) || !networkHash)
     throw new WalletProviderError(-32602, "Unsupported network");
   clearVerifiedThruputClients();
-  await connectThruput({ network, networkHash, customNetworks });
+  try {
+    await connectThruput({ network, networkHash, customNetworks });
+  } catch (error) {
+    if (!(canReset(network) && isIdentityChange(error))) throw error;
+  }
   await assertCurrent(value.epoch);
   await selectNetwork(network, networkHash);
   return null;
@@ -163,10 +179,7 @@ export const changeNetwork = async ({ message, value }: SessionRequest) => {
 export const resetNetwork = async ({ value }: SessionRequest) => {
   const { network } = value.data;
   const info = thruputNetworkInfo(network, value.data.customNetworks);
-  if (
-    !info ||
-    !(network === ThruputNetwork.FUTURENET || isCustomNetworkId(network))
-  )
+  if (!info || !canReset(network))
     throw new WalletProviderError(-32602, "Unsupported network");
   const networkHash = await readThruputNetworkHash(info.rpcUrl);
   await assertCurrent(value.epoch);

@@ -236,6 +236,19 @@
   &__hash {
     @extend %thruput-note;
     @extend %thruput-mono;
+    display: inline-flex;
+    align-items: center;
+    gap: pxToRem(4px);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+
+    svg {
+      width: pxToRem(12px);
+      height: pxToRem(12px);
+      stroke: var(--sds-clr-gray-09);
+    }
   }
 
   &__status {
