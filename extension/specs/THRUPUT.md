@@ -65,7 +65,9 @@ network, for example a local node (**Use a local node** fills in
    it did not change.
 
 A user can save up to 16 custom networks, and remove them in Thruput settings.
-If the selected network is removed, the wallet selects Futurenet.
+If the selected network is removed, the wallet selects Futurenet. A network
+that has an unresolved transfer cannot be removed, because only its RPC can
+resolve the transfer.
 
 ### Tokens
 

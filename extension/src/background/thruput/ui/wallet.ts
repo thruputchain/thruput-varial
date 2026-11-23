@@ -23,7 +23,7 @@ import type {
   ThruputUiAction,
 } from "thruput/types";
 
-import { store } from "../context";
+import { isUnresolved, store } from "../context";
 import { type ThruputStorage, trustedFuturenetHash } from "../storage";
 import { importThruputAccount } from "../importAccount";
 import {
@@ -239,6 +239,16 @@ export const removeNetwork = async ({ message, value }: SessionRequest) => {
   const id = requestText(message.network);
   if (!value.data.customNetworks?.some((item) => item.id === id))
     throw new WalletProviderError(-32602, "Unsupported network");
+  // Only this network's RPC can resolve its unresolved transfers.
+  if (
+    value.data.outgoing.some(
+      (record) => record.network === id && isUnresolved(record),
+    )
+  )
+    throw new WalletProviderError(
+      -32002,
+      "Check the unresolved transfers on this network first",
+    );
   const remove = (next: ThruputStorage) => {
     next.customNetworks = next.customNetworks?.filter((item) => item.id !== id);
   };

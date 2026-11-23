@@ -29,8 +29,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check the tag and the backend
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # The tag is the extension version, with an optional fourth number
+          # for a fork release on the same Varial version: v5.52.0 or v5.52.0.1.
+          version="$(jq -r .version extension/package.json)"
+          manifest="$(jq -r .version extension/public/static/manifest/v3.json)"
+          if [ "$version" != "$manifest" ]; then
+            echo "::error::extension/package.json ($version) and the manifest ($manifest) disagree."
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v${version//./\\.}(\.[0-9]{1,5})?$ ]]; then
+            echo "::error::Tag $TAG must be v$version or v$version.<n>."
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::Release tags must point to a commit on main."
             exit 1
@@ -56,7 +70,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          jq --arg version "$TAG" '.version_name = $version' \
+          # Chrome compares .version, so it must match the tag.
+          jq --arg name "$TAG" --arg version "${TAG#v}" \
+            '.version = $version | .version_name = $name' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
           archive="thruput-varial-${TAG}-chrome.zip"

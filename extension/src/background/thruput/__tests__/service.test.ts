@@ -26,7 +26,11 @@ import {
   SERVICE_TYPES,
 } from "@shared/constants/services";
 import { thruputAccount } from "thruput/accounts";
-import { ThruputUiAction, type ThruputState } from "thruput/types";
+import {
+  ThruputOutcome,
+  ThruputUiAction,
+  type ThruputState,
+} from "thruput/types";
 import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   THRUPUT_STORAGE_KEY,
@@ -400,6 +404,35 @@ describe("Thruput custom networks", () => {
     });
     expect(disk.networkHash).toBe(resetHash);
     expect(disk.customNetworks?.[0].networkHash).toBe(resetHash);
+  });
+
+  it("keeps a network while it has an unresolved transfer", async () => {
+    await connect();
+    const signed = await sign();
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    disk.outgoing = [
+      {
+        network: id,
+        networkHash: localHash,
+        hash: signed.hash,
+        signedTransaction: signed.signedTransaction,
+        account: account.address,
+        createdAt: 1,
+        outcome: ThruputOutcome.SUBMITTED,
+      },
+    ];
+    expect(
+      await call(ThruputUiAction.REMOVE_NETWORK, { network: id }),
+    ).toMatchObject({ error: { code: -32002 } });
+    expect(disk.customNetworks).toHaveLength(1);
+    disk.outgoing[0].outcome = ThruputOutcome.CONFIRMED;
+    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
+      { result: null },
+    );
+    expect(disk.customNetworks).toEqual([]);
   });
 
   it("selects Futurenet when the selected custom network is removed", async () => {

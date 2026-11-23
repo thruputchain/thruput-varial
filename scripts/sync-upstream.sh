@@ -27,10 +27,15 @@ if ! git remote get-url upstream >/dev/null 2>&1; then
 fi
 git fetch upstream
 
+if git merge-base --is-ancestor "$ref" HEAD; then
+  echo "Already up to date with $ref."
+  exit 0
+fi
+
 base="$(git merge-base HEAD "$ref")"
 echo "Merging $ref ($(git rev-parse --short "$ref")) into $branch"
 # A merge with conflicts exits non-zero. The MERGE_HEAD check below finds a
-# merge that did not start.
+# merge that did not start, for example when an untracked file is in the way.
 git merge --no-ff --no-commit "$ref" || true
 if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   echo "The merge did not start. Read the git output above." >&2
