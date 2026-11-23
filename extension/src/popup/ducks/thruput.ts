@@ -2,6 +2,7 @@ import {
   createAsyncThunk,
   createSelector,
   createSlice,
+  type PayloadAction,
 } from "@reduxjs/toolkit";
 
 import { ActionStatus } from "@shared/api/types";
@@ -45,15 +46,6 @@ export const loadThruputMode = createAsyncThunk<boolean>(
   () => thruputRequest(ThruputUiAction.MODE),
 );
 
-/**
- * Reads the mode again without a loading state, for example after another
- * wallet view changed it.
- */
-export const refreshThruputMode = createAsyncThunk<boolean>(
-  "thruput/refreshMode",
-  () => thruputRequest(ThruputUiAction.MODE),
-);
-
 export const saveThruputMode = createAsyncThunk<boolean, boolean>(
   "thruput/saveMode",
   (enabled) => thruputRequest(ThruputUiAction.SET_MODE, { enabled }),
@@ -86,7 +78,17 @@ export const loadThruputBalances = createAsyncThunk<
 const thruputSlice = createSlice({
   name: "thruput",
   initialState,
-  reducers: {},
+  reducers: {
+    /**
+     * The saved mode, read again after another wallet view changed it. This is
+     * a plain action, not a thunk: Varial's account-mismatch middleware runs on
+     * every pending thunk, and a background refresh must not trigger it.
+     */
+    thruputModeRefreshed: (state, action: PayloadAction<boolean>) => {
+      state.isEnabled = action.payload;
+      state.status = ActionStatus.SUCCESS;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(loadThruputMode.pending, (state) => {
@@ -100,10 +102,6 @@ const thruputSlice = createSlice({
       .addCase(loadThruputMode.rejected, (state) => {
         state.isEnabled = false;
         state.status = ActionStatus.ERROR;
-      })
-      .addCase(refreshThruputMode.fulfilled, (state, action) => {
-        state.isEnabled = action.payload;
-        state.status = ActionStatus.SUCCESS;
       })
       .addCase(saveThruputMode.fulfilled, (state, action) => {
         state.isEnabled = action.payload;
@@ -152,6 +150,7 @@ const thruputSlice = createSlice({
 });
 
 export const { reducer } = thruputSlice;
+export const { thruputModeRefreshed } = thruputSlice.actions;
 
 type State = { thruput: ThruputSliceState };
 

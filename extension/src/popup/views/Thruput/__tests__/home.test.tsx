@@ -3,7 +3,7 @@ import { addressToStrkey, toBase58 } from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
-import { configureStore } from "@reduxjs/toolkit";
+import { configureStore, type Middleware } from "@reduxjs/toolkit";
 
 import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
@@ -138,6 +138,37 @@ describe("Thruput mode", () => {
     thruputMode = true;
     fireEvent.focus(window);
     expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+  });
+
+  it("refreshes the mode on focus without a pending thunk", async () => {
+    // Varial's account-mismatch middleware runs on every pending thunk.
+    const actions: { type: string; meta?: { requestStatus?: string } }[] = [];
+    const record: Middleware = () => (next) => (action) => {
+      actions.push(action as (typeof actions)[number]);
+      return next(action);
+    };
+    const store = configureStore({
+      reducer: { auth, settings, thruput, transactionSubmission },
+      middleware: (getDefault) => getDefault().concat(record),
+    });
+    mount("/", store);
+    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+    actions.length = 0;
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(actions.map(({ type }) => type)).toContain(
+        "thruput/thruputModeRefreshed",
+      ),
+    );
+    // Only the mode refresh also runs in Stellar mode.
+    expect(
+      actions.filter(
+        ({ type, meta }) =>
+          type.startsWith("thruput/") &&
+          type.includes("Mode") &&
+          meta?.requestStatus === "pending",
+      ),
+    ).toEqual([]);
   });
 
   it("returns to Stellar from the Thruput mode pill", async () => {
