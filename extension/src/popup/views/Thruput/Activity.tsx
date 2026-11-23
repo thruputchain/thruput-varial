@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { Button, Icon, Notification } from "@stellar/design-system";
+import { Button, CopyText, Icon, Notification } from "@stellar/design-system";
 
 import type { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
@@ -32,6 +32,16 @@ const recordKey = (record: ThruputOutgoing) =>
   `${record.networkHash}:${record.hash}`;
 
 const shortHash = (hash: string) => `${hash.slice(0, 6)}…${hash.slice(-6)}`;
+
+/** A short hash that copies the full hash, for example to check it elsewhere. */
+const HashLabel = ({ hash }: { hash: string }) => (
+  <CopyText textToCopy={hash}>
+    <button type="button" className="ThruputActivity__hash" title={hash}>
+      {shortHash(hash)}
+      <Icon.Copy01 />
+    </button>
+  </CopyText>
+);
 
 export const ThruputActivity = ({
   wallet,
@@ -129,7 +139,20 @@ export const ThruputActivity = ({
       <View.AppHeader pageTitle={t("Activity")} />
       <View.Content hasNoTopPadding>
         <div className="ThruputActivity">
-          {error ? <Notification variant="error" title={error} /> : null}
+          {error ? (
+            <Notification variant="error" title={error}>
+              {/* Without a first page there is no Load more to retry with. */}
+              {!history && !isLoading ? (
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onClick={() => void loadHistory()}
+                >
+                  {t("Try again")}
+                </Button>
+              ) : null}
+            </Notification>
+          ) : null}
 
           {outgoing.length ? (
             <section aria-labelledby="thruput-sent-title">
@@ -149,9 +172,7 @@ export const ThruputActivity = ({
                     >
                       {outcomeLabel[record.outcome]}
                     </span>
-                    <span className="ThruputActivity__hash">
-                      {shortHash(record.hash)}
-                    </span>
+                    <HashLabel hash={record.hash} />
                     {explorerButton(record.hash, record.network)}
                   </div>
                   {recordOrigin(record) ? (
@@ -261,9 +282,7 @@ export const ThruputActivity = ({
                   </span>
                   {explorerButton(row.hash)}
                 </div>
-                <span className="ThruputActivity__hash">
-                  {shortHash(row.hash)}
-                </span>
+                <HashLabel hash={row.hash} />
               </div>
             ))}
             {history?.unavailable.length ? (
