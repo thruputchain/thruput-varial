@@ -132,6 +132,13 @@ const selectNetwork = async (
   clearVerifiedThruputClients();
   invalidate();
   await store.update((next) => {
+    // Futurenet's hash is trusted while it is selected. Keep it when the
+    // wallet leaves Futurenet, also for a reset from before futurenetHash.
+    if (next.network === ThruputNetwork.FUTURENET) {
+      if (next.networkHash === THRUPUT_NETWORKS.futurenet.networkHash)
+        delete next.futurenetHash;
+      else next.futurenetHash = next.networkHash;
+    }
     change(next);
     next.network = network;
     next.networkHash = networkHash;

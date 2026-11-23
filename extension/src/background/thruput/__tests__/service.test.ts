@@ -323,6 +323,31 @@ describe("Thruput network reset", () => {
     expect(disk.networkHash).toBe(networkHash);
   });
 
+  it("keeps a Futurenet reset that was confirmed before futurenetHash existed", async () => {
+    const confirmed = toBase58(new Uint8Array(32).fill(7));
+    disk.networkHash = confirmed;
+    delete disk.futurenetHash;
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      {
+        id,
+        name: "Local",
+        rpcUrl: "http://127.0.0.1:19545",
+        networkHash: toBase58(new Uint8Array(32).fill(5)),
+      },
+    ];
+    expect(await call(ThruputUiAction.NETWORK, { network: id })).toEqual({
+      result: null,
+    });
+    expect(disk.futurenetHash).toBe(confirmed);
+    expect(
+      await call(ThruputUiAction.NETWORK, {
+        network: ThruputNetwork.FUTURENET,
+      }),
+    ).toEqual({ result: null });
+    expect(disk.networkHash).toBe(confirmed);
+  });
+
   it("does not reset Localnet", async () => {
     disk.network = ThruputNetwork.LOCALNET;
     disk.networkHash = THRUPUT_NETWORKS.localnet.networkHash;
