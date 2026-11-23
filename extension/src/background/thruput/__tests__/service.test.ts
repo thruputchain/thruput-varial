@@ -406,6 +406,42 @@ describe("Thruput custom networks", () => {
     expect(disk.customNetworks?.[0].networkHash).toBe(resetHash);
   });
 
+  it("selects a reset network with its old identity so the user can confirm the reset", async () => {
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    const { connectThruput } = require("../network");
+    const { WalletProviderError } = require("@thruputchain/client/provider");
+    connectThruput.mockRejectedValueOnce(
+      new WalletProviderError(4901, "Thruput network identity changed"),
+    );
+    expect(await call(ThruputUiAction.NETWORK, { network: id })).toEqual({
+      result: null,
+    });
+    expect(disk.network).toBe(id);
+    expect(disk.networkHash).toBe(localHash);
+    const resetHash = toBase58(new Uint8Array(32).fill(9));
+    mockHash(resetHash);
+    expect(await call(ThruputUiAction.RESET_NETWORK)).toEqual({
+      result: resetHash,
+    });
+    expect(disk.customNetworks?.[0].networkHash).toBe(resetHash);
+  });
+
+  it("does not select Localnet when its identity changed", async () => {
+    const before = structuredClone(disk);
+    const { connectThruput } = require("../network");
+    const { WalletProviderError } = require("@thruputchain/client/provider");
+    connectThruput.mockRejectedValueOnce(
+      new WalletProviderError(4901, "Thruput network identity changed"),
+    );
+    expect(
+      await call(ThruputUiAction.NETWORK, { network: ThruputNetwork.LOCALNET }),
+    ).toMatchObject({ error: { code: 4901 } });
+    expect(disk).toEqual(before);
+  });
+
   it("keeps a network while it has an unresolved transfer", async () => {
     await connect();
     const signed = await sign();
