@@ -138,7 +138,7 @@ export interface ThruputUiRequests {
     result: null;
   };
   [ThruputUiAction.SIMULATE]: {
-    input: { id: string; account?: string };
+    input: AccountInput & { id: string };
     result: unknown;
   };
   [ThruputUiAction.SELECT_ACCOUNT]: { input: AccountInput; result: null };
