@@ -242,6 +242,15 @@ describe("Thruput default home", () => {
     );
   });
 
+  it("shows the mode that another wallet view saved when it gets focus", async () => {
+    thruputMode = false;
+    mount();
+    expect(await screen.findByText("Stellar home")).toBeInTheDocument();
+    thruputMode = true;
+    fireEvent.focus(window);
+    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+  });
+
   it("returns to Stellar from the Thruput mode pill", async () => {
     mount();
     fireEvent.click(await screen.findByTestId("thruput-mode-pill"));
