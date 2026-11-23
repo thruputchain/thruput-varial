@@ -100,7 +100,7 @@ export const ThruputActivity = ({
   const recordOrigin = (record: ThruputOutgoing) => {
     if (record.network !== wallet.network)
       return t("Sent on {{network}}", {
-        network: networkLabel(t, record.network),
+        network: networkLabel(t, record.network, wallet.customNetworks),
       });
     if (record.networkHash !== wallet.networkHash)
       return t("Sent before the network reset");

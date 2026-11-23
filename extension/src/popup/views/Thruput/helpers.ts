@@ -60,7 +60,9 @@ export const networkLabel = (
 ) => {
   if (network === ThruputNetwork.FUTURENET) return t("Thruput Futurenet");
   if (network === ThruputNetwork.LOCALNET) return t("Thruput Localnet");
-  return thruputNetworkInfo(network, customNetworks)?.name ?? network;
+  return (
+    thruputNetworkInfo(network, customNetworks)?.name ?? t("Removed network")
+  );
 };
 
 export const explorerLink = (
@@ -105,6 +107,10 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Amount is out of range");
     case "Observe the unresolved transfer before sending again":
       return t("Observe the unresolved transfer before sending again");
+    case "Check the unresolved transfers on this network first":
+      return t(
+        "Check the unresolved transfers on this network in Activity before you remove it.",
+      );
     case "Invalid RPC URL":
       return t(
         "Use https, or http for a node on this computer (localhost or 127.0.0.1).",
