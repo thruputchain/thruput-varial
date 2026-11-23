@@ -244,6 +244,28 @@ describe("Thruput home", () => {
     );
   });
 
+  it("retries history after the first load fails and copies full hashes", async () => {
+    const hash = toBase58(bytes(0x77));
+    let history = async (): Promise<unknown> => {
+      throw new ThruputRequestError(-32603, "RPC unavailable");
+    };
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY ? history() : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}/activity`);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    history = async () => ({
+      rows: [{ id: "1", kind: "transaction", hash, height: "5" }],
+      cursors: { tokens: {} },
+      hasMore: false,
+      unavailable: [],
+      coverage: [],
+    });
+    fireEvent.click(retry);
+    expect(await screen.findByTitle(hash)).toBeInTheDocument();
+  });
+
   it("shows a balance error without replacing the unknown balance with zero", async () => {
     portfolio = async () => {
       throw new ThruputRequestError(-32603, "RPC unavailable");
