@@ -5,9 +5,11 @@ import { ActionStatus } from "@shared/api/types";
 import type { AppDispatch } from "popup/App";
 import {
   loadThruputMode,
-  refreshThruputMode,
+  thruputModeRefreshed,
   thruputModeSelector,
 } from "popup/ducks/thruput";
+import { thruputRequest } from "popup/helpers/thruput";
+import { ThruputUiAction } from "thruput/types";
 
 type ModeStore = { thruput: ReturnType<typeof thruputModeSelector> };
 
@@ -25,7 +27,11 @@ export const useThruputMode = () => {
     const read = () => {
       const { status } = store.getState().thruput;
       if (status === ActionStatus.IDLE) dispatch(loadThruputMode());
-      else if (status !== ActionStatus.PENDING) dispatch(refreshThruputMode());
+      else if (status !== ActionStatus.PENDING)
+        // The last known mode stays if the read fails.
+        thruputRequest(ThruputUiAction.MODE)
+          .then((isEnabled) => dispatch(thruputModeRefreshed(isEnabled)))
+          .catch(() => {});
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") read();
