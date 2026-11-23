@@ -64,6 +64,20 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
     dispatch(loadThruputBalances(account.address));
   }, [dispatch, account.address, wallet.networkHash]);
 
+  // Balances can change in another app while the wallet is in the background.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible")
+        dispatch(loadThruputBalances(account.address));
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [dispatch, account.address]);
+
   const fund = async () => {
     setIsFunding(true);
     setNotice(undefined);

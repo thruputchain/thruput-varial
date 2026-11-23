@@ -45,6 +45,15 @@ export const loadThruputMode = createAsyncThunk<boolean>(
   () => thruputRequest(ThruputUiAction.MODE),
 );
 
+/**
+ * Reads the mode again without a loading state, for example after another
+ * wallet view changed it.
+ */
+export const refreshThruputMode = createAsyncThunk<boolean>(
+  "thruput/refreshMode",
+  () => thruputRequest(ThruputUiAction.MODE),
+);
+
 export const saveThruputMode = createAsyncThunk<boolean, boolean>(
   "thruput/saveMode",
   (enabled) => thruputRequest(ThruputUiAction.SET_MODE, { enabled }),
@@ -91,6 +100,10 @@ const thruputSlice = createSlice({
       .addCase(loadThruputMode.rejected, (state) => {
         state.isEnabled = false;
         state.status = ActionStatus.ERROR;
+      })
+      .addCase(refreshThruputMode.fulfilled, (state, action) => {
+        state.isEnabled = action.payload;
+        state.status = ActionStatus.SUCCESS;
       })
       .addCase(saveThruputMode.fulfilled, (state, action) => {
         state.isEnabled = action.payload;

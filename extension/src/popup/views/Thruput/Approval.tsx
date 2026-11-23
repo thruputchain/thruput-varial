@@ -40,13 +40,13 @@ export const Approval = ({ id }: { id: string }) => {
       setBusy(false);
     }
   };
-  const simulate = async () => {
+  const simulate = async (account: string) => {
     setBusy(true);
     setError("");
     try {
       const result = await thruputRequest(ThruputUiAction.SIMULATE, {
         id,
-        account: review?.account,
+        account,
       });
       setSimulation(JSON.stringify(result, null, 2));
     } catch (cause) {
@@ -81,8 +81,10 @@ export const Approval = ({ id }: { id: string }) => {
                 type="button"
                 size="md"
                 variant="tertiary"
-                disabled={busy}
-                onClick={simulate}
+                disabled={busy || !review.account}
+                onClick={() => {
+                  if (review.account) void simulate(review.account);
+                }}
               >
                 {t("Simulate invocation")}
               </Button>
