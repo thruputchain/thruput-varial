@@ -69,7 +69,7 @@ if (!hosted && !existingLocalnet) {
       String(localPort),
       ...(process.env.THRUPUT_DEVNODE_BINARY
         ? ["--hog-devnode-binary", process.env.THRUPUT_DEVNODE_BINARY]
-        : ["--hog-devnode-version", "0.1.31-rc.16"]),
+        : ["--hog-devnode-version", "0.1.37"]),
       "--ramdb-bytes",
       "256M",
     ],
