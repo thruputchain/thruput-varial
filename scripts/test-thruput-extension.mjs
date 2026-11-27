@@ -17,8 +17,7 @@ import {
   serializeTransaction,
   toHex0x,
   hashFromBase58,
-  NativeRpcError,
-  NativeRpcErrorCode,
+  isThruputError,
   deriveEntrypointID,
   prepareContractDeployment,
   pubkeyAccountPreimage,
@@ -70,7 +69,7 @@ if (!hosted && !existingLocalnet) {
       String(localPort),
       ...(process.env.THRUPUT_DEVNODE_BINARY
         ? ["--hog-devnode-binary", process.env.THRUPUT_DEVNODE_BINARY]
-        : ["--hog-devnode-version", "0.1.31-rc.16"]),
+        : ["--hog-devnode-version", "0.1.37"]),
       "--ramdb-bytes",
       "256M",
     ],
@@ -730,8 +729,8 @@ try {
           ).value;
         } catch (error) {
           if (
-            !(error instanceof NativeRpcError) ||
-            error.code !== NativeRpcErrorCode.StateHeightUnavailable
+            !isThruputError(error, "nativeRpcError") ||
+            error.context.kind !== "stateHeightUnavailable"
           )
             throw error;
         }

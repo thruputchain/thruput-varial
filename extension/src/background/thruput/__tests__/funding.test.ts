@@ -1,4 +1,5 @@
 import {
+  ThruputError,
   toBase58,
   UnsupportedRpcValue,
   type ThruputClient,
@@ -99,6 +100,62 @@ describe("native funding recovery", () => {
     expect(saved.blockHeight).toBe("3");
     expect(saved.response).toContain("future");
     await expect(f.fund()).rejects.toThrow("execution is unknown");
+    expect(f.client.requestAirdropAttempt).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the hash, height and raw error when the faucet stops, without asking again", async () => {
+    const f = fixture();
+    const raw = { code: -32014, message: "Funding stopped", data: {} };
+    f.client.requestAirdropAttempt.mockRejectedValueOnce(
+      new ThruputError("nativeRpcError", "Funding stopped", {
+        context: {
+          code: -32014,
+          rpcMessage: "Funding stopped",
+          method: "faucet_requestAirdrop",
+          raw,
+          kind: "fundingAttemptStopped",
+          data: {
+            kind: "fundingAttemptStopped",
+            transactionHash: hash,
+            receipt: {
+              transactionHash: hash,
+              blockHeight: 4n,
+              events: [],
+              gasUsed: 1n,
+              execution: { result: "return", returnData: new Uint8Array() },
+            },
+          },
+        },
+      }) as never,
+    );
+    await expect(f.fund()).rejects.toThrow("Funding stopped");
+    const saved = Object.values(f.disk().airdrops)[0];
+    expect(saved).toMatchObject({ hash: toBase58(hash), blockHeight: "4" });
+    expect(JSON.parse(saved.response!)).toEqual(raw);
+    await expect(f.fund()).resolves.toEqual({ hash: toBase58(hash) });
+    expect(f.client.requestAirdropAttempt).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the known commitment height when observation stops", async () => {
+    const f = fixture();
+    f.client.waitForTransactionReceipt.mockRejectedValueOnce(
+      new ThruputError("transactionOutcomeUnknown", "Observation stopped", {
+        transaction: { hash, outcome: "unknown", reason: "timeout" },
+        context: {
+          knownCommitment: {
+            transactionHash: hash,
+            networkHash: new Uint8Array(32),
+            blockHeight: 5n,
+          },
+        },
+      }),
+    );
+    await expect(f.fund()).rejects.toThrow("Observation stopped");
+    expect(Object.values(f.disk().airdrops)[0]).toMatchObject({
+      hash: toBase58(hash),
+      blockHeight: "5",
+    });
+    await expect(f.fund()).resolves.toEqual({ hash: toBase58(hash) });
     expect(f.client.requestAirdropAttempt).toHaveBeenCalledTimes(1);
   });
 

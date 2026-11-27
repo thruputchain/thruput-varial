@@ -2,9 +2,8 @@ import {
   toBase58,
   fromHex0x,
   toHex0x,
-  NativeRpcError,
   NativeRpcErrorCode,
-  JsonRpcError,
+  ThruputError,
 } from "@thruputchain/client";
 import { parseTransactionHex } from "@thruputchain/client/provider";
 import { ThruputNetwork, THRUPUT_NETWORKS } from "thruput/networks";
@@ -102,18 +101,20 @@ describe("Thruput RPC compatibility", () => {
   it("retries a stale snapshot but propagates other read failures", async () => {
     const read = jest.fn(async () => "fresh");
     read.mockRejectedValueOnce(
-      new NativeRpcError(
-        new JsonRpcError(
-          NativeRpcErrorCode.StateHeightUnavailable,
-          "Snapshot behind",
-          {
+      new ThruputError("nativeRpcError", "Snapshot behind", {
+        context: {
+          code: NativeRpcErrorCode.StateHeightUnavailable,
+          rpcMessage: "Snapshot behind",
+          method: "simulateInvocations",
+          raw: {},
+          kind: "stateHeightUnavailable",
+          data: {
             kind: "stateHeightUnavailable",
-            requestedBlockHeight: "2",
-            observedBlockHeight: "1",
+            requestedStateBlockHeight: 2n,
+            observedStateBlockHeight: 1n,
           },
-        ),
-        "simulateInvocations",
-      ),
+        },
+      }),
     );
     await expect(waitForThruputRead(read)).resolves.toBe("fresh");
     expect(read).toHaveBeenCalledTimes(2);

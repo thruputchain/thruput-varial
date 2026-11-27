@@ -1,7 +1,6 @@
 import {
-  NativeRpcError,
-  TransactionReceiptObservationError,
   fromHex0x,
+  isThruputError,
   toBase58,
   type CoreThruputClient,
   type TransactionReceipt,
@@ -28,14 +27,12 @@ export const encodeEvidence = (value: unknown): string =>
   );
 
 export const observationBlockHeight = (error: unknown): string | undefined => {
-  if (error instanceof TransactionReceiptObservationError)
-    return error.knownCommitment?.blockHeight.toString();
-  if (
-    error instanceof NativeRpcError &&
-    error.decoded.classification === "known"
-  ) {
-    const data = error.decoded.data;
-    if ("observation" in data) return data.observation?.blockHeight.toString();
+  if (isThruputError(error, "transactionOutcomeUnknown"))
+    return error.context.knownCommitment?.blockHeight.toString();
+  if (isThruputError(error, "nativeRpcError")) {
+    const { data } = error.context;
+    if (data && "observation" in data)
+      return data.observation?.blockHeight.toString();
   }
   return undefined;
 };
@@ -82,7 +79,8 @@ export const submitThruputTransaction = async (
     await save(encodeEvidence(result), result.admission === "accepted");
     assertTransactionAdmission(result);
   } catch (error) {
-    if (error instanceof NativeRpcError) await save(encodeEvidence(error.raw));
+    if (isThruputError(error, "nativeRpcError"))
+      await save(encodeEvidence(error.context.raw));
     throw error;
   }
 };
