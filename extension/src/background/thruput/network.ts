@@ -4,8 +4,7 @@ import {
   toBase58,
   type Transaction,
   type CoreThruputClient,
-  NativeRpcError,
-  NativeRpcErrorCode,
+  isThruputError,
 } from "@thruputchain/client";
 import { WalletProviderError } from "@thruputchain/client/provider";
 import semver from "semver";
@@ -37,8 +36,8 @@ export const waitForThruputRead = async <T>(
       return await read();
     } catch (error) {
       if (
-        !(error instanceof NativeRpcError) ||
-        error.code !== NativeRpcErrorCode.StateHeightUnavailable ||
+        !isThruputError(error, "nativeRpcError") ||
+        error.context.kind !== "stateHeightUnavailable" ||
         Date.now() >= deadline
       )
         throw error;

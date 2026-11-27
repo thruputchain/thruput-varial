@@ -80,11 +80,13 @@ describe("Thruput transaction review", () => {
         account.address,
         gasAmount(1_000_000n),
         {
+          mints: [],
           calls: Array.from({ length: 17 }, () => ({
             target: recipient,
             entrypoint: inner.entrypoint,
             gas_limit: inner.gas_limit,
             calldata: inner.calldata,
+            tokens: [],
           })),
         },
       ),
@@ -127,12 +129,48 @@ describe("Thruput transaction review", () => {
     ).toThrow();
   });
 
+  it("rejects wallet calls that mint or forward auth tokens", () => {
+    const inner = ERC20.v0_1.transfer.invocation(
+      recipient,
+      gasAmount(500_000n),
+      { receiver: recipient, amount: 1n },
+    );
+    const call = {
+      target: recipient,
+      entrypoint: inner.entrypoint,
+      gas_limit: inner.gas_limit,
+      calldata: inner.calldata,
+      tokens: [],
+    };
+    const tokenRef = { case: "Minted" as const, value: [0n] as const };
+    for (const args of [
+      { mints: [new Uint8Array(32)], calls: [call] },
+      { mints: [], calls: [{ ...call, tokens: [tokenRef] }] },
+    ]) {
+      const transaction = build(
+        DefaultWallet.v0_1.execute.invocation(
+          account.address,
+          gasAmount(1_000_000n),
+          args,
+        ),
+      );
+      expect(() =>
+        inspectThruputTransaction(
+          toHex0x(serializeTransaction(transaction)),
+          wireAccount,
+        ),
+      ).toThrow(
+        "Wallet calls that mint or forward auth tokens are not supported",
+      );
+    }
+  });
+
   it("rejects empty batches", () => {
     const transaction = build(
       DefaultWallet.v0_1.execute.invocation(
         account.address,
         gasAmount(1_000_000n),
-        { calls: [] },
+        { mints: [], calls: [] },
       ),
     );
     expect(() =>

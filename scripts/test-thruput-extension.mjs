@@ -17,8 +17,7 @@ import {
   serializeTransaction,
   toHex0x,
   hashFromBase58,
-  NativeRpcError,
-  NativeRpcErrorCode,
+  isThruputError,
   deriveEntrypointID,
   prepareContractDeployment,
   pubkeyAccountPreimage,
@@ -730,8 +729,8 @@ try {
           ).value;
         } catch (error) {
           if (
-            !(error instanceof NativeRpcError) ||
-            error.code !== NativeRpcErrorCode.StateHeightUnavailable
+            !isThruputError(error, "nativeRpcError") ||
+            error.context.kind !== "stateHeightUnavailable"
           )
             throw error;
         }

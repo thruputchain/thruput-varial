@@ -4,8 +4,7 @@ import {
   hashFromBase58,
   toBase58,
   toHex0x,
-  NativeRpcError,
-  TransactionReceiptObservationError,
+  isThruputError,
   type ThruputClient,
 } from "@thruputchain/client";
 import { thruputScope } from "thruput/networks";
@@ -46,17 +45,15 @@ export const fundThruputAccount = async (
         clientNonce: fromHex0x(attempt.nonce),
       })
       .catch(async (error: unknown) => {
-        if (error instanceof NativeRpcError) {
+        if (isThruputError(error, "nativeRpcError")) {
+          const { data, raw } = error.context;
           await store.update((next) => {
             const current = next.airdrops[scope];
-            current.response = encodeEvidence(error.raw);
-            if (error.decoded.classification === "known") {
-              const data = error.decoded.data;
-              if ("transactionHash" in data && data.transactionHash)
-                current.hash = toBase58(data.transactionHash);
-              if ("receipt" in data && data.receipt)
-                current.blockHeight = data.receipt.blockHeight.toString();
-            }
+            current.response = encodeEvidence(raw);
+            if (data && "transactionHash" in data && data.transactionHash)
+              current.hash = toBase58(data.transactionHash);
+            if (data && "receipt" in data && data.receipt)
+              current.blockHeight = data.receipt.blockHeight.toString();
           });
         }
         throw error;
@@ -95,11 +92,11 @@ export const fundThruputAccount = async (
       timeoutMs: 15000,
     })
     .catch(async (error: unknown) => {
-      if (
-        error instanceof TransactionReceiptObservationError &&
-        error.knownCommitment
-      ) {
-        const height = error.knownCommitment.blockHeight.toString();
+      const commitment = isThruputError(error, "transactionOutcomeUnknown")
+        ? error.context.knownCommitment
+        : undefined;
+      if (commitment) {
+        const height = commitment.blockHeight.toString();
         await store.update((next) => {
           if (next.airdrops[scope]?.nonce === attempt.nonce)
             next.airdrops[scope].blockHeight = height;

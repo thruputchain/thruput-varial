@@ -112,10 +112,19 @@ export const inspectThruputTransaction = (
     ),
   };
   if (sameBytes(root.entrypoint, DefaultWallet.v0_1.execute.entrypoint)) {
-    const { calls } = DefaultWallet.v0_1.execute.decodeArgs(root.calldata);
+    const { mints, calls } = DefaultWallet.v0_1.execute.decodeArgs(
+      root.calldata,
+    );
     if (!calls.length || calls.length > 16) {
       throw new WalletProviderError(-32602, "Expected 1 to 16 wallet calls");
     }
+    // The review cannot show auth tokens that the wallet mints or forwards,
+    // so refuse them instead of hiding them from the user.
+    if (mints.length || calls.some((call) => call.tokens.length))
+      throw new WalletProviderError(
+        -32602,
+        "Wallet calls that mint or forward auth tokens are not supported",
+      );
     return {
       transaction,
       review: { ...common, method: "execute", calls: calls.map(callReview) },
