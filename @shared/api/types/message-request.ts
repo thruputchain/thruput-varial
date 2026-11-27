@@ -13,6 +13,7 @@ import {
 } from "./types";
 import { AssetsListItem } from "@shared/constants/soroban/asset-list";
 import { AutoLockTimeoutMinutes } from "@shared/constants/autoLock";
+import { ThemePreference } from "@shared/constants/theme";
 
 export interface TokenToAdd {
   domain: string;
@@ -436,12 +437,17 @@ export interface GetHiddenAssetsMessage extends BaseMessage {
   network: string;
 }
 
-export interface GetUsdt0LaunchBannerDismissedMessage extends BaseMessage {
-  type: SERVICE_TYPES.GET_USDT0_LAUNCH_BANNER_DISMISSED;
+export interface GetEthenaLaunchBannerDismissedMessage extends BaseMessage {
+  type: SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED;
 }
 
-export interface DismissUsdt0LaunchBannerMessage extends BaseMessage {
-  type: SERVICE_TYPES.DISMISS_USDT0_LAUNCH_BANNER;
+export interface DismissEthenaLaunchBannerMessage extends BaseMessage {
+  type: SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER;
+}
+
+export interface SaveThemePreferenceMessage extends BaseMessage {
+  type: SERVICE_TYPES.SAVE_THEME_PREFERENCE;
+  themePreference: ThemePreference;
 }
 
 export interface GetRecentProtocolsMessage extends BaseMessage {
@@ -467,6 +473,10 @@ export interface DismissDiscoverWelcomeMessage extends BaseMessage {
 
 export interface ClaimRebrandAnnouncementMessage extends BaseMessage {
   type: SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT;
+}
+
+export interface ClaimEthenaLaunchPromoMessage extends BaseMessage {
+  type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO;
 }
 
 export interface GetBlockaidDebugOverrideMessage extends BaseMessage {
@@ -590,14 +600,16 @@ export type ServiceMessageRequest =
   | GetIsAccountMismatchMessage
   | ChangeAssetVisibilityMessage
   | GetHiddenAssetsMessage
-  | GetUsdt0LaunchBannerDismissedMessage
-  | DismissUsdt0LaunchBannerMessage
+  | GetEthenaLaunchBannerDismissedMessage
+  | DismissEthenaLaunchBannerMessage
+  | SaveThemePreferenceMessage
   | GetRecentProtocolsMessage
   | AddRecentProtocolMessage
   | ClearRecentProtocolsMessage
   | GetDiscoverWelcomeSeenMessage
   | DismissDiscoverWelcomeMessage
   | ClaimRebrandAnnouncementMessage
+  | ClaimEthenaLaunchPromoMessage
   | GetBlockaidDebugOverrideMessage
   | AddCollectibleMessage
   | GetCollectiblesMessage
