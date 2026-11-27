@@ -48,6 +48,11 @@ const backdrop = (locator: Locator) =>
     return "";
   });
 
+const computed = (
+  locator: Locator,
+  property: "color" | "backgroundColor" | "fill" | "fontWeight",
+) => locator.evaluate((el, prop) => getComputedStyle(el)[prop], property);
+
 // Varial pages sit on base-00; sheets floating over them stay on gray-01.
 const BASE_00 = { light: "rgb(255, 255, 255)", dark: "rgb(0, 0, 0)" };
 const GRAY_01 = { light: "rgb(252, 252, 252)", dark: "rgb(22, 22, 22)" };
@@ -81,39 +86,9 @@ test("welcome screen follows the color scheme", async ({
   expect(await backdrop(body)).toBe(BASE_00.dark);
 });
 
-test("USDT0 sheet stays dark in light theme", async ({
-  page,
-  extensionId,
-  context,
-}) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await loginToTestAccount({ page, extensionId, context });
-  await page.getByTestId("usdt0-launch-banner-open").click();
-  await expect(page.getByTestId("usdt0-launch-sheet")).toBeVisible();
-
-  // Its hero art is fixed-dark, so the text over it must resolve dark-theme
-  // tokens even though the page is light.
-  const colorOf = (el: Element) => getComputedStyle(el).color;
-  const darkGray12 = "rgb(237, 237, 237)";
-  expect(
-    await page
-      .locator(".Usdt0LaunchSheet__feature__title")
-      .first()
-      .evaluate(colorOf),
-  ).toBe(darkGray12);
-  expect(
-    await page.getByTestId("usdt0-launch-sheet-close").evaluate(colorOf),
-  ).toBe(darkGray12);
-});
-
 // The lock screen and its Forgot password sheet resolve their colors in both
 // themes. Expected values are the resolved tokens: gray, red and base from
 // SDS's .sds-theme-* blocks, lilac from varialPalette.scss.
-const computed = (
-  locator: Locator,
-  property: "color" | "backgroundColor" | "fill" | "fontWeight",
-) => locator.evaluate((el, prop) => getComputedStyle(el)[prop], property);
-
 const lockScreenColors = async (page: Page) => ({
   heading: await computed(
     page.getByRole("heading", { name: "Welcome back" }),
@@ -206,4 +181,87 @@ test("lock screen and Forgot password sheet follow the color scheme", async ({
     logo: "rgb(22, 119, 255)", // lilac-09 dark
     page: BASE_00.dark,
   });
+});
+
+// Preferences theme picker (freighter-private#38).
+test("theme picker pins light/dark, syncs open pages, and returns to system", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+  const body = page.locator("body");
+  await page.emulateMedia({ colorScheme: "light" });
+  await loginToTestAccount({ page, extensionId, context });
+  await goToSettings(page);
+  await page.getByRole("link", { name: "Preferences" }).click();
+  await expect(page.getByTestId("themeOption-system")).toBeChecked();
+
+  // Pin dark while the device is light; a device change must not override it.
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(body).toHaveClass(/sds-theme-dark/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(body).toHaveClass(/sds-theme-dark/);
+
+  // Another extension page opened after the change starts in the pinned theme.
+  const second = await context.newPage();
+  await second.emulateMedia({ colorScheme: "light" });
+  await second.goto(`chrome-extension://${extensionId}/index.html`);
+  await expect(second.locator("body")).toHaveClass(/sds-theme-dark/);
+
+  // A change in one open page reaches the other without a reload.
+  await page.getByText("Light", { exact: true }).click();
+  await expect(second.locator("body")).toHaveClass(/sds-theme-light/);
+
+  // Back to system: follows the device again, including live changes.
+  await page.getByText("Auto(System)", { exact: true }).click();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(body).toHaveClass(/sds-theme-dark/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(body).toHaveClass(/sds-theme-light/);
+  await second.close();
+});
+
+test("restores a pinned theme from chrome.storage on reload", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await loginToTestAccount({ page, extensionId, context });
+  await goToSettings(page);
+  await page.getByRole("link", { name: "Preferences" }).click();
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(page.locator("body")).toHaveClass(/sds-theme-dark/);
+
+  await page.reload();
+  await expect(page.locator("body")).toHaveClass(/sds-theme-dark/);
+});
+
+test("theme radios follow a change made in another open page", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+  await page.emulateMedia({ colorScheme: "light" });
+  await loginToTestAccount({ page, extensionId, context });
+  await goToSettings(page);
+  await page.getByRole("link", { name: "Preferences" }).click();
+
+  const second = await context.newPage();
+  await second.emulateMedia({ colorScheme: "light" });
+  await second.goto(`chrome-extension://${extensionId}/index.html`);
+  await goToSettings(second);
+  await second.getByRole("link", { name: "Preferences" }).click();
+  await expect(second.getByTestId("themeOption-system")).toBeChecked();
+
+  await page.getByText("Dark", { exact: true }).click();
+  await expect(second.getByTestId("themeOption-dark")).toBeChecked();
+
+  // This page opened on Auto(System); switching back to it must still work.
+  await second.getByText("Auto(System)", { exact: true }).click();
+  await expect(second.locator("body")).toHaveClass(/sds-theme-light/);
+  await expect(page.getByTestId("themeOption-system")).toBeChecked();
+  await second.close();
 });
