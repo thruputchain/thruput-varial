@@ -17,6 +17,7 @@ import {
   AutoLockTimeoutMinutes,
   DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
 } from "@shared/constants/autoLock";
+import { ThemePreference } from "@shared/constants/theme";
 import {
   AssetListResponse,
   AssetsListItem,
@@ -1474,12 +1475,15 @@ export const getTokenDetails = async ({
   networkDetails,
   shouldFetchBalance,
   signal,
+  throwOnFailure = false,
 }: {
   contractId: string;
   publicKey: string;
   networkDetails: NetworkDetails;
   shouldFetchBalance?: boolean;
   signal?: AbortSignal;
+  /** Rethrow a failed request, so it can be told apart from "not a token". */
+  throwOnFailure?: boolean;
 }): Promise<{
   name: string;
   decimals: number;
@@ -1537,6 +1541,11 @@ export const getTokenDetails = async ({
       }${shouldFetchBalance ? "&should_fetch_balance=true" : ""}`,
       { signal },
     );
+    // Not a token contract: an answer, not a failure. Checked before the
+    // body is parsed, since a 400 can be plain text.
+    if (response.status === 400) {
+      return null;
+    }
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data);
@@ -1553,6 +1562,9 @@ export const getTokenDetails = async ({
         error,
       )} - ${contractId} - ${networkDetails.network}`,
     );
+    if (throwOnFailure) {
+      throw error;
+    }
     return null;
   }
 };
@@ -2587,10 +2599,10 @@ export const getTokenIds = async ({
   return tokenIdList;
 };
 
-export const getUsdt0LaunchBannerDismissed = async (): Promise<boolean> => {
+export const getEthenaLaunchBannerDismissed = async (): Promise<boolean> => {
   const { isDismissed, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.GET_USDT0_LAUNCH_BANNER_DISMISSED,
+    type: SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED,
   });
 
   if (error) {
@@ -2600,12 +2612,12 @@ export const getUsdt0LaunchBannerDismissed = async (): Promise<boolean> => {
   return !!isDismissed;
 };
 
-export const dismissUsdt0LaunchBanner = async (): Promise<{
+export const dismissEthenaLaunchBanner = async (): Promise<{
   isDismissed: boolean;
 }> => {
   const { isDismissed, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.DISMISS_USDT0_LAUNCH_BANNER,
+    type: SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER,
   });
 
   if (error) {
@@ -2613,6 +2625,22 @@ export const dismissUsdt0LaunchBanner = async (): Promise<{
   }
 
   return { isDismissed: !!isDismissed };
+};
+
+export const saveThemePreference = async (
+  themePreference: ThemePreference,
+): Promise<ThemePreference> => {
+  const { themePreference: saved, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.SAVE_THEME_PREFERENCE,
+    themePreference,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return saved;
 };
 
 export const removeTokenId = async ({
@@ -3184,6 +3212,21 @@ export const claimRebrandAnnouncement = async (): Promise<boolean> => {
   }
 
   return Boolean(shouldShowRebrandAnnouncement);
+};
+
+// True once per eligible wallet, like the rebrand announcement above: the
+// background flips pending to seen as it answers.
+export const claimEthenaLaunchPromo = async (): Promise<boolean> => {
+  const { shouldShowEthenaLaunchPromo, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return Boolean(shouldShowEthenaLaunchPromo);
 };
 
 export const getCachedSwapTopTokens = async (
