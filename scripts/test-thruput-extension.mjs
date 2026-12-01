@@ -304,8 +304,16 @@ try {
     "prototype import preserves the primary backup",
   );
   await openRoute("/");
+  // A new account has no HOG, so Home shows the funding card, not Swap.
+  assert.equal(
+    await wallet.getByTestId("thruput-swap").isDisabled(),
+    true,
+    "swap is not available yet",
+  );
   await wallet.getByTestId("thruput-fund").click();
-  await wallet.getByText("Test funding confirmed.", { exact: true }).waitFor();
+  await wallet
+    .getByTestId("thruput-not-funded")
+    .waitFor({ state: "detached", timeout: 60000 });
   assert.ok(
     (await client.getBalance({ address: addressFromBase58(account.address) }))
       .rawBalance > 0n,
