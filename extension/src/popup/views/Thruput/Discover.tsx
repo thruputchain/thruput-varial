@@ -1,11 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon } from "@stellar/design-system";
+import { Icon, Notification } from "@stellar/design-system";
 
 import { View } from "popup/basics/layout/View";
 import { openTab } from "popup/helpers/navigate";
+import { thruputRequest } from "popup/helpers/thruput";
+import type { ThruputAccount } from "thruput/accounts";
 import { ThruputNetwork } from "thruput/networks";
-import type { ThruputState } from "thruput/types";
+import { ThruputUiAction, type ThruputState } from "thruput/types";
+
+import { errorText } from "./helpers";
 
 const EXAMPLES_URL = "https://examples.thruput.network";
 
@@ -26,8 +30,32 @@ const APPS = [
   ].map((app) => ({ ...app, url: `${EXAMPLES_URL}/${app.id}/` })),
 ];
 
-export const ThruputDiscover = ({ wallet }: { wallet: ThruputState }) => {
+export const ThruputDiscover = ({
+  wallet,
+  account,
+}: {
+  wallet: ThruputState;
+  account: ThruputAccount;
+}) => {
   const { t } = useTranslation();
+  const [isFunding, setIsFunding] = useState(false);
+  const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
+
+  // Other networks have no web faucet, so the wallet asks the node's faucet.
+  const fund = async () => {
+    setIsFunding(true);
+    setNotice(undefined);
+    try {
+      await thruputRequest(ThruputUiAction.AIRDROP, {
+        account: account.address,
+      });
+      setNotice({ isError: false, text: t("Test funding confirmed.") });
+    } catch (cause) {
+      setNotice({ isError: true, text: errorText(t, cause) });
+    } finally {
+      setIsFunding(false);
+    }
+  };
   const descriptions: Record<string, string> = {
     faucet: t("Get Futurenet test tokens."),
     swap: t("Swap Futurenet test tokens."),
@@ -61,9 +89,36 @@ export const ThruputDiscover = ({ wallet }: { wallet: ThruputState }) => {
               </button>
             ))
           ) : (
-            <div className="ThruputDiscover__note">
-              {t("Example apps are available on Thruput Futurenet.")}
-            </div>
+            <>
+              <button
+                type="button"
+                className="ThruputDiscover__app"
+                disabled={isFunding}
+                onClick={fund}
+                data-testid="thruput-discover-faucet"
+              >
+                <span className="ThruputDiscover__icon">
+                  <Icon.Droplets01 />
+                </span>
+                <span className="ThruputDiscover__text">
+                  <span className="ThruputDiscover__name">{t("Faucet")}</span>
+                  <span className="ThruputDiscover__description">
+                    {isFunding
+                      ? t("Funding…")
+                      : t("Get test tokens from this network.")}
+                  </span>
+                </span>
+              </button>
+              {notice ? (
+                <Notification
+                  variant={notice.isError ? "error" : "success"}
+                  title={notice.text}
+                />
+              ) : null}
+              <div className="ThruputDiscover__note">
+                {t("Example apps are available on Thruput Futurenet.")}
+              </div>
+            </>
           )}
         </div>
       </View.Content>

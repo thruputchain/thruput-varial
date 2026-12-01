@@ -399,6 +399,11 @@
     width: 100%;
     padding: pxToRem(16px);
     border: 0;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
     border-radius: pxToRem(16px);
     background: var(--sds-clr-gray-02);
     color: var(--sds-clr-gray-12);
