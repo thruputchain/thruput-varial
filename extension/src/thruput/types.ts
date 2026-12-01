@@ -44,7 +44,11 @@ export interface ThruputState extends ThruputNetworkSelection {
 }
 
 export enum ThruputHistoryKind {
+  /** A transaction from this account that is not a known transfer. */
   TRANSACTION = "transaction",
+  /** A token transfer from this account. */
+  SENT = "sent",
+  /** A token transfer to this account. */
   RECEIVED = "received",
 }
 
@@ -53,8 +57,17 @@ export interface ThruputHistoryRow {
   kind: ThruputHistoryKind;
   hash: string;
   height: string;
+  /** Block time in milliseconds since 1970, when the node reports it. */
+  time?: number;
   token?: ThruputToken;
   rawAmount?: string;
+  /** The other account of a transfer, in base58. */
+  counterparty?: string;
+  /**
+   * Whether execution failed, from the receipt. Absent when the receipt
+   * could not be read. A received transfer succeeded: its event exists.
+   */
+  failed?: boolean;
 }
 
 export interface ThruputHistoryCursors {

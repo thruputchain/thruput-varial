@@ -1,5 +1,9 @@
 import React from "react";
-import { addressToStrkey, toBase58 } from "@thruputchain/client";
+import {
+  addressFromBase58,
+  addressToStrkey,
+  toBase58,
+} from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
@@ -193,7 +197,9 @@ describe("Thruput home", () => {
         screen.getByTestId("account-view-total-balance"),
       ).toHaveTextContent("12.5"),
     );
-    expect(screen.getByText("Thruput tokens")).toBeInTheDocument();
+    expect(screen.getByText("Native tokens")).toBeInTheDocument();
+    // The native token is never shown by its symbol.
+    expect(document.body).not.toHaveTextContent(/\bHOG\b/);
     expect(screen.getByText(userToken.symbol)).toBeInTheDocument();
     expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
   });
@@ -325,7 +331,7 @@ describe("Thruput home", () => {
     );
   });
 
-  it("retries history after the first load fails and copies full hashes", async () => {
+  it("retries history after the first load fails", async () => {
     const hash = toBase58(bytes(0x77));
     let history = async (): Promise<unknown> => {
       throw new ThruputRequestError(-32603, "RPC unavailable");
@@ -344,7 +350,92 @@ describe("Thruput home", () => {
       coverage: [],
     });
     fireEvent.click(retry);
-    expect(await screen.findByTitle(hash)).toBeInTheDocument();
+    expect(await screen.findByText("Interacted")).toBeInTheDocument();
+  });
+
+  it("does not carry a removal acknowledgement to another record", async () => {
+    const saved = (hash: string, createdAt: number) => ({
+      hash,
+      networkHash: wallet.networkHash,
+      network: ThruputNetwork.FUTURENET,
+      signedTransaction: "0x00",
+      account: account.address,
+      createdAt,
+      outcome: "unknown",
+    });
+    walletState = {
+      ...wallet,
+      outgoing: [
+        saved(toBase58(bytes(0x81)), 2),
+        saved(toBase58(bytes(0x82)), 1),
+      ],
+    } as ThruputState;
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY
+        ? {
+            rows: [],
+            cursors: { tokens: {} },
+            hasMore: false,
+            unavailable: [],
+            coverage: [],
+          }
+        : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}/activity`);
+    const [first, second] = await screen.findAllByTestId(
+      "thruput-history-item",
+    );
+    fireEvent.click(first);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    fireEvent.click(second);
+    await waitFor(() => expect(screen.getByRole("checkbox")).not.toBeChecked());
+  });
+
+  it("shows activity in Varial's layout, with details for each row", async () => {
+    const hash = toBase58(bytes(0x78));
+    const time = Date.UTC(2026, 11, 1, 12);
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY
+        ? {
+            rows: [
+              {
+                id: "event:1",
+                kind: "received",
+                hash,
+                height: "9",
+                time,
+                token: HOG_TOKEN,
+                rawAmount: "10000000000",
+                counterparty: recipient,
+              },
+            ],
+            cursors: { tokens: {} },
+            hasMore: false,
+            unavailable: [],
+            coverage: [],
+          }
+        : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}/activity`);
+    expect(await screen.findByText("December")).toBeInTheDocument();
+    expect(screen.getByText("Received")).toBeInTheDocument();
+    expect(screen.getByText("Native tokens")).toBeInTheDocument();
+    expect(screen.getByText("+1000")).toBeInTheDocument();
+    expect(screen.getByText("Dec 01")).toBeInTheDocument();
+    expect(
+      screen.getByText(/incoming transfers for tracked tokens/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("thruput-history-item"));
+    const detail = await screen.findByTestId("ThruputActivityDetail");
+    expect(detail).toHaveTextContent("Received Native tokens");
+    expect(detail).toHaveTextContent("1000 Native tokens");
+    expect(document.body).not.toHaveTextContent(/\bHOG\b/);
+    expect(detail).toHaveTextContent(
+      addressToStrkey(addressFromBase58(recipient)).slice(0, 6),
+    );
   });
 
   it("shows a balance error without replacing the unknown balance with zero", async () => {

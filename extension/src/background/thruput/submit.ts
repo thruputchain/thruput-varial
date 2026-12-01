@@ -3,9 +3,9 @@ import {
   type ProviderRequest,
 } from "@thruputchain/client/provider";
 
-import { ThruputOutcome } from "thruput/types";
+import { ThruputOutcome, type ThruputOutgoing } from "thruput/types";
 
-import { approvalScope, ownOrigin, store } from "./context";
+import { approvalScope, isUnresolved, ownOrigin, store } from "./context";
 import { connectThruput } from "./network";
 import { submitThruputTransaction } from "./outcome";
 import { requireLiveThruputDocument, type ThruputSender } from "./policy";
@@ -23,6 +23,23 @@ type SubmitParams = Extract<
 >["params"];
 
 const MAX_OUTGOING_RECORDS = 128;
+
+/**
+ * Makes room for a new record. A resolved record has a final outcome, and the
+ * chain history still shows it, so the oldest resolved records go first.
+ * Unresolved records are never removed: they are the only evidence to check.
+ */
+export const pruneResolvedRecords = (records: ThruputOutgoing[]) => {
+  const excess = records.length - (MAX_OUTGOING_RECORDS - 1);
+  if (excess <= 0) return records;
+  const removable = new Set(
+    records
+      .filter((record) => !isUnresolved(record))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(0, excess),
+  );
+  return records.filter((record) => !removable.has(record));
+};
 
 /**
  * Submits signed bytes that the user approved, once. The outgoing record is
@@ -64,6 +81,7 @@ export const submit = async (
     if (index === -1)
       throw new WalletProviderError(4100, "Approval already consumed");
     next.approvals.splice(index, 1);
+    next.outgoing = pruneResolvedRecords(next.outgoing);
     if (next.outgoing.length >= MAX_OUTGOING_RECORDS)
       throw new WalletProviderError(
         -32002,
