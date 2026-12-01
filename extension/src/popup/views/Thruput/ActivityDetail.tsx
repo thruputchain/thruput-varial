@@ -10,7 +10,11 @@ import { ThruputHistoryKind, ThruputUiAction } from "thruput/types";
 import type { ThruputState } from "thruput/types";
 
 import { ActivityIcon, describeActivityItem } from "./ActivityItem";
-import { isUnresolved, type ThruputActivityItem } from "./activityItems";
+import {
+  isUnresolved,
+  ThruputActivityStatus,
+  type ThruputActivityItem,
+} from "./activityItems";
 import {
   displayAddress,
   errorText,
@@ -22,13 +26,21 @@ import "popup/components/accountHistory/TransactionDetail/styles.scss";
 
 const short = (value: string) => `${value.slice(0, 6)}…${value.slice(-6)}`;
 
+/** Varial's status colours, on `.Metadata__value`. */
+const STATUS_CLASS: Partial<Record<ThruputActivityStatus, string>> = {
+  [ThruputActivityStatus.SUCCEEDED]: "success",
+  [ThruputActivityStatus.FAILED]: "failed",
+};
+
 const Metadata = ({
   icon,
   label,
+  className,
   children,
 }: {
   icon: React.ReactNode;
   label: string;
+  className?: string;
   children: React.ReactNode;
 }) => (
   <div className="Metadata">
@@ -36,7 +48,9 @@ const Metadata = ({
       {icon}
       {label}
     </div>
-    <div className="Metadata__value">{children}</div>
+    <div className={`Metadata__value${className ? ` ${className}` : ""}`}>
+      {children}
+    </div>
   </div>
 );
 
@@ -136,14 +150,19 @@ export const ActivityDetail = ({
           <div className="ThruputSheet__note">{record.diagnostic}</div>
         ) : null}
         <div className="TransactionDetailModal__metadata">
-          <Metadata icon={<Icon.ClockCheck />} label={t("Status")}>
-            <span className={item.failed ? "failed" : "success"}>
-              {isUnresolved(record)
-                ? action
-                : item.failed
-                  ? t("Failed")
-                  : t("Success")}
-            </span>
+          <Metadata
+            icon={<Icon.ClockCheck />}
+            label={t("Status")}
+            className={STATUS_CLASS[item.status]}
+          >
+            {
+              {
+                [ThruputActivityStatus.SUCCEEDED]: t("Success"),
+                [ThruputActivityStatus.FAILED]: t("Failed"),
+                [ThruputActivityStatus.PENDING]: action,
+                [ThruputActivityStatus.UNKNOWN]: t("Unknown"),
+              }[item.status]
+            }
           </Metadata>
           {item.counterparty ? (
             <Metadata

@@ -7,8 +7,8 @@ import { HOG_TOKEN } from "thruput/networks";
 import { ThruputHistoryKind, ThruputOutcome } from "thruput/types";
 
 import {
-  isUnresolved,
   shortDate,
+  ThruputActivityStatus,
   type ThruputActivityItem,
 } from "./activityItems";
 import { formatBalance, tokenBadge } from "./helpers";
@@ -22,13 +22,15 @@ export const describeActivityItem = (
 ) => {
   const title = item.token ? item.token.symbol : t("Transaction");
   const amount =
-    item.token && item.rawAmount !== undefined && !item.failed
+    item.token &&
+    item.rawAmount !== undefined &&
+    item.status !== ThruputActivityStatus.FAILED
       ? `${item.kind === ThruputHistoryKind.RECEIVED ? "+" : "-"}${formatBalance(
           item.rawAmount,
           item.token.decimals,
         )} ${item.token.symbol}`
       : null;
-  if (isUnresolved(item.record))
+  if (item.status === ThruputActivityStatus.PENDING)
     return {
       title,
       amount,
@@ -38,7 +40,7 @@ export const describeActivityItem = (
           : t("Outcome unknown"),
       actionIcon: <Icon.ClockRefresh />,
     };
-  if (item.failed)
+  if (item.status === ThruputActivityStatus.FAILED)
     return {
       title,
       amount: null,
@@ -69,7 +71,7 @@ export const describeActivityItem = (
 
 /** The token badge, or an icon for a transaction that is not a transfer. */
 export const ActivityIcon = ({ item }: { item: ThruputActivityItem }) => {
-  if (item.failed)
+  if (item.status === ThruputActivityStatus.FAILED)
     return (
       <div className="HistoryItem__icon__bordered">
         <Icon.FileCode02 />

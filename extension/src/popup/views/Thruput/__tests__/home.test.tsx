@@ -304,6 +304,46 @@ describe("Thruput home", () => {
     expect(await screen.findByText("Interacted")).toBeInTheDocument();
   });
 
+  it("does not carry a removal acknowledgement to another record", async () => {
+    const saved = (hash: string, createdAt: number) => ({
+      hash,
+      networkHash: wallet.networkHash,
+      network: ThruputNetwork.FUTURENET,
+      signedTransaction: "0x00",
+      account: account.address,
+      createdAt,
+      outcome: "unknown",
+    });
+    walletState = {
+      ...wallet,
+      outgoing: [
+        saved(toBase58(bytes(0x81)), 2),
+        saved(toBase58(bytes(0x82)), 1),
+      ],
+    } as ThruputState;
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY
+        ? {
+            rows: [],
+            cursors: { tokens: {} },
+            hasMore: false,
+            unavailable: [],
+            coverage: [],
+          }
+        : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}/activity`);
+    const [first, second] = await screen.findAllByTestId(
+      "thruput-history-item",
+    );
+    fireEvent.click(first);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    fireEvent.click(second);
+    await waitFor(() => expect(screen.getByRole("checkbox")).not.toBeChecked());
+  });
+
   it("shows activity in Varial's layout, with details for each row", async () => {
     const hash = toBase58(bytes(0x78));
     const time = Date.UTC(2026, 11, 1, 12);

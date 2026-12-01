@@ -154,6 +154,8 @@ export const ThruputActivity = ({
       >
         {activeItem ? (
           <ActivityDetail
+            // New state for each row: an acknowledgement never carries over.
+            key={activeItem.id}
             item={activeItem}
             wallet={wallet}
             onChanged={() => dispatch(loadThruputWallet())}

@@ -6,7 +6,11 @@ import {
   type ThruputOutgoing,
 } from "thruput/types";
 
-import { buildActivityItems, groupActivityByMonth } from "../activityItems";
+import {
+  buildActivityItems,
+  groupActivityByMonth,
+  ThruputActivityStatus,
+} from "../activityItems";
 
 const networkHash = "network";
 const record = (
@@ -66,19 +70,34 @@ describe("Thruput activity items", () => {
     expect(items.find((item) => item.id === "event:a")?.record).toBeUndefined();
   });
 
-  it("marks a failed execution from the history or the record", () => {
+  it("shows success only with evidence, and keeps an unknown outcome", () => {
     const items = buildActivityItems(
       [
         {
-          ...row("tx:a", "a", ThruputHistoryKind.TRANSACTION, 2),
+          ...row("tx:a", "a", ThruputHistoryKind.TRANSACTION, 5),
           failed: true,
         },
-        row("tx:b", "b", ThruputHistoryKind.TRANSACTION, 1),
+        row("tx:b", "b", ThruputHistoryKind.TRANSACTION, 4),
+        { ...row("tx:c", "c", ThruputHistoryKind.SENT, 3), failed: false },
+        row("tx:d", "d", ThruputHistoryKind.TRANSACTION, 2),
+        row("tx:e", "e", ThruputHistoryKind.TRANSACTION, 1),
+        row("tx:f", "f", ThruputHistoryKind.TRANSACTION, 0),
       ],
-      [record("b", ThruputOutcome.FAILED, 1)],
+      [
+        record("b", ThruputOutcome.FAILED, 1),
+        record("d", ThruputOutcome.CONFIRMED, 1),
+        record("e", ThruputOutcome.SUBMITTED, 1),
+      ],
       networkHash,
     );
-    expect(items.map((item) => item.failed)).toEqual([true, true]);
+    expect(items.map((item) => item.status)).toEqual([
+      ThruputActivityStatus.FAILED,
+      ThruputActivityStatus.FAILED,
+      ThruputActivityStatus.SUCCEEDED,
+      ThruputActivityStatus.SUCCEEDED,
+      ThruputActivityStatus.PENDING,
+      ThruputActivityStatus.UNKNOWN,
+    ]);
   });
 
   it("groups items by month and puts items with no time first", () => {

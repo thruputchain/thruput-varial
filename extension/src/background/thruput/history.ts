@@ -147,6 +147,8 @@ export const loadThruputHistory = async (
             ...page.events.map((entry) => ({
               id: `event:${token.address}:${toBase58(entry.transactionHash)}:${entry.sequenceNumber}`,
               kind: ThruputHistoryKind.RECEIVED,
+              // Only a successful execution emits its events.
+              failed: false,
               hash: toBase58(entry.transactionHash),
               height: entry.blockHeight.toString(),
               token,
@@ -179,23 +181,35 @@ export const loadThruputHistory = async (
 };
 
 const MAX_CACHED_BLOCK_TIMES = 4096;
-/** Block times do not change, so they are kept for the life of the worker. */
-const blockTimes = new Map<string, number>();
+/**
+ * Block times do not change, so they are kept for the life of the worker.
+ * The cache holds the request, so rows in one block share one read.
+ */
+const blockTimes = new Map<string, Promise<number | undefined>>();
 
-const blockTime = async (
+const blockTime = (
   client: Client,
   networkHash: string,
   height: string,
 ): Promise<number | undefined> => {
   const key = `${networkHash}:${height}`;
   const cached = blockTimes.get(key);
-  if (cached !== undefined) return cached;
-  const block = await client.getBlockByHeight({ blockHeight: BigInt(height) });
-  if (!block) return undefined;
-  // The node reports nanoseconds since 1970.
-  const time = Number(block.blockTimepoint / 1_000_000n);
+  if (cached) return cached;
   if (blockTimes.size >= MAX_CACHED_BLOCK_TIMES) blockTimes.clear();
+  const time = client
+    .getBlockByHeight({ blockHeight: BigInt(height) })
+    // The node reports nanoseconds since 1970.
+    .then((block) =>
+      block ? Number(block.blockTimepoint / 1_000_000n) : undefined,
+    );
   blockTimes.set(key, time);
+  // A failed or empty read is tried again next time.
+  time.then(
+    (value) => {
+      if (value === undefined) blockTimes.delete(key);
+    },
+    () => blockTimes.delete(key),
+  );
   return time;
 };
 

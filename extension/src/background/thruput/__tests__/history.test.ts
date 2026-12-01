@@ -87,6 +87,7 @@ describe("Thruput history pagination", () => {
     expect(page.cursors.tokens[HOG_TOKEN.address]).toBeNull();
     expect(page.rows[0]).toMatchObject({
       kind: ThruputHistoryKind.RECEIVED,
+      failed: false,
       rawAmount: "10",
       height: "5",
     });
@@ -267,6 +268,18 @@ describe("Thruput history descriptions", () => {
       [row],
     );
     expect(described).toMatchObject({ failed: true });
+  });
+
+  it("reads each block once for rows in the same block", async () => {
+    const node = client("return");
+    await describeThruputHistory(
+      node as unknown as Client,
+      account,
+      [HOG_TOKEN],
+      "network-d",
+      [row, { ...row, id: "tx:2" }, { ...row, id: "tx:3" }],
+    );
+    expect(node.getBlockByHeight).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the row when the node cannot describe it", async () => {
