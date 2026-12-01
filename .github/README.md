@@ -82,10 +82,14 @@ content-script code, build again and reload the extension.
 ### Tests
 
 ```sh
-yarn test:ci                                         # unit tests
-yarn test:e2e                                        # Stellar browser tests
-node scripts/test-thruput-extension.mjs --futurenet  # live Futurenet test
+yarn test:ci                       # unit tests
+yarn test:e2e                      # Stellar browser tests
+yarn test:e2e:thruput              # Thruput browser test on a new local node
+yarn test:e2e:thruput --futurenet  # live Futurenet test
 ```
+
+For the local test, set `THRUPUT_CLI` to the absolute path of the `thruput` CLI.
+See [Thruput mode: Tests](../extension/specs/THRUPUT.md#tests).
 
 ## Data and privacy
 

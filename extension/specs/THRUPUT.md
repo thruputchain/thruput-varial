@@ -164,12 +164,24 @@ built-in Localnet; to use another port for it, build with
 ### Tests
 
 ```sh
-yarn test:ci                                  # unit tests
-yarn test:e2e                                 # Stellar browser tests
-node scripts/test-thruput-extension.mjs --futurenet   # live Futurenet test
+yarn test:ci                       # unit tests
+yarn test:e2e                      # Stellar browser tests
+yarn test:e2e:thruput              # Thruput browser test on a new local node
+yarn test:e2e:thruput --futurenet  # live Futurenet test
 ```
 
-The live test creates a new browser profile and a test wallet, and uses
-Futurenet test tokens. It covers funding, Send, Receive, the provider (connect,
-sign, submit), single-use approvals, worker restart and history. Use
-`--existing-localnet` to test against a running local node.
+The Thruput test creates a new browser profile and a test wallet, and uses test
+tokens. It covers funding, Send, Receive, the provider (connect, sign, submit),
+single-use approvals, worker restart and history.
+
+- **New local node** (the default): set `THRUPUT_CLI` to the absolute path of
+  the `thruput` CLI. The test starts a node on port 9545. To use another port,
+  set `THRUPUT_LOCAL_RPC_PORT`, and build with the same port in
+  `THRUPUT_LOCAL_RPC_URL`. Set `THRUPUT_DEVNODE_BINARY` to use the devnode from
+  `thruput toolchain which`.
+- **`--existing-localnet`**: test against a local node that is already
+  running.
+- **`--futurenet`**: test against Futurenet.
+
+CI runs the local test on each pull request. The Futurenet test runs weekly,
+because Futurenet can reset.
