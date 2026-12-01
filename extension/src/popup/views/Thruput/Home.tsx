@@ -8,6 +8,7 @@ import { ActionStatus } from "@shared/api/types";
 import type { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
 import { AccountChip } from "popup/components/account/AccountChip";
+import { HomeEmptyState } from "popup/components/account/HomeEmptyState";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { Shimmer } from "popup/components/Shimmer";
 import { ROUTES } from "popup/constants/routes";
@@ -84,7 +85,6 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
       await thruputRequest(ThruputUiAction.AIRDROP, {
         account: account.address,
       });
-      setNotice({ isError: false, text: t("Test funding confirmed.") });
       await reloadBalances();
     } catch (cause) {
       setNotice({ isError: true, text: errorText(t, cause) });
@@ -94,6 +94,9 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   };
 
   const hog = balances?.find((token) => token.address === HOG_TOKEN.address);
+  // As Varial does for an unfunded Stellar account, an account with no native
+  // tokens sees a funding card instead of its token list.
+  const isUnfunded = hog?.balance === "0";
   const isNetworkReset =
     status === ActionStatus.ERROR &&
     (error as { code?: number })?.code === NETWORK_CHANGED_CODE;
@@ -155,12 +158,15 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
             <button
               type="button"
               className="AccountHeader__actions__column ThruputHome__action"
-              disabled={isFunding}
-              onClick={fund}
-              data-testid="thruput-fund"
+              disabled
+              aria-describedby="thruput-swap-soon"
+              data-testid="thruput-swap"
             >
-              <Icon.Droplets01 />
-              <span>{isFunding ? t("Funding…") : t("Get test tokens")}</span>
+              <Icon.RefreshCw02 />
+              <span>{t("Swap")}</span>
+              <span id="thruput-swap-soon" className="ThruputHome__soon">
+                {t("Soon")}
+              </span>
             </button>
           </div>
         </div>
@@ -194,37 +200,59 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
               </Notification>
             </div>
           ) : null}
-          <div className="ThruputHome__tokens" data-testid="thruput-tokens">
-            {!balances && status !== ActionStatus.ERROR
-              ? [0, 1].map((key) => (
-                  <div className="ThruputHome__loading-row" key={key}>
-                    <Shimmer width="100%" height="2.5rem" />
-                  </div>
-                ))
-              : balances?.map((token) => (
-                  <ThruputTokenRow
-                    key={token.address}
-                    name={tokenLabel(t, token)}
-                    badge={tokenBadge(token)}
-                    isNative={token.address === HOG_TOKEN.address}
-                    amount={
-                      token.error
-                        ? t("Unavailable")
-                        : formatBalance(token.balance, token.decimals)
-                    }
-                    onClick={
-                      token.address === HOG_TOKEN.address
-                        ? undefined
-                        : () => setSelectedToken(token)
-                    }
-                  />
-                ))}
-          </div>
-          <InlineAddButton
-            label={t("Add token")}
-            route={ROUTES.thruputAddToken}
-            data-testid="thruput-add-token"
-          />
+          {isUnfunded ? (
+            <HomeEmptyState
+              title={t("Fund your account")}
+              description={t("Get test HOG to get started")}
+              data-testid="thruput-not-funded"
+            >
+              <Button
+                variant="secondary"
+                size="lg"
+                isRounded
+                isLoading={isFunding}
+                disabled={isFunding}
+                onClick={fund}
+                data-testid="thruput-fund"
+              >
+                {t("Fund account")}
+              </Button>
+            </HomeEmptyState>
+          ) : (
+            <>
+              <div className="ThruputHome__tokens" data-testid="thruput-tokens">
+                {!balances && status !== ActionStatus.ERROR
+                  ? [0, 1].map((key) => (
+                      <div className="ThruputHome__loading-row" key={key}>
+                        <Shimmer width="100%" height="2.5rem" />
+                      </div>
+                    ))
+                  : balances?.map((token) => (
+                      <ThruputTokenRow
+                        key={token.address}
+                        name={tokenLabel(t, token)}
+                        badge={tokenBadge(token)}
+                        isNative={token.address === HOG_TOKEN.address}
+                        amount={
+                          token.error
+                            ? t("Unavailable")
+                            : formatBalance(token.balance, token.decimals)
+                        }
+                        onClick={
+                          token.address === HOG_TOKEN.address
+                            ? undefined
+                            : () => setSelectedToken(token)
+                        }
+                      />
+                    ))}
+              </div>
+              <InlineAddButton
+                label={t("Add token")}
+                route={ROUTES.thruputAddToken}
+                data-testid="thruput-add-token"
+              />
+            </>
+          )}
         </div>
       </View.Content>
       <AccountSheet
