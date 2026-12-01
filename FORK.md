@@ -55,6 +55,10 @@ Thruput changes with `extension/webpack/thruput-manifest.js`.
 
 ## Sync with upstream
 
+This fork follows Varial **releases**, not `master`. Upstream `master` can need
+backend changes that Varial has not deployed yet. For example, swap quotes on
+`master` use a backend endpoint that the production backend does not serve.
+
 Run the sync script on a new branch:
 
 ```bash
@@ -62,7 +66,8 @@ git checkout -b chore/sync-varial
 scripts/sync-upstream.sh
 ```
 
-It merges `upstream/master` (it never rebases), removes every upstream workflow
+It merges the latest release tag, such as `5.53.1` (it never rebases). To merge
+another ref, pass it as the first argument. It removes every upstream workflow
 and action (also new ones), adds this fork's translation keys to upstream's
 files, regenerates the translations and commits with `--no-verify`. It stops if
 other conflicts need a person.
@@ -76,6 +81,12 @@ Without it, the next sync compares from the old merge base, and every conflict
 that was already resolved comes back. Squash all other pull requests.
 
 Notes:
+
+- Commit 5111dbaa reset upstream files from `master` (af2e275b) to the 5.53.1
+  release. Git still counts those `master` commits as merged. The commit has an
+  `Upstream-Reverted: af2e275b` trailer, so the script reverts it before it
+  merges the first release that contains af2e275b. Use the same trailer if you
+  ever have to remove unreleased upstream changes again.
 
 - Commit a merge with `--no-verify`. The pre-commit hook runs Prettier on all
   staged files, and it would reformat upstream files.
