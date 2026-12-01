@@ -63,7 +63,10 @@ export interface ThruputHistoryRow {
   rawAmount?: string;
   /** The other account of a transfer, in base58. */
   counterparty?: string;
-  /** A transaction from this account whose execution failed. */
+  /**
+   * Whether execution failed, from the receipt. Absent when the receipt
+   * could not be read. A received transfer succeeded: its event exists.
+   */
   failed?: boolean;
 }
 

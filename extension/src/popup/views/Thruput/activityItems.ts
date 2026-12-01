@@ -6,6 +6,15 @@ import {
   type ThruputOutgoing,
 } from "thruput/types";
 
+export enum ThruputActivityStatus {
+  SUCCEEDED = "succeeded",
+  FAILED = "failed",
+  /** Submitted by this wallet and not resolved yet. */
+  PENDING = "pending",
+  /** The node did not report the outcome. */
+  UNKNOWN = "unknown",
+}
+
 /** One row of the Thruput Activity list. */
 export interface ThruputActivityItem {
   id: string;
@@ -17,7 +26,8 @@ export interface ThruputActivityItem {
   token?: ThruputToken;
   rawAmount?: string;
   counterparty?: string;
-  failed: boolean;
+  /** Success needs evidence: a receipt, a resolved record or an event. */
+  status: ThruputActivityStatus;
   /** The submission this wallet saved, when it sent the transaction. */
   record?: ThruputOutgoing;
 }
@@ -31,6 +41,15 @@ export interface ThruputActivitySection {
 export const isUnresolved = (record?: ThruputOutgoing) =>
   record?.outcome === ThruputOutcome.UNKNOWN ||
   record?.outcome === ThruputOutcome.SUBMITTED;
+
+const statusOf = (failed?: boolean, record?: ThruputOutgoing) => {
+  if (isUnresolved(record)) return ThruputActivityStatus.PENDING;
+  if (record?.outcome === ThruputOutcome.FAILED || failed === true)
+    return ThruputActivityStatus.FAILED;
+  if (record?.outcome === ThruputOutcome.CONFIRMED || failed === false)
+    return ThruputActivityStatus.SUCCEEDED;
+  return ThruputActivityStatus.UNKNOWN;
+};
 
 const recordKey = (record: ThruputOutgoing) =>
   `${record.networkHash}:${record.hash}`;
@@ -65,7 +84,7 @@ export const buildActivityItems = (
       token: row.token,
       rawAmount: row.rawAmount,
       counterparty: row.counterparty,
-      failed: !!row.failed || record?.outcome === ThruputOutcome.FAILED,
+      status: statusOf(row.failed, record),
       record,
     };
   });
@@ -82,7 +101,7 @@ export const buildActivityItems = (
       kind: ThruputHistoryKind.TRANSACTION,
       time: record.createdAt,
       height: record.blockHeight,
-      failed: record.outcome === ThruputOutcome.FAILED,
+      status: statusOf(undefined, record),
       record,
     });
   }
