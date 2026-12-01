@@ -1,0 +1,99 @@
+import { HOG_TOKEN, ThruputNetwork } from "thruput/networks";
+import {
+  ThruputHistoryKind,
+  ThruputOutcome,
+  type ThruputHistoryRow,
+  type ThruputOutgoing,
+} from "thruput/types";
+
+import { buildActivityItems, groupActivityByMonth } from "../activityItems";
+
+const networkHash = "network";
+const record = (
+  hash: string,
+  outcome: ThruputOutcome,
+  createdAt: number,
+): ThruputOutgoing => ({
+  hash,
+  networkHash,
+  network: ThruputNetwork.FUTURENET,
+  signedTransaction: "0x00",
+  account: "account",
+  createdAt,
+  outcome,
+});
+const row = (
+  id: string,
+  hash: string,
+  kind: ThruputHistoryKind,
+  time?: number,
+): ThruputHistoryRow => ({ id, hash, kind, height: "1", time });
+
+describe("Thruput activity items", () => {
+  it("shows a sent transaction once, with the record this wallet saved", () => {
+    const items = buildActivityItems(
+      [row("tx:a", "a", ThruputHistoryKind.SENT, 2000)],
+      [record("a", ThruputOutcome.CONFIRMED, 1000)],
+      networkHash,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0].record?.hash).toBe("a");
+  });
+
+  it("shows a record that the history has not found yet, newest first", () => {
+    const items = buildActivityItems(
+      [
+        {
+          ...row("event:b", "b", ThruputHistoryKind.RECEIVED, 1000),
+          token: HOG_TOKEN,
+          rawAmount: "1",
+        },
+      ],
+      [record("c", ThruputOutcome.SUBMITTED, 3000)],
+      networkHash,
+    );
+    expect(items.map((item) => item.hash)).toEqual(["c", "b"]);
+    expect(items[0].record?.outcome).toBe(ThruputOutcome.SUBMITTED);
+  });
+
+  it("does not join a received transfer to a record with the same hash", () => {
+    const items = buildActivityItems(
+      [row("event:a", "a", ThruputHistoryKind.RECEIVED, 2000)],
+      [record("a", ThruputOutcome.CONFIRMED, 1000)],
+      networkHash,
+    );
+    expect(items).toHaveLength(2);
+    expect(items.find((item) => item.id === "event:a")?.record).toBeUndefined();
+  });
+
+  it("marks a failed execution from the history or the record", () => {
+    const items = buildActivityItems(
+      [
+        {
+          ...row("tx:a", "a", ThruputHistoryKind.TRANSACTION, 2),
+          failed: true,
+        },
+        row("tx:b", "b", ThruputHistoryKind.TRANSACTION, 1),
+      ],
+      [record("b", ThruputOutcome.FAILED, 1)],
+      networkHash,
+    );
+    expect(items.map((item) => item.failed)).toEqual([true, true]);
+  });
+
+  it("groups items by month and puts items with no time first", () => {
+    const sections = groupActivityByMonth(
+      buildActivityItems(
+        [
+          row("1", "1", ThruputHistoryKind.TRANSACTION, Date.UTC(2026, 11, 15)),
+          row("2", "2", ThruputHistoryKind.TRANSACTION, Date.UTC(2026, 10, 15)),
+          row("3", "3", ThruputHistoryKind.TRANSACTION),
+        ],
+        [],
+        networkHash,
+      ),
+    );
+    expect(sections.map((section) => section.items.length)).toEqual([1, 1, 1]);
+    expect(sections[0].monthYear).toBe("");
+  });
+});
