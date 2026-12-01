@@ -198,6 +198,41 @@ describe("Thruput home", () => {
     expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
   });
 
+  it("offers funding instead of the token list when the account has no HOG", async () => {
+    let funded = false;
+    portfolio = async () => [
+      { ...HOG_TOKEN, balance: funded ? "10000000" : "0" },
+    ];
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.AIRDROP) {
+        funded = true;
+        return { hash: "hash" };
+      }
+      return respond(action, input);
+    });
+    mount();
+    expect(await screen.findByTestId("thruput-swap")).toBeDisabled();
+    expect(screen.queryByTestId("thruput-tokens")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("thruput-fund"));
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("thruput-not-funded"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.AIRDROP, {
+      account: account.address,
+    });
+    expect(screen.getByTestId("thruput-tokens")).toBeInTheDocument();
+  });
+
+  it("lists the faucet first in Discover", async () => {
+    mount(`${ROUTES.thruput}/discover`);
+    const apps = await screen.findAllByRole("button", { name: /\./ });
+    expect(apps[0]).toHaveTextContent("Faucet");
+    expect(screen.getByText("Create and launch tokens.")).toBeInTheDocument();
+  });
+
   it("routes a fresh installation to onboarding before it requests balances", async () => {
     jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
       applicationState: APPLICATION_STATE.APPLICATION_STARTED,
