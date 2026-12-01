@@ -226,6 +226,18 @@ describe("Thruput home", () => {
     expect(screen.getByTestId("thruput-tokens")).toBeInTheDocument();
   });
 
+  it("funds from the node's faucet in Discover on other networks", async () => {
+    walletState = { ...wallet, network: ThruputNetwork.LOCALNET };
+    mount(`${ROUTES.thruput}/discover`);
+    fireEvent.click(await screen.findByTestId("thruput-discover-faucet"));
+    expect(
+      await screen.findByText("Test funding confirmed."),
+    ).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.AIRDROP, {
+      account: account.address,
+    });
+  });
+
   it("lists the faucet first in Discover", async () => {
     mount(`${ROUTES.thruput}/discover`);
     const apps = await screen.findAllByRole("button", { name: /\./ });
