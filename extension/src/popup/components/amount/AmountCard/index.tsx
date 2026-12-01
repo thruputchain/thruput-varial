@@ -3,13 +3,11 @@ import { Button, Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcon } from "popup/components/account/AccountAssets";
-import { Shimmer } from "popup/components/Shimmer";
 import { AssetIcons } from "@shared/api/types";
 import { isNativeAssetPair } from "@shared/helpers/assetIdentity";
 import { SecurityLevel } from "popup/constants/blockaid";
 import { InputType } from "helpers/transaction";
 import { formatAmountPreserveCursor } from "popup/helpers/formatters";
-import { CLASSIC_ASSET_DECIMALS } from "popup/helpers/soroban";
 import { useRunAfterUpdate } from "popup/helpers/useRunAfterUpdate";
 
 import "./styles.scss";
@@ -36,8 +34,6 @@ export interface AmountCardProps {
   hasUsdPrice?: boolean;
   fiatLineText: string;
   isAmountTooHigh: boolean;
-  /** Shows a placeholder instead of the amount and fiat line. */
-  isAmountLoading?: boolean;
   /** Pre-formatted max-spendable amount shown in the insufficient-balance
    * error (e.g. "123.23"); the token code is taken from assetCode. */
   maxSpendableText?: string;
@@ -50,8 +46,7 @@ export interface AmountCardProps {
    * (e.g. the swap CTA disables itself while the sell input is focused). */
   onInputFocus?: () => void;
   onInputBlur?: () => void;
-  /** Input precision; a read-only card never uses it. */
-  cryptoDecimals?: number;
+  cryptoDecimals: number;
   onAmountChange: (next: { amount: string; newCursor: number }) => void;
   onAmountUsdChange: (next: { amount: string; newCursor: number }) => void;
   onToggleInputType: () => void;
@@ -75,14 +70,13 @@ export const AmountCard = ({
   hasUsdPrice = true,
   fiatLineText,
   isAmountTooHigh,
-  isAmountLoading = false,
   maxSpendableText = "",
   isReadOnly = false,
   autoFocus = true,
   amountInputRef,
   onInputFocus,
   onInputBlur,
-  cryptoDecimals = CLASSIC_ASSET_DECIMALS,
+  cryptoDecimals,
   onAmountChange,
   onAmountUsdChange,
   onToggleInputType,
@@ -160,14 +154,7 @@ export const AmountCard = ({
           >
             {amountUsd || "0"}
           </span>
-          {isAmountLoading && (
-            <Shimmer
-              width="6rem"
-              height="1.5rem"
-              data-testid="amount-card-amount-loading"
-            />
-          )}
-          {!isAmountLoading && inputType === "crypto" && (
+          {inputType === "crypto" && (
             <input
               ref={inputRef}
               className={fontClass}
@@ -200,8 +187,7 @@ export const AmountCard = ({
               autoComplete="off"
             />
           )}
-          {!isAmountLoading &&
-            inputType === "fiat" &&
+          {inputType === "fiat" &&
             (hasUsdPrice ? (
               <>
                 <div
@@ -284,11 +270,7 @@ export const AmountCard = ({
           no value); only the input-type toggle depends on a usable USD price. */}
       <div className="AmountCard__balance-row">
         <div className="AmountCard__amount-price">
-          {isAmountLoading ? (
-            <Shimmer width="3.5rem" height="0.875rem" />
-          ) : (
-            fiatLineText
-          )}
+          {fiatLineText}
           {/* Read-only cards (e.g. the swap "You receive" card) show the fiat
               value but cannot toggle input type, so omit the toggle. The toggle
               also needs a usable USD price. */}

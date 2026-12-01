@@ -4,7 +4,6 @@ import { Asset } from "stellar-sdk";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { isNativeAssetId } from "@shared/helpers/assetIdentity";
 import { isMainnet } from "helpers/stellar";
-import { formatAmount, trimTrailingZeros } from "popup/helpers/formatters";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
 
@@ -52,7 +51,7 @@ export const SendDestination: React.FC<SendDestinationProps> = ({
         />
         <div className="ReviewTx__SendAssetDetails">
           <span>
-            {formatAmount(trimTrailingZeros(dstAsset.amount))} {dest.code}
+            {dstAsset.amount} {dest.code}
           </span>
           {isMainnet(networkDetails) && dstAsset.priceUsd && (
             <span className="ReviewTx__SendAssetDetails__price">

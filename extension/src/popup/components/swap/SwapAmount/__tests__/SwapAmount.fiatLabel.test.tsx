@@ -9,8 +9,7 @@ import { SwapAmount } from "popup/components/swap/SwapAmount";
 import * as UseGetSwapAmountData from "popup/components/swap/SwapAmount/hooks/useGetSwapAmountData";
 import * as UseSimulateSwapData from "popup/components/swap/SwapAmount/hooks/useSimulateSwapData";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
-import * as FetchBackendV2 from "@shared/api/helpers/fetchBackendV2";
-import * as SwapQuote from "popup/helpers/swapQuote";
+import * as HorizonGetBestPath from "popup/helpers/horizonGetBestPath";
 
 const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 const USDC_CANONICAL = `USDC:${USDC_ISSUER}`;
@@ -33,10 +32,7 @@ const makeSwapData = (tokenPrices: Record<string, unknown>) => ({
   tokenPrices,
 });
 
-const renderAmount = (
-  transactionData: Record<string, unknown>,
-  inputType: "crypto" | "fiat" = "crypto",
-) =>
+const renderAmount = (transactionData: Record<string, unknown>) =>
   render(
     <Wrapper
       state={
@@ -64,7 +60,7 @@ const renderAmount = (
       routes={["/swap"]}
     >
       <SwapAmount
-        inputType={inputType}
+        inputType="crypto"
         setInputType={jest.fn()}
         goBack={jest.fn()}
         goToNext={jest.fn()}
@@ -85,21 +81,9 @@ describe("SwapAmount fiat label", () => {
       isQuoteExpired: false,
       fetchData: jest.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(FetchBackendV2, "fetchBackendV2").mockResolvedValue({
-      status: 200,
-      body: { data: { routes: [], unavailable: [] } },
-    });
     jest
-      .spyOn(SwapQuote, "getSwapQuote")
-      .mockImplementation(async (params) => ({
-        route: {
-          sourceAmount: params.amount,
-          destinationAmount: "10",
-          path: [],
-        },
-        quotes: null,
-        key: SwapQuote.getSwapQuoteKey(params),
-      }));
+      .spyOn(HorizonGetBestPath, "horizonGetBestPath")
+      .mockResolvedValue(null as any);
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -113,7 +97,7 @@ describe("SwapAmount fiat label", () => {
       fetchData: jest.fn().mockResolvedValue(undefined),
     } as any);
 
-  it("shows '--' on both cards when the selected assets have no price", async () => {
+  it("shows '--' on both cards when the selected assets have no price", () => {
     mockAmountData({});
     renderAmount({ asset: "native", destinationAsset: USDC_CANONICAL });
 
@@ -121,7 +105,7 @@ describe("SwapAmount fiat label", () => {
       within(screen.getByTestId("swap-sell-card")).getByText("--"),
     ).toBeInTheDocument();
     expect(
-      await within(screen.getByTestId("swap-receive-card")).findByText("--"),
+      within(screen.getByTestId("swap-receive-card")).getByText("--"),
     ).toBeInTheDocument();
   });
 
@@ -148,7 +132,7 @@ describe("SwapAmount fiat label", () => {
     ).toBeInTheDocument();
   });
 
-  it("falls back to the destination's stellar.expert spot price when /token-prices has none", async () => {
+  it("falls back to the destination's stellar.expert spot price when /token-prices has none", () => {
     // tokenPrices is empty -> the receive card relies on the spot-price fallback.
     mockAmountData({});
     renderAmount({
@@ -166,56 +150,7 @@ describe("SwapAmount fiat label", () => {
 
     // 10 USDC * $0.5 spot = $5 -> receive card shows a value, not "--".
     const receive = screen.getByTestId("swap-receive-card");
-    expect(await within(receive).findByText(/^\$5/)).toBeInTheDocument();
+    expect(within(receive).getByText(/^\$5/)).toBeInTheDocument();
     expect(within(receive).queryByText("--")).toBeNull();
-  });
-
-  describe("receive amount", () => {
-    const quoteDestinationAmount = (destinationAmount: string) =>
-      jest
-        .spyOn(SwapQuote, "getSwapQuote")
-        .mockImplementation(async (params) => ({
-          route: { sourceAmount: params.amount, destinationAmount, path: [] },
-          quotes: null,
-          key: SwapQuote.getSwapQuoteKey(params),
-        }));
-
-    it("drops the quote's trailing zeros on the receive card", async () => {
-      mockAmountData({});
-      quoteDestinationAmount("1.3746270");
-      renderAmount({ asset: "native", destinationAsset: USDC_CANONICAL });
-
-      const receive = screen.getByTestId("swap-receive-card");
-      expect(
-        await within(receive).findByDisplayValue("1.374627"),
-      ).toBeInTheDocument();
-      expect(within(receive).queryByDisplayValue("1.3746270")).toBeNull();
-    });
-
-    it("groups thousands and sizes the font from the displayed string", async () => {
-      mockAmountData({});
-      quoteDestinationAmount("1234.5670000");
-      renderAmount({ asset: "native", destinationAsset: USDC_CANONICAL });
-
-      const receive = screen.getByTestId("swap-receive-card");
-      const input = await within(receive).findByDisplayValue("1,234.567");
-      // 7 digits shown -> "med"; the raw 11-digit string would pick "small".
-      expect(input).toHaveClass("AmountCard__med");
-    });
-
-    it("formats the receive amount on the fiat-mode secondary line", async () => {
-      mockAmountData({});
-      quoteDestinationAmount("1.3746270");
-      renderAmount(
-        { asset: "native", destinationAsset: USDC_CANONICAL },
-        "fiat",
-      );
-
-      const receive = screen.getByTestId("swap-receive-card");
-      expect(
-        await within(receive).findByText("1.374627 USDC"),
-      ).toBeInTheDocument();
-      expect(within(receive).queryByText("1.3746270 USDC")).toBeNull();
-    });
   });
 });

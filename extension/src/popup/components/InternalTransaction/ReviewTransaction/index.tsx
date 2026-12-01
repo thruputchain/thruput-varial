@@ -94,7 +94,7 @@ interface ReviewTxProps {
   destinationTokenDetails?: {
     tokenCode: string;
     requiresTrustline: boolean;
-    decimals?: number;
+    decimals: number;
     issuer?: string;
     // Blockaid verdict captured when the destination token was picked; folded
     // into the review security gate alongside the transaction scan.
@@ -189,11 +189,7 @@ export const ReviewTx = ({
   const [isOnDetailsPane, setIsOnDetailsPane] = useState(false);
 
   // Disable button while validating or if memo is missing
-  // A review opened or returned to while a newer build is loading has no XDR.
-  const canConfirm =
-    simulationState.state === RequestState.SUCCESS && !!transactionXdr;
-  const isSubmitDisabled =
-    isRequiredMemoMissing || isValidatingMemo || !canConfirm;
+  const isSubmitDisabled = isRequiredMemoMissing || isValidatingMemo;
 
   const asset = getAssetFromCanonical(srcAsset);
   const dest = dstAsset ? getAssetFromCanonical(dstAsset.canonical) : null;
@@ -423,9 +419,6 @@ export const ReviewTx = ({
   }
 
   const onConfirmTx = () => {
-    if (!canConfirm) {
-      return;
-    }
     if (isHardwareWallet) {
       dispatch(
         startHwSign({
@@ -638,9 +631,7 @@ export const ReviewTx = ({
     <FeesPane
       fee={fee}
       simulationState={simulationState}
-      isSoroban={
-        isSorobanSend || (isSwap && !!simulationState.data?.resourceFee)
-      }
+      isSoroban={isSorobanSend}
       onClose={() => setIsOnFeesPane(false)}
     />
   );
@@ -728,7 +719,6 @@ export const ReviewTx = ({
               onCancel={onCancel}
               onConfirmTx={onConfirmTx}
               isSubmitDisabled={isSubmitDisabled}
-              canConfirm={canConfirm}
             />
           </div>
         ) : undefined
