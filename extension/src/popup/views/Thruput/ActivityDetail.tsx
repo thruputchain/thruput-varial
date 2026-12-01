@@ -20,6 +20,7 @@ import {
   errorText,
   explorerLink,
   networkLabel,
+  tokenAmount,
 } from "./helpers";
 
 import "popup/components/accountHistory/TransactionDetail/styles.scss";
@@ -127,7 +128,8 @@ export const ActivityDetail = ({
           </div>
           <div className="TransactionDetailModal__title-details">
             <div className="TransactionDetailModal__title">
-              {amount ? `${action} ${amount.replace(/^[+-]/, "")}` : title}
+              {/* As Varial titles a payment: "Received EURC". */}
+              {amount ? `${action} ${title}` : title}
             </div>
             <Text
               as="div"
@@ -164,6 +166,11 @@ export const ActivityDetail = ({
               }[item.status]
             }
           </Metadata>
+          {amount && item.token && item.rawAmount !== undefined ? (
+            <Metadata icon={<Icon.Coins01 />} label={t("Amount")}>
+              {tokenAmount(t, item.token, item.rawAmount, true)}
+            </Metadata>
+          ) : null}
           {item.counterparty ? (
             <Metadata
               icon={<Icon.User01 />}

@@ -128,7 +128,7 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
           />
           <div className="ThruputForm__note">
             {t(
-              "No gas fee. Available Thruput tokens provide scheduling capacity and fund storage deposits.",
+              "No gas fee. Available native tokens provide scheduling capacity and fund storage deposits.",
             )}
           </div>
           <Button

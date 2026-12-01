@@ -73,7 +73,7 @@ resolve the transfer.
 
 ### Tokens
 
-The wallet tracks the native token (HOG, shown as **Thruput tokens**) and the
+The wallet tracks the native token (shown as **Native tokens**) and the
 tokens that the user adds by contract address, on each network. Thruput has no
 API that lists the tokens an account holds, so the wallet does not discover
 tokens. It shows every tracked token, also with a zero balance.
