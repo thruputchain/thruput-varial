@@ -21,8 +21,7 @@ Thruput Varial is the [Varial](https://varialwallet.com/) wallet extension with
 
 This repository is a fork of
 [stellar/freighter](https://github.com/stellar/freighter), the source of Varial.
-Both are projects of the Stellar Development Foundation. We merge upstream
-changes regularly. See [FORK.md](../FORK.md).
+We merge each Varial release.
 
 > **Preview software.** Thruput Varial runs on Thruput Futurenet, a test network
 > that can reset. Use it with test funds only. It is for Chrome only.
@@ -36,7 +35,8 @@ changes regularly. See [FORK.md](../FORK.md).
 3. Click **Load unpacked** and select the extracted folder.
 4. Create or import a wallet.
 5. Go to **Settings → General** and turn on **Thruput mode**.
-6. On the home screen, click **Get test tokens**.
+6. On the home screen, click **Fund account** to get test tokens. Later, get
+   more from the Faucet in **Discover**.
 
 If the store version of Varial is also installed, both wallets answer Stellar
 apps. Turn off one of them in `chrome://extensions` to choose which one answers.
@@ -45,9 +45,9 @@ apps. Turn off one of them in `chrome://extensions` to choose which one answers.
 
 | Screen           | What it does                                                                                    |
 | ---------------- | ----------------------------------------------------------------------------------------------- |
-| Home             | Your Thruput balance and tokens. Receive, Send and Get test tokens.                             |
+| Home             | Your Thruput balance and tokens. Receive and Send. Swap is coming soon.                         |
 | Activity         | Transactions you sent, their status, and recent incoming transfers.                             |
-| Discover         | Example Thruput apps: swap, launchpad, voting, airdrop and counter.                             |
+| Discover         | The Thruput faucet, and example apps: swap, launchpad, voting, airdrop and counter.             |
 | Wallets sheet    | Change account. The gear opens Thruput settings.                                                |
 | Thruput settings | Network (also custom networks, such as a local node), connected apps, prototype account import. |
 
@@ -56,60 +56,8 @@ Thruput apps find the wallet through the
 To build one, start with the
 [TypeScript integration guide](https://docs.thruput.network/tools/wallet-integration/).
 
-## Develop
-
-You need Node 22 and Yarn through Corepack.
-
-```sh
-corepack enable
-yarn install --immutable
-yarn build:freighter-api
-INDEXER_URL=http://indexer.invalid INDEXER_V2_URL=http://indexer.invalid \
-  yarn build:extension
-```
-
-Load `extension/build` with **Load unpacked**. After you change background or
-content-script code, build again and reload the extension.
-
-- **Popup with hot reload:** `yarn start`, then open `http://localhost:9000`.
-- **Stellar backend:** Stellar balances, history, Blockaid scans and transaction
-  submission need the Varial backend. Set `INDEXER_URL` and `INDEXER_V2_URL` in
-  `extension/.env`. With the placeholder URLs above, those Stellar features are
-  off. Thruput mode does not use the backend.
-- **Local node:** add it in Thruput settings → Network → **Custom network…**.
-  See [Thruput mode: Develop](../extension/specs/THRUPUT.md#develop).
-
-### Tests
-
-```sh
-yarn test:ci                       # unit tests
-yarn test:e2e                      # Stellar browser tests
-yarn test:e2e:thruput              # Thruput browser test on a new local node
-yarn test:e2e:thruput --futurenet  # live Futurenet test
-```
-
-For the local test, set `THRUPUT_CLI` to the absolute path of the `thruput` CLI.
-See [Thruput mode: Tests](../extension/specs/THRUPUT.md#tests).
-
-## Data and privacy
-
-Thruput Varial sends no analytics and no error reports. Amplitude and Sentry run
-only when a build supplies their keys, and our builds do not.
-
-The wallet talks to these services:
-
-- **Thruput:** the Futurenet RPC (`rpc.thruput.network`). Explorer links open
-  `explorer.thruput.network`.
-- **Stellar:** the Varial backend set at build time, and the Stellar services
-  that Varial uses.
-
-## Documentation
-
-- [Thruput mode: design, rules and threat model](../extension/specs/THRUPUT.md)
-- [FORK.md: upstream files we change, and how to sync](../FORK.md)
-- [Varial extension guide](../extension/README.md)
-- [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md)
-
 ## License
 
-[Apache-2.0](../LICENSE). Copyright Stellar Development Foundation.
+[Apache-2.0](../LICENSE), the same license as Varial. Thruput Varial is based on
+[Varial](https://github.com/stellar/freighter) by the Stellar Development
+Foundation.

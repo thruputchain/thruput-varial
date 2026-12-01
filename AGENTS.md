@@ -171,11 +171,61 @@ Read the relevant file when working in that area:
 ## Thruput Varial (this fork)
 
 This repository is Thruput Varial: Varial with Thruput mode. The default branch
-is `main`, not `master`.
+is `main`, not `master`. With Thruput mode off, the wallet must work exactly
+like Varial. The full design, threat model and the list of upstream files that
+the fork changes are Linear documents attached to GH-642: "Thruput Varial
+design" and "Thruput Varial fork guide".
 
-- Read [FORK.md](./FORK.md) before you change an upstream file, and
-  [extension/specs/THRUPUT.md](./extension/specs/THRUPUT.md) before you change
-  Thruput code. Keep Thruput code in the Thruput folders.
+### Where Thruput code goes
+
+Keep the fork small. Put Thruput code in these folders, and change an upstream
+file only to connect Thruput code to it:
+
+- `extension/src/thruput/`: code shared by the popup, background and inpage
+  script
+- `extension/src/background/thruput/`: keys, approvals, submission, RPC, storage
+- `extension/src/popup/views/Thruput/`, `popup/ducks/thruput.ts`: screens and
+  state
+- `extension/public/thruputInpage.ts`,
+  `contentScript/helpers/redirectThruputMessages.ts`: the wallet provider for
+  web pages
+- `extension/webpack/thruput-*.js`: build-time manifest and configuration. Do
+  not edit `extension/public/static/manifest/v3.json`.
+
+Reuse Varial components and styles. Do not change them for Thruput.
+
+### Rules the code must keep
+
+1. Keys stay in the background. Every signature happens there, after the user
+   approves.
+2. Stellar signs only 32-byte hashes; Thruput signs a longer, domain-separated
+   preimage. `__tests__/keyReuse.test.ts` fails if a new signing call appears.
+3. Never learn a network identity silently. Clients prove the pinned network
+   hash, and a new hash needs the user's confirmation.
+4. An approved signature can be submitted once, by the origin that asked for it.
+   Save the signed bytes before you broadcast them.
+5. Never repeat an unclear request, such as a funding request with an unknown
+   outcome. Observe it instead.
+6. A session change (lock, unlock, account or network) ends old work.
+
+### Sync with upstream
+
+- This fork follows Varial **releases**, not `master`. Run
+  `scripts/sync-upstream.sh` on a new branch: it merges the latest release tag.
+  Never rebase `main`.
+- Merge a sync pull request with a merge commit. Squash all other pull requests.
+- A commit with an `Upstream-Reverted: <commit>` trailer removed unreleased
+  upstream changes. The script reverts it before it merges a release that
+  contains `<commit>`.
+- Commit a merge with `--no-verify`, so the pre-commit hook does not reformat
+  upstream files.
+
+### Build and test
+
 - Builds need `INDEXER_URL` and `INDEXER_V2_URL`. Use `http://indexer.invalid`
   for both when you do not have a backend. Thruput mode does not use them.
-- Merge upstream with `scripts/sync-upstream.sh`. Never rebase `main`.
+- `yarn test:e2e:thruput` runs the Thruput browser test on a new local node. Set
+  `THRUPUT_CLI` to the absolute path of the `thruput` CLI.
+  `yarn test:e2e:thruput --futurenet` runs it on Futurenet.
+- Development builds have a built-in Localnet at `THRUPUT_LOCAL_RPC_URL`, else
+  `http://127.0.0.1:9545`.
