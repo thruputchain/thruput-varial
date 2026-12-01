@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Merges a stellar/freighter (Varial) release into the current branch. See
-# FORK.md. This fork follows releases, not master: master can need backend
+# AGENTS.md. This fork follows releases, not master: master can need backend
 # changes that Varial has not deployed yet.
 #
 # The script resolves the conflicts that repeat on every sync:
@@ -19,7 +19,7 @@ cd "$root"
 
 branch="$(git branch --show-current)"
 if [ -z "$branch" ] || [ "$branch" = main ]; then
-  echo "Run this on a new branch, not on main. See FORK.md." >&2
+  echo "Run this on a new branch, not on main. See AGENTS.md." >&2
   exit 1
 fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
