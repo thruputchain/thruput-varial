@@ -422,6 +422,9 @@ describe("Thruput home", () => {
     expect(screen.getByText("Received")).toBeInTheDocument();
     expect(screen.getByText("+1000 HOG")).toBeInTheDocument();
     expect(screen.getByText("Dec 01")).toBeInTheDocument();
+    expect(
+      screen.getByText(/incoming transfers for tracked tokens/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("thruput-history-item"));
     const detail = await screen.findByTestId("ThruputActivityDetail");
     expect(detail).toHaveTextContent("Received 1000 HOG");

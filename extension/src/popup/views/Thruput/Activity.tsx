@@ -145,6 +145,14 @@ export const ThruputActivity = ({
               {items.length ? t("Load more") : t("Search older activity")}
             </Button>
           ) : null}
+          {/* Says which transfers the list can include. */}
+          {history ? (
+            <div className="ThruputActivity__note">
+              {t(
+                "Shows recent account transactions and incoming transfers for tracked tokens. This is not a complete portfolio history.",
+              )}
+            </div>
+          ) : null}
         </div>
       </View.Content>
       <SlideupModal
