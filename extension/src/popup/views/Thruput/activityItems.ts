@@ -42,11 +42,18 @@ export const isUnresolved = (record?: ThruputOutgoing) =>
   record?.outcome === ThruputOutcome.UNKNOWN ||
   record?.outcome === ThruputOutcome.SUBMITTED;
 
+/**
+ * A receipt that the history read is the strongest evidence, also when the
+ * saved record is not checked yet. Recovery actions depend on the record
+ * alone, not on this status.
+ */
 const statusOf = (failed?: boolean, record?: ThruputOutgoing) => {
+  if (failed === true) return ThruputActivityStatus.FAILED;
+  if (failed === false) return ThruputActivityStatus.SUCCEEDED;
   if (isUnresolved(record)) return ThruputActivityStatus.PENDING;
-  if (record?.outcome === ThruputOutcome.FAILED || failed === true)
+  if (record?.outcome === ThruputOutcome.FAILED)
     return ThruputActivityStatus.FAILED;
-  if (record?.outcome === ThruputOutcome.CONFIRMED || failed === false)
+  if (record?.outcome === ThruputOutcome.CONFIRMED)
     return ThruputActivityStatus.SUCCEEDED;
   return ThruputActivityStatus.UNKNOWN;
 };

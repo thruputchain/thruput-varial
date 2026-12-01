@@ -100,6 +100,26 @@ describe("Thruput activity items", () => {
     ]);
   });
 
+  it("prefers a receipt the history read over a record not checked yet", () => {
+    const items = buildActivityItems(
+      [
+        { ...row("tx:a", "a", ThruputHistoryKind.SENT, 2), failed: true },
+        { ...row("tx:b", "b", ThruputHistoryKind.SENT, 1), failed: false },
+      ],
+      [
+        record("a", ThruputOutcome.SUBMITTED, 1),
+        record("b", ThruputOutcome.UNKNOWN, 1),
+      ],
+      networkHash,
+    );
+    expect(items.map((item) => item.status)).toEqual([
+      ThruputActivityStatus.FAILED,
+      ThruputActivityStatus.SUCCEEDED,
+    ]);
+    // The records stay attached, so their recovery actions remain.
+    expect(items.every((item) => item.record)).toBe(true);
+  });
+
   it("groups items by month and puts items with no time first", () => {
     const sections = groupActivityByMonth(
       buildActivityItems(
