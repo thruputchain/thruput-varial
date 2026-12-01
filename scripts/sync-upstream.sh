@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Merges stellar/freighter (Varial) into the current branch. See FORK.md.
+# Merges a stellar/freighter (Varial) release into the current branch. See
+# FORK.md. This fork follows releases, not master: master can need backend
+# changes that Varial has not deployed yet.
 #
 # The script resolves the conflicts that repeat on every sync:
 # - Upstream workflows and actions stay deleted, also new ones.
 # - Translation files: upstream's files, plus the keys that this fork added.
+# - A fork commit with an "Upstream-Reverted: <commit>" trailer removed
+#   upstream changes that no release had yet. The script reverts it before it
+#   merges a release that contains <commit>, so those changes come back.
 # It stops when other conflicts need a person. It does not push.
 #
-# Usage: scripts/sync-upstream.sh [upstream-ref]   (default: upstream/master)
+# Usage: scripts/sync-upstream.sh [upstream-ref]   (default: latest release tag)
 set -euo pipefail
 
-ref="${1:-upstream/master}"
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
@@ -25,7 +29,27 @@ fi
 if ! git remote get-url upstream >/dev/null 2>&1; then
   git remote add upstream https://github.com/stellar/freighter.git
 fi
-git fetch upstream
+git fetch upstream --tags
+
+# Release tags look like 5.53.1. Beta tags and this fork's v* tags do not match.
+ref="${1:-$(git tag -l --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)}"
+if [ -z "$ref" ]; then
+  echo "No upstream release tag found." >&2
+  exit 1
+fi
+
+# Bring back upstream changes that a fork commit removed, once $ref has them.
+git log --format='%H %(trailers:key=Upstream-Reverted,valueonly,separator=)' HEAD |
+  while read -r commit reverted; do
+    [ -n "$reverted" ] || continue
+    git merge-base --is-ancestor "$reverted" "$ref" || continue
+    git log --format=%B HEAD | grep -q "This reverts commit $commit" && continue
+    echo "Reverting $(git rev-parse --short "$commit"): $ref contains $reverted"
+    if ! git revert --no-edit "$commit"; then
+      echo "Resolve the revert, run 'git revert --continue', then run this script again." >&2
+      exit 1
+    fi
+  done
 
 if git merge-base --is-ancestor "$ref" HEAD; then
   echo "Already up to date with $ref."
