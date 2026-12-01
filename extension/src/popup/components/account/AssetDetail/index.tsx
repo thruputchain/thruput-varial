@@ -415,7 +415,7 @@ export const AssetDetail = ({
       selectedBalance.contractId,
       networkDetails.networkPassphrase,
     );
-  const isShowingSwap = !isLpShare;
+  const isShowingSwap = !isSorobanAsset && !isLpShare;
   const isShowingSend = hasBalance;
 
   // See the `AssetDetail__price` div below for why this falls back to spot.
