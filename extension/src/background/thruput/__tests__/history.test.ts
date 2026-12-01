@@ -1,4 +1,21 @@
-import { loadThruputHistory, parseHistoryCursors } from "../history";
+import { createHash } from "node:crypto";
+import { Keypair } from "stellar-sdk";
+import {
+  addressFromBase58,
+  createPubkeyAccount,
+  createTransaction,
+  defaultWalletAdapter,
+  Ed25519Signer,
+  serializeTransaction,
+} from "@thruputchain/client";
+import { ERC20 } from "@thruputchain/client/contracts";
+import { gasAmount } from "@thruputchain/protocol";
+import { thruputAccount } from "thruput/accounts";
+import {
+  describeThruputHistory,
+  loadThruputHistory,
+  parseHistoryCursors,
+} from "../history";
 import { HOG_TOKEN } from "thruput/networks";
 import { mergeThruputHistory } from "thruput/history";
 import { ThruputHistoryKind } from "thruput/types";
@@ -124,5 +141,145 @@ describe("Thruput history pagination", () => {
     expect(() =>
       parseHistoryCursors({ tokens: { "invalid-address": null } }),
     ).toThrow();
+  });
+
+  it("reads more event pages in one request until it finds a transfer", async () => {
+    const client = fixture();
+    const empty = {
+      events: [],
+      nextCursor: "next",
+      oldestIndexedBlockHeight: blockHeight(1n),
+      latestIndexedBlockHeight: blockHeight(20n),
+    };
+    client.getContractEvents
+      .mockResolvedValueOnce({ ...empty, nextCursor: "page-2" } as never)
+      .mockResolvedValueOnce({ ...empty, nextCursor: "page-3" } as never);
+    const page = await loadThruputHistory(
+      client as unknown as Client,
+      owner,
+      [HOG_TOKEN],
+      { transactions: null, tokens: {} },
+    );
+    expect(client.getContractEvents).toHaveBeenCalledTimes(3);
+    expect(page.rows).toHaveLength(1);
+    expect(page.cursors.tokens[HOG_TOKEN.address]).toBeNull();
+  });
+
+  it("returns a cursor after a few empty pages", async () => {
+    const client = fixture();
+    let next = 0;
+    client.getContractEvents.mockImplementation(
+      async () =>
+        ({
+          events: [],
+          nextCursor: `page-${(next += 1)}`,
+          oldestIndexedBlockHeight: blockHeight(1n),
+          latestIndexedBlockHeight: blockHeight(20n),
+        }) as never,
+    );
+    const page = await loadThruputHistory(
+      client as unknown as Client,
+      owner,
+      [HOG_TOKEN],
+      { transactions: null, tokens: {} },
+    );
+    expect(client.getContractEvents).toHaveBeenCalledTimes(8);
+    expect(page.cursors.tokens[HOG_TOKEN.address]).toBe("page-8");
+    expect(page.hasMore).toBe(true);
+  });
+});
+
+describe("Thruput history descriptions", () => {
+  const seed = new Uint8Array(32).fill(8);
+  const signer = createPubkeyAccount({ signer: new Ed25519Signer(seed) });
+  const account = thruputAccount(
+    Keypair.fromRawEd25519Seed(Buffer.from(seed)).publicKey(),
+    "Account 1",
+  );
+  const recipient = new Uint8Array(32).fill(3);
+  const transfer = createTransaction({
+    invocation: defaultWalletAdapter.createRootInvocation(signer.address, {
+      gasLimit: gasAmount(1_000_000n),
+      invocation: ERC20.v0_1.transfer.invocation(
+        addressFromBase58(HOG_TOKEN.address),
+        gasAmount(500_000n),
+        { receiver: recipient as never, amount: 25n },
+      ),
+    }),
+    uniquifier: { nonce: 1n, block_expiry_height: blockHeight(100n) },
+    auth_claim: signer.authClaim,
+    contracts_to_deploy: [],
+  });
+  const xdr = serializeTransaction(transfer);
+  const transferHash = new Uint8Array(
+    createHash("sha256").update(xdr).digest(),
+  );
+
+  const client = (result: "return" | "abort") => ({
+    requireMethods: jest.fn(),
+    getBlockByHeight: jest.fn(async () => ({
+      blockTimepoint: 1_796_000_000_123_456_789n,
+    })),
+    getTransactionInput: jest.fn(async () => ({
+      status: "available",
+      transactionHash: transferHash,
+      blockHeight: 7n,
+      transactionXdr: xdr,
+    })),
+    getTransactionReceipt: jest.fn(async () => ({
+      execution:
+        result === "return"
+          ? { result, returnData: new Uint8Array() }
+          : { result, abortData: new Uint8Array() },
+    })),
+  });
+  const row = {
+    id: "tx:1",
+    kind: ThruputHistoryKind.TRANSACTION,
+    hash: toBase58(transferHash),
+    height: "7",
+  };
+
+  it("adds the block time and describes a transfer from this account", async () => {
+    const [described] = await describeThruputHistory(
+      client("return") as unknown as Client,
+      account,
+      [HOG_TOKEN],
+      "network-a",
+      [row],
+    );
+    expect(described).toMatchObject({
+      kind: ThruputHistoryKind.SENT,
+      time: 1_796_000_000_123,
+      token: HOG_TOKEN,
+      rawAmount: "25",
+      counterparty: toBase58(recipient),
+      failed: false,
+    });
+  });
+
+  it("marks a transaction whose execution aborted", async () => {
+    const [described] = await describeThruputHistory(
+      client("abort") as unknown as Client,
+      account,
+      [HOG_TOKEN],
+      "network-b",
+      [row],
+    );
+    expect(described).toMatchObject({ failed: true });
+  });
+
+  it("keeps the row when the node cannot describe it", async () => {
+    const failing = client("return");
+    failing.getBlockByHeight.mockRejectedValue(new Error("Disconnected"));
+    failing.getTransactionInput.mockRejectedValue(new Error("Disconnected"));
+    const [described] = await describeThruputHistory(
+      failing as unknown as Client,
+      account,
+      [HOG_TOKEN],
+      "network-c",
+      [row],
+    );
+    expect(described).toEqual(row);
   });
 });

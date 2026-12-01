@@ -16,7 +16,11 @@ import {
   type SigningRequest,
   store,
 } from "../context";
-import { loadThruputHistory, parseHistoryCursors } from "../history";
+import {
+  describeThruputHistory,
+  loadThruputHistory,
+  parseHistoryCursors,
+} from "../history";
 import { connectThruput } from "../network";
 import {
   encodeEvidence,
@@ -181,6 +185,13 @@ export const history = async ({
       message.cursors,
       Math.max(MIN_HISTORY_TOKEN_CURSORS, tokens.length),
     ),
+  );
+  result.rows = await describeThruputHistory(
+    client,
+    account,
+    tokens,
+    value.data.networkHash,
+    result.rows,
   );
   await assertCurrent(value.epoch);
   return result;

@@ -1,5 +1,9 @@
 import React from "react";
-import { addressToStrkey, toBase58 } from "@thruputchain/client";
+import {
+  addressFromBase58,
+  addressToStrkey,
+  toBase58,
+} from "@thruputchain/client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
@@ -278,7 +282,7 @@ describe("Thruput home", () => {
     );
   });
 
-  it("retries history after the first load fails and copies full hashes", async () => {
+  it("retries history after the first load fails", async () => {
     const hash = toBase58(bytes(0x77));
     let history = async (): Promise<unknown> => {
       throw new ThruputRequestError(-32603, "RPC unavailable");
@@ -297,7 +301,46 @@ describe("Thruput home", () => {
       coverage: [],
     });
     fireEvent.click(retry);
-    expect(await screen.findByTitle(hash)).toBeInTheDocument();
+    expect(await screen.findByText("Interacted")).toBeInTheDocument();
+  });
+
+  it("shows activity in Varial's layout, with details for each row", async () => {
+    const hash = toBase58(bytes(0x78));
+    const time = Date.UTC(2026, 11, 1, 12);
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY
+        ? {
+            rows: [
+              {
+                id: "event:1",
+                kind: "received",
+                hash,
+                height: "9",
+                time,
+                token: HOG_TOKEN,
+                rawAmount: "10000000000",
+                counterparty: recipient,
+              },
+            ],
+            cursors: { tokens: {} },
+            hasMore: false,
+            unavailable: [],
+            coverage: [],
+          }
+        : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}/activity`);
+    expect(await screen.findByText("December")).toBeInTheDocument();
+    expect(screen.getByText("Received")).toBeInTheDocument();
+    expect(screen.getByText("+1000 HOG")).toBeInTheDocument();
+    expect(screen.getByText("Dec 01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("thruput-history-item"));
+    const detail = await screen.findByTestId("ThruputActivityDetail");
+    expect(detail).toHaveTextContent("Received 1000 HOG");
+    expect(detail).toHaveTextContent(
+      addressToStrkey(addressFromBase58(recipient)).slice(0, 6),
+    );
   });
 
   it("shows a balance error without replacing the unknown balance with zero", async () => {
