@@ -98,3 +98,57 @@ jobs:
           name: playwright-report
           path: extension/test-results/
           retention-days: 5
+
+  thruput-e2e:
+    name: Thruput e2e
+    # The test starts its own local node, so it does not depend on Futurenet.
+    # The live Futurenet test is in thruput-futurenet.yml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The CLI version also sets the devnode version that the test uses.
+      THRUPUT_CLI_VERSION: 0.48.1
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn allow-scripts
+      - run:
+          yarn workspace extension exec playwright install --with-deps chromium
+      # Restore and save in separate steps, so that the slow build is cached
+      # even when a later step fails.
+      - name: Restore the Thruput CLI
+        id: thruput-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/thruput
+          key:
+            thruput-cli-${{ runner.os }}-${{ runner.arch }}-${{
+            env.THRUPUT_CLI_VERSION }}
+      - name: Install the Thruput CLI
+        if: steps.thruput-cache.outputs.cache-hit != 'true'
+        run: cargo install "thruput@$THRUPUT_CLI_VERSION" --locked
+      - name: Save the Thruput CLI
+        if: steps.thruput-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/thruput
+          key:
+            thruput-cli-${{ runner.os }}-${{ runner.arch }}-${{
+            env.THRUPUT_CLI_VERSION }}
+      - name: Install the devnode
+        run: |
+          thruput toolchain install
+          echo "THRUPUT_CLI=$(command -v thruput)" >> "$GITHUB_ENV"
+          echo "THRUPUT_DEVNODE_BINARY=$(thruput toolchain which)" >> "$GITHUB_ENV"
+      - run: yarn build:freighter-api
+      - run: yarn build:extension
+      # A failed run keeps its browser profile, which holds test keys, so the
+      # job uploads no artifact. The error output includes the node log.
+      - run: xvfb-run --auto-servernum yarn test:e2e:thruput
