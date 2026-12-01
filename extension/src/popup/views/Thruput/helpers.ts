@@ -38,8 +38,24 @@ export const parseUserAddress = (input: string): string | null => {
 export const formatBalance = (raw: string | undefined, decimals: number) =>
   raw === undefined ? "—" : formatUnits(BigInt(raw), decimals);
 
+/** The name of a token on screen. The native token is never shown by symbol. */
 export const tokenLabel = (t: TFunction, token: ThruputToken) =>
-  token.address === HOG_TOKEN.address ? t("Thruput tokens") : token.symbol;
+  token.address === HOG_TOKEN.address ? t("Native tokens") : token.symbol;
+
+/**
+ * An amount with its unit, such as "20 EURC". A native amount has no unit,
+ * as on Home, unless `withNativeLabel` asks for "1000 Native tokens".
+ */
+export const tokenAmount = (
+  t: TFunction,
+  token: ThruputToken,
+  rawAmount: string,
+  withNativeLabel = false,
+) => {
+  const amount = formatBalance(rawAmount, token.decimals);
+  if (token.address !== HOG_TOKEN.address) return `${amount} ${token.symbol}`;
+  return withNativeLabel ? `${amount} ${t("Native tokens")}` : amount;
+};
 
 /**
  * The letter in a token badge. Example test tokens add a "t" to the symbol

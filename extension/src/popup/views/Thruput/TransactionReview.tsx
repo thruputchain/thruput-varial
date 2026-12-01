@@ -57,7 +57,7 @@ export const TransactionReview = ({
                     <dd>
                       {call.transfer.displayAmount}{" "}
                       {call.target === HOG_TOKEN.address
-                        ? t("Thruput tokens")
+                        ? t("Native tokens")
                         : call.transfer.symbol}
                     </dd>
                   </>

@@ -327,7 +327,7 @@ try {
     /^\d+(?:\.\d+)?$/,
     "home balance has no token suffix",
   );
-  await wallet.getByText("Thruput tokens", { exact: true }).waitFor();
+  await wallet.getByText("Native tokens", { exact: true }).waitFor();
   await wallet.getByTestId("thruput-add-token").click();
   await wallet.getByLabel("Token contract address", { exact: true }).waitFor();
   assert.equal(await wallet.getByTestId("thruput-receive-qr").count(), 0);
@@ -376,7 +376,8 @@ try {
   await transferPopup
     .getByRole("button", { name: "Approve signature", exact: true })
     .click();
-  await wallet.getByText("Sent from this wallet", { exact: true }).waitFor();
+  // Send opens Activity, which lists the record this wallet saved.
+  await wallet.getByTestId("thruput-history-item").first().waitFor();
   const transfer = (await callWallet("state")).outgoing.find(
     (item) => item.account === account.address,
   );
@@ -835,11 +836,9 @@ try {
   await expect
     .poll(
       async () => {
-        return !!(await findHistoryRow(
-          account.address,
-          signed.hash,
-          "transaction",
-        ));
+        // The provider transaction is a token transfer, so history
+        // describes it as sent.
+        return !!(await findHistoryRow(account.address, signed.hash, "sent"));
       },
       { timeout: 30000 },
     )
@@ -850,12 +849,20 @@ try {
   await reopened.goto(
     `chrome-extension://${extensionId}/index.html#/thruput/activity`,
   );
-  await reopened
-    .getByText(`${signed.hash.slice(0, 6)}…${signed.hash.slice(-6)}`, {
-      exact: true,
-    })
-    .first()
-    .waitFor();
+  // Activity lists the provider transaction: its details show its hash.
+  const shortSigned = `${signed.hash.slice(0, 6)}…${signed.hash.slice(-6)}`;
+  const items = reopened.getByTestId("thruput-history-item");
+  await items.first().waitFor();
+  let foundSigned = false;
+  for (let index = 0; index < (await items.count()) && !foundSigned; index++) {
+    await items.nth(index).click();
+    const detail = reopened.getByTestId("ThruputActivityDetail");
+    await detail.waitFor();
+    foundSigned = (await detail.innerText()).includes(shortSigned);
+    await reopened.keyboard.press("Escape");
+    await detail.waitFor({ state: "detached" });
+  }
+  assert.ok(foundSigned, "Activity lists the provider transaction");
   await invoke({ method: "disconnect" });
   assert.equal((await invoke({ method: "getSession" })).accounts.length, 0);
   passed = true;

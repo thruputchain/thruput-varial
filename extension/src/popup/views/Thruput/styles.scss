@@ -212,89 +212,11 @@
   }
 }
 
+// Activity uses Varial's AccountHistory, HistoryItem and TransactionDetail
+// styles. These rules cover what only Thruput has.
 .ThruputActivity {
-  @extend %thruput-stack;
-  gap: pxToRem(20px);
-  padding-top: pxToRem(8px);
-
-  section {
-    @extend %thruput-stack;
-  }
-
-  &__title {
-    @extend %thruput-title;
-  }
-
   &__note {
     @extend %thruput-note;
-  }
-
-  &__row {
-    display: flex;
-    flex-direction: column;
-    gap: pxToRem(4px);
-    padding-bottom: pxToRem(12px);
-    border-bottom: 1px solid var(--sds-clr-gray-06);
-    color: var(--sds-clr-gray-12);
-  }
-
-  &__main {
-    display: flex;
-    align-items: center;
-    gap: pxToRem(8px);
-
-    > :first-child {
-      flex: 1;
-    }
-  }
-
-  &__hash {
-    @extend %thruput-note;
-    @extend %thruput-mono;
-    display: inline-flex;
-    align-items: center;
-    gap: pxToRem(4px);
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-
-    svg {
-      width: pxToRem(12px);
-      height: pxToRem(12px);
-      stroke: var(--sds-clr-gray-09);
-    }
-  }
-
-  &__status {
-    font-weight: var(--sds-fw-semi-bold);
-
-    &--confirmed {
-      color: var(--sds-clr-green-11);
-    }
-
-    &--failed {
-      color: var(--sds-clr-red-11);
-    }
-  }
-
-  &__link {
-    display: inline-flex;
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-
-    svg {
-      width: pxToRem(16px);
-      height: pxToRem(16px);
-      stroke: var(--sds-clr-gray-09);
-    }
-  }
-
-  &__actions {
-    display: flex;
-    gap: pxToRem(8px);
   }
 
   &__remove {
@@ -314,6 +236,21 @@
     align-items: flex-start;
     font-size: pxToRem(12px);
   }
+}
+
+// Varial's history icon slot already has its size and spacing.
+.HistoryItem__icon .ThruputTokenRow__badge,
+.TransactionDetailModal__icon .ThruputTokenRow__badge {
+  margin-right: 0;
+}
+
+.ThruputActivityDetail__recovery {
+  @extend %thruput-stack;
+  padding: 0 pxToRem(16px) pxToRem(16px);
+}
+
+.TransactionDetailModal .ThruputSheet__note {
+  padding: 0 pxToRem(16px);
 }
 
 .ThruputSettings {
