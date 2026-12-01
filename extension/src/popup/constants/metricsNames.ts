@@ -74,8 +74,6 @@ export const METRIC_NAMES = {
   ethenaLaunchReceiveTapped: "ethena_launch.receive_tapped",
   ethenaLaunchLearnMoreTapped: "ethena_launch.learn_more_tapped",
   ethenaLaunchBannerDismissed: "ethena_launch.banner_dismissed",
-  // carries preferred_theme, previous_preferred_theme (system | light | dark)
-  themeChanged: "theme.changed",
 
   // -- Token price chart ----------------------------------------------------
   // Fired when the price-history fetch resolves (`has_data` known) — not a
@@ -127,9 +125,9 @@ export const METRIC_NAMES = {
   accountCreated: "account.created",
   accountImported: "account.imported",
   accountImportFailed: "account.import_failed",
-  // An own account went from a USD value of zero to above zero, on mainnet.
-  // Mobile emits the same event.
-  accountFunded: "account.funded",
+  // Extension-only: no mobile equivalent (mobile has no first-funded milestone
+  // detector). Documented cross-platform asymmetry.
+  accountFirstFunded: "account.first_funded",
   accountRenamed: "account.renamed",
   accountPublicKeyCopied: "account.public_key_copied",
   accountStellarExpertOpened: "account.stellar_expert_opened",

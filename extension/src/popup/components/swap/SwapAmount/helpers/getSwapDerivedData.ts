@@ -9,8 +9,7 @@ import {
 } from "popup/helpers/formatters";
 import { getAssetFromCanonical, isMainnet } from "helpers/stellar";
 import { isNativeAssetId } from "@shared/helpers/assetIdentity";
-import { getAvailableBalance, isContractId } from "popup/helpers/soroban";
-import { swapIdentityKey } from "popup/helpers/swapQuote";
+import { getAssetDecimals, getAvailableBalance } from "popup/helpers/soroban";
 import {
   findAssetBalance,
   getBalanceCanonicalKey,
@@ -42,6 +41,7 @@ interface GetSwapDerivedDataParams {
   data: ResolvedSwapAmountData;
   asset: string;
   destinationAsset: string;
+  isToken: boolean;
   destinationAmount: string;
   destinationTokenDetails: DestinationTokenDetails | null;
   /** formik.values.amount */
@@ -49,13 +49,10 @@ interface GetSwapDerivedDataParams {
   /** formik.values.amountUsd */
   amountUsd: string;
   fee: string;
-  /** The fee XLM must cover; `fee` can include a held-back resource fee. */
-  feesGateFee?: string;
   blockaidOverrideState?: string | null;
   networkDetails: NetworkDetails;
   inputType: InputType;
-  /** The stored quote's key matches the current inputs. */
-  isQuoteForInputs: boolean;
+  isLiveQuoteLoading: boolean;
   // Balances-derived "this swap adds a trustline", checked against the
   // UNFILTERED balances (a hidden held asset needs no new trustline). Drives
   // the reserve math; distinct from destinationIsNonHeld below, which is a
@@ -73,16 +70,16 @@ export const getSwapDerivedData = ({
   data,
   asset,
   destinationAsset,
+  isToken,
   destinationAmount,
   destinationTokenDetails,
   amount,
   amountUsd,
   fee,
-  feesGateFee = fee,
   blockaidOverrideState,
   networkDetails,
   inputType,
-  isQuoteForInputs,
+  isLiveQuoteLoading,
   destRequiresTrustline,
 }: GetSwapDerivedDataParams) => {
   const sendData = data;
@@ -97,14 +94,11 @@ export const getSwapDerivedData = ({
   // A non-held destination token can never become the source (we only swap
   // held/classic assets), so the direction toggle handles it specially. Detect
   // it by its absence from the account balances.
-  const heldKeys = new Set(
-    sendData.userBalances.balances.map((b) =>
-      swapIdentityKey(getBalanceCanonicalKey(b)),
-    ),
+  const heldCanonicals = new Set(
+    sendData.userBalances.balances.map((b) => getBalanceCanonicalKey(b)),
   );
   const destinationIsNonHeld =
-    Boolean(destinationAsset) &&
-    !heldKeys.has(swapIdentityKey(destinationAsset));
+    Boolean(destinationAsset) && !heldCanonicals.has(destinationAsset);
   const prices = sendData.tokenPrices;
   const assetPrice = prices[asset] && prices[asset].currentPrice;
   // Prefer the live backend price; fall back to the stellar.expert spot price
@@ -118,6 +112,7 @@ export const getSwapDerivedData = ({
     (isMainnet(data.networkDetails) && dstSpotPrice != null
       ? String(dstSpotPrice)
       : undefined);
+  const assetDecimals = getAssetDecimals(asset, sendData.userBalances, isToken);
   const priceValueUsd = assetPrice ? formatUsdValue(assetPrice, amount) : null;
   const supportsUsd = isMainnet(data.networkDetails) && assetPrice;
   const dstPriceValueUsd = dstAssetPrice
@@ -145,13 +140,11 @@ export const getSwapDerivedData = ({
   // "Swap for 0.5 XLM" reserve-recovery affordance on the XlmReserveSheet.
   // The sell side is the current source when it's already a non-XLM
   // classic token; otherwise the largest held non-XLM classic balance.
-  const sourceIsNonXlm = !!asset && !isNativeAssetId(asset);
-  const sourceIsNonXlmClassic =
-    sourceIsNonXlm && !isContractId(getAssetFromCanonical(asset).issuer);
+  const sourceIsNonXlmClassic = !!asset && !isNativeAssetId(asset);
 
   // Source token Blockaid verdict (from its held balance), passed to the review
   // gate so a flagged sell token also warns. XLM is never scanned.
-  const sourceBalance = sourceIsNonXlm
+  const sourceBalance = sourceIsNonXlmClassic
     ? findAssetBalance(
         sendData.userBalances.balances,
         getAssetFromCanonical(asset),
@@ -189,18 +182,12 @@ export const getSwapDerivedData = ({
       ? new BigNumber(cleanAmount(amount)).gt(0)
       : new BigNumber(cleanAmount(amountUsd)).gt(0);
 
-  // Pending means the stored quote is not for these inputs. A failed quote
-  // also stores its key, so it settles; a dropped or superseded response
-  // stores nothing, so it stays pending until the newer one lands.
-  const isQuotePending =
-    !!asset &&
-    !!destinationAsset &&
-    new BigNumber(cleanAmount(amount)).gt(0) &&
-    !isQuoteForInputs;
-
+  // The live quote settled with no route for a positive amount → no swap path.
+  // While a quote is in flight (isLiveQuoteLoading) we leave the CTA enabled so
+  // it doesn't flicker disabled between keystrokes.
   const hasNoSwapPath =
     swapAmountPositive &&
-    !isQuotePending &&
+    !isLiveQuoteLoading &&
     new BigNumber(cleanAmount(destinationAmount || "0")).isZero();
 
   // Non-XLM swaps pay the network fee from the separate XLM balance; block the
@@ -212,8 +199,8 @@ export const getSwapDerivedData = ({
     recommendedFee: "0",
   });
   const insufficientXlmForFees =
-    sourceIsNonXlm &&
-    new BigNumber(xlmSpendableForFees).lt(new BigNumber(feesGateFee));
+    sourceIsNonXlmClassic &&
+    new BigNumber(xlmSpendableForFees).lt(new BigNumber(fee));
 
   const cta = getSwapCtaState({
     hasSource: !!asset,
@@ -227,7 +214,6 @@ export const getSwapDerivedData = ({
     isAmountTooHigh,
     insufficientXlmForFees,
     hasNoSwapPath,
-    isQuotePending,
   });
 
   return {
@@ -237,6 +223,7 @@ export const getSwapDerivedData = ({
     destinationIsNonHeld,
     assetPrice,
     dstAssetPrice,
+    assetDecimals,
     priceValueUsd,
     supportsUsd,
     dstPriceValueUsd,
@@ -250,7 +237,6 @@ export const getSwapDerivedData = ({
     isAmountTooHigh,
     xlmSpendableForFees,
     insufficientXlmForFees,
-    isQuotePending,
     cta,
   };
 };

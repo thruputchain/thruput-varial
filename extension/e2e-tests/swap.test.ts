@@ -29,6 +29,7 @@
  *  - trustline-info-sheet        TrustlineInfoSheet.tsx:16
  *  - XlmReserveSheet             XlmReserveSheet/index.tsx:27
  *  - swap-picker-fallback-notice SwapPickerSections/index.tsx:108
+ *  - swap-picker-empty-soroban   SwapPickerSections/index.tsx:123
  *  - blockaid-malicious-label    WarningMessages/index.tsx:768,933
  *
  * testids NOT yet in source (design doc used wrong names; real counterparts above):
@@ -49,12 +50,10 @@ import {
   stubScanAssetSafe,
   stubScanTxMalicious,
   stubScanTxSafe,
-  stubSwapQuotes,
-  stubSwapTx,
   TESTNET_TRENDING_ASSETS_ROUTE,
   TRENDING_ASSETS_ROUTE,
 } from "./helpers/stubs";
-// A Soroban-only token's contract address.
+// Soroban contract address — searching for this should produce the Soroban empty state.
 const SOROBAN_CONTRACT_ADDRESS =
   "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND";
 
@@ -71,13 +70,6 @@ async function openSwapToPicker(page: Page) {
     .getByTestId("send-amount-edit-dest-asset")
     .click({ force: true });
   await expect(page.getByText("Swap to")).toBeVisible();
-}
-
-// The CTA stays disabled until the quote for the entered amount lands.
-async function clickReviewSwap(page: Page) {
-  const cta = page.getByTestId("swap-amount-btn-continue");
-  await expect(cta).toBeEnabled({ timeout: 10000 });
-  await cta.click({ force: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -126,7 +118,26 @@ test("held-to-held swap reaches review screen", async ({
     });
     await stubAccountBalancesV2(page, balancesJson);
     // Path so the held-to-held swap simulates and reaches the review.
-    await stubSwapQuotes(context, { toAmount: "0.95" });
+    await page.route("**/paths**", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: {
+            records: [
+              {
+                source_asset_type: "native",
+                source_asset_code: "XLM",
+                source_asset_issuer: "",
+                destination_asset_type: "credit_alphanum4",
+                destination_asset_code: "USDC",
+                destination_asset_issuer: USDC_ISSUER,
+                destination_amount: "0.95",
+                path: [],
+              },
+            ],
+          },
+        },
+      }),
+    );
   };
 
   await loginToTestAccount({ page, extensionId, context, stubOverrides });
@@ -145,60 +156,12 @@ test("held-to-held swap reaches review screen", async ({
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // Review screen
   await expect(page.getByText("You are swapping")).toBeVisible({
     timeout: 30000,
   });
-});
-
-test("a quote that moved before the build shows the quote-expired toast", async ({
-  page,
-  extensionId,
-  context,
-}) => {
-  test.slow();
-
-  const stubOverrides = async () => {
-    await context.unroute(ASSET_SEARCH_ROUTE);
-    await context.route(ASSET_SEARCH_ROUTE, (route) =>
-      route.fulfill(
-        assetSearchResponse([
-          {
-            asset:
-              "AQUA-GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA",
-            volume7d: 1_000_000_000_000,
-          },
-        ]),
-      ),
-    );
-    await context.route(TRENDING_ASSETS_ROUTE, (route) =>
-      route.fulfill(assetSearchResponse([])),
-    );
-    await stubSwapQuotes(context, { toAmount: "0.95" });
-    await stubSwapTx(context, { status: 409 });
-  };
-
-  await loginToTestAccount({ page, extensionId, context, stubOverrides });
-  await switchToMainnet(page);
-
-  await page.getByTestId("nav-link-swap").click();
-  await expect(page.getByTestId("swap-sell-card")).toBeVisible();
-  await openSwapToPicker(page);
-  await page.getByTestId("swap-from-search").fill("AQUA");
-  await page.getByText("AQUA").first().click({ force: true });
-  await page
-    .getByTestId("swap-sell-card")
-    .getByTestId("send-amount-amount-input")
-    .fill("1");
-  await clickReviewSwap(page);
-
-  await expect(
-    page
-      .getByText("Quote has expired, please try again to get a new quote")
-      .first(),
-  ).toBeVisible({ timeout: 30000 });
 });
 
 // ---------------------------------------------------------------------------
@@ -250,9 +213,6 @@ test("swap to new token shows trustline banner at review", async ({
   };
 
   await loginToTestAccount({ page, extensionId, context, stubOverrides });
-  // Registered after login so it overrides the default no-route stub.
-  await stubSwapQuotes(context, { toAmount: "0.95" });
-  await stubSwapTx(context, { addsTrustline: true });
   await switchToMainnet(page);
 
   await page.getByTestId("nav-link-swap").click();
@@ -271,7 +231,7 @@ test("swap to new token shows trustline banner at review", async ({
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // Review screen should show trustline banner (AQUA not in account balances)
   await expect(page.getByTestId("review-tx-trustline-banner")).toBeVisible({
@@ -351,8 +311,6 @@ test("shows XLM-reserve sheet when balance cannot cover the reserve", async ({
   };
 
   await loginToTestAccount({ page, extensionId, context, stubOverrides });
-  // Registered after login so it overrides the default no-route stub.
-  await stubSwapQuotes(context, { toAmount: "0.95" });
   await switchToMainnet(page);
 
   await page.getByTestId("nav-link-swap").click();
@@ -366,7 +324,7 @@ test("shows XLM-reserve sheet when balance cannot cover the reserve", async ({
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("0.05");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // XlmReserveSheet appears because spendable XLM < required reserve
   await expect(page.getByTestId("XlmReserveSheet")).toBeVisible({
@@ -404,8 +362,28 @@ test("flagged destination surfaces blockaid malicious warning at review", async 
     );
     // Stub a swap path so the simulation succeeds and reaches the review
     // screen (where the transaction scan runs). Without this the swap dies at
-    // "No quote available" and never reaches the banner.
-    await stubSwapQuotes(context, { toAmount: "0.95" });
+    // "No path found for swap" and never reaches the banner.
+    await page.route("**/paths**", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: {
+            records: [
+              {
+                source_asset_type: "native",
+                source_asset_code: "XLM",
+                source_asset_issuer: "",
+                destination_asset_type: "credit_alphanum4",
+                destination_asset_code: "SCAM",
+                destination_asset_issuer:
+                  "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA",
+                destination_amount: "0.95",
+                path: [],
+              },
+            ],
+          },
+        },
+      }),
+    );
     // Stub scan-tx to return Malicious (stubScanTxMalicious matches "**/scan-tx**")
     await stubScanTxMalicious(page);
   };
@@ -424,7 +402,7 @@ test("flagged destination surfaces blockaid malicious warning at review", async 
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // Review screen: the unified transaction Blockaid banner must be visible
   // (tx scan takes precedence over the token verdict on the review).
@@ -434,9 +412,11 @@ test("flagged destination surfaces blockaid malicious warning at review", async 
 });
 
 // ---------------------------------------------------------------------------
-// 5. Search: Soroban contract address → the contract token's row
+// 5. Search: Soroban contract address → Soroban empty state
+//    Entering a contract address in the "Swap to" search should surface the
+//    Soroban-unsupported empty state copy.
 // ---------------------------------------------------------------------------
-test("search with a Soroban contract address lists the contract token", async ({
+test("search with Soroban contract address shows Soroban empty state", async ({
   page,
   extensionId,
   context,
@@ -444,14 +424,12 @@ test("search with a Soroban contract address lists the contract token", async ({
   test.slow();
 
   const stubOverrides = async () => {
-    // A pasted contract ID is looked up through token-details, not the
-    // asset search.
-    await page.route(
-      `**/token-details/${SOROBAN_CONTRACT_ADDRESS}**`,
-      (route) =>
-        route.fulfill({
-          json: { name: "TKN", symbol: "TKN", decimals: 18 },
-        }),
+    // Return empty results — the Soroban detection happens in the picker via
+    // hadSorobanMatches logic in SwapPickerSections based on the search term
+    // being a contract-shaped address; no search result records needed.
+    await context.unroute(ASSET_SEARCH_ROUTE);
+    await context.route(ASSET_SEARCH_ROUTE, (route) =>
+      route.fulfill(assetSearchResponse([])),
     );
     await context.route(TRENDING_ASSETS_ROUTE, (route) =>
       route.fulfill(assetSearchResponse([])),
@@ -465,12 +443,18 @@ test("search with a Soroban contract address lists the contract token", async ({
   await expect(page.getByTestId("swap-sell-card")).toBeVisible();
 
   await openSwapToPicker(page);
+  // Type a Soroban contract address — SwapPickerSections.hadSorobanMatches
+  // triggers when the search term looks like a contract ID (56-char Stellar G/C address)
   await page.getByTestId("swap-from-search").fill(SOROBAN_CONTRACT_ADDRESS);
 
-  await expect(page.getByTestId("SwapTokenRow-TKN")).toBeVisible({
+  // The Soroban empty state message (swap-picker-empty-soroban)
+  // Text: "Soroban contract tokens aren't supported for swaps yet."
+  await expect(page.getByTestId("swap-picker-empty-soroban")).toBeVisible({
     timeout: 15000,
   });
-  await expect(page.getByTestId("SwapTokenRow-TKN")).toContainText("CAZX…XSND");
+  await expect(
+    page.getByText(/Soroban contract tokens aren't supported/),
+  ).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------
@@ -577,8 +561,27 @@ test("flagged non-held destination stacks trustline and Blockaid banners", async
       route.fulfill(assetSearchResponse([])),
     );
     // Path so the simulation succeeds and reaches review.
-    await stubSwapQuotes(context, { toAmount: "0.95" });
-    await stubSwapTx(context, { addsTrustline: true });
+    await page.route("**/paths**", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: {
+            records: [
+              {
+                source_asset_type: "native",
+                source_asset_code: "XLM",
+                source_asset_issuer: "",
+                destination_asset_type: "credit_alphanum4",
+                destination_asset_code: "SCAM",
+                destination_asset_issuer:
+                  "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA",
+                destination_amount: "0.95",
+                path: [],
+              },
+            ],
+          },
+        },
+      }),
+    );
     // Flag the destination TOKEN malicious via the bulk-scan endpoint. The swap
     // reads data.results["CODE-ISSUER"], so the map MUST be keyed exactly by
     // "SCAM-<issuer>". The transaction scan stays safe, so the review's single
@@ -628,7 +631,7 @@ test("flagged non-held destination stacks trustline and Blockaid banners", async
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // Both banners must render together at review.
   await expect(page.getByTestId("review-tx-trustline-banner")).toBeVisible({
@@ -684,8 +687,26 @@ test("completes a swap to a new token and shows the success summary", async ({
       ),
     );
     // Path so the swap simulates and builds a prepared transaction to submit.
-    await stubSwapQuotes(context, { toAmount: "0.95" });
-    await stubSwapTx(context, { addsTrustline: true });
+    await page.route("**/paths**", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: {
+            records: [
+              {
+                source_asset_type: "native",
+                source_asset_code: "XLM",
+                source_asset_issuer: "",
+                destination_asset_type: "credit_alphanum4",
+                destination_asset_code: "AQUA",
+                destination_asset_issuer: AQUA_ISSUER,
+                destination_amount: "0.95",
+                path: [],
+              },
+            ],
+          },
+        },
+      }),
+    );
     // Token + transaction both scan clean, so the review shows the normal
     // Confirm button (no "Confirm anyway").
     await page.route("**/scan-asset-bulk**", (route) =>
@@ -728,7 +749,7 @@ test("completes a swap to a new token and shows the success summary", async ({
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   // Review renders with the trustline banner (AQUA not yet trusted).
   await expect(page.getByTestId("review-tx-trustline-banner")).toBeVisible({
@@ -875,8 +896,26 @@ test("recovers to the amount screen when the swap quote expires at submit", asyn
     await context.route(TRENDING_ASSETS_ROUTE, (route) =>
       route.fulfill(assetSearchResponse([])),
     );
-    await stubSwapQuotes(context, { toAmount: "0.95" });
-    await stubSwapTx(context, { addsTrustline: true });
+    await page.route("**/paths**", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: {
+            records: [
+              {
+                source_asset_type: "native",
+                source_asset_code: "XLM",
+                source_asset_issuer: "",
+                destination_asset_type: "credit_alphanum4",
+                destination_asset_code: "AQUA",
+                destination_asset_issuer: AQUA_ISSUER,
+                destination_amount: "0.95",
+                path: [],
+              },
+            ],
+          },
+        },
+      }),
+    );
     await stubScanTxSafe(page);
     await stubScanAssetSafe(page);
     // Submit fails with a quote-expiry op code → the flow recovers to review.
@@ -909,7 +948,7 @@ test("recovers to the amount screen when the swap quote expires at submit", asyn
     .getByTestId("swap-sell-card")
     .getByTestId("send-amount-amount-input")
     .fill("1");
-  await clickReviewSwap(page);
+  await page.getByTestId("swap-amount-btn-continue").click({ force: true });
 
   await expect(page.getByTestId("review-tx-trustline-banner")).toBeVisible({
     timeout: 30000,
@@ -923,10 +962,6 @@ test("recovers to the amount screen when the swap quote expires at submit", asyn
     page.getByText("Quote has expired, please try again to get a new quote"),
   ).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId("swap-sell-card")).toBeVisible();
-  // The expired quote's key is cleared, so the amount screen re-quotes.
-  await expect(page.getByTestId("swap-amount-btn-continue")).toBeEnabled({
-    timeout: 10000,
-  });
 });
 
 // ---------------------------------------------------------------------------
