@@ -327,7 +327,7 @@ try {
     /^\d+(?:\.\d+)?$/,
     "home balance has no token suffix",
   );
-  await wallet.getByText("Thruput tokens", { exact: true }).waitFor();
+  await wallet.getByText("Native tokens", { exact: true }).waitFor();
   await wallet.getByTestId("thruput-add-token").click();
   await wallet.getByLabel("Token contract address", { exact: true }).waitFor();
   assert.equal(await wallet.getByTestId("thruput-receive-qr").count(), 0);

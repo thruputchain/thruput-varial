@@ -11,7 +11,7 @@ import {
   ThruputActivityStatus,
   type ThruputActivityItem,
 } from "./activityItems";
-import { formatBalance, tokenBadge } from "./helpers";
+import { tokenAmount, tokenBadge, tokenLabel } from "./helpers";
 
 import "popup/components/accountHistory/HistoryItem/styles.scss";
 
@@ -20,15 +20,16 @@ export const describeActivityItem = (
   t: TFunction,
   item: ThruputActivityItem,
 ) => {
-  const title = item.token ? item.token.symbol : t("Transaction");
+  const title = item.token ? tokenLabel(t, item.token) : t("Transaction");
   const amount =
     item.token &&
     item.rawAmount !== undefined &&
     item.status !== ThruputActivityStatus.FAILED
-      ? `${item.kind === ThruputHistoryKind.RECEIVED ? "+" : "-"}${formatBalance(
+      ? `${item.kind === ThruputHistoryKind.RECEIVED ? "+" : "-"}${tokenAmount(
+          t,
+          item.token,
           item.rawAmount,
-          item.token.decimals,
-        )} ${item.token.symbol}`
+        )}`
       : null;
   if (item.status === ThruputActivityStatus.PENDING)
     return {

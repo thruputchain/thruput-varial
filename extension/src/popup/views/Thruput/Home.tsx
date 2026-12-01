@@ -203,7 +203,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
           {isUnfunded ? (
             <HomeEmptyState
               title={t("Fund your account")}
-              description={t("Get test HOG to get started")}
+              description={t("Get test tokens to get started")}
               data-testid="thruput-not-funded"
             >
               <Button

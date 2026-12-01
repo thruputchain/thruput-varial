@@ -197,7 +197,9 @@ describe("Thruput home", () => {
         screen.getByTestId("account-view-total-balance"),
       ).toHaveTextContent("12.5"),
     );
-    expect(screen.getByText("Thruput tokens")).toBeInTheDocument();
+    expect(screen.getByText("Native tokens")).toBeInTheDocument();
+    // The native token is never shown by its symbol.
+    expect(document.body).not.toHaveTextContent(/\bHOG\b/);
     expect(screen.getByText(userToken.symbol)).toBeInTheDocument();
     expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
   });
@@ -420,14 +422,17 @@ describe("Thruput home", () => {
     mount(`${ROUTES.thruput}/activity`);
     expect(await screen.findByText("December")).toBeInTheDocument();
     expect(screen.getByText("Received")).toBeInTheDocument();
-    expect(screen.getByText("+1000 HOG")).toBeInTheDocument();
+    expect(screen.getByText("Native tokens")).toBeInTheDocument();
+    expect(screen.getByText("+1000")).toBeInTheDocument();
     expect(screen.getByText("Dec 01")).toBeInTheDocument();
     expect(
       screen.getByText(/incoming transfers for tracked tokens/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("thruput-history-item"));
     const detail = await screen.findByTestId("ThruputActivityDetail");
-    expect(detail).toHaveTextContent("Received 1000 HOG");
+    expect(detail).toHaveTextContent("Received Native tokens");
+    expect(detail).toHaveTextContent("1000 Native tokens");
+    expect(document.body).not.toHaveTextContent(/\bHOG\b/);
     expect(detail).toHaveTextContent(
       addressToStrkey(addressFromBase58(recipient)).slice(0, 6),
     );
