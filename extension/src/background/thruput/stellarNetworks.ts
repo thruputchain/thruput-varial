@@ -20,13 +20,27 @@ export const MAINNET_NOT_SUPPORTED =
 export const isStellarMainnet = (network?: Partial<NetworkDetails>) =>
   network?.networkPassphrase === MAINNET_NETWORK_DETAILS.networkPassphrase;
 
+const builtInKey = (network: NetworkDetails) =>
+  `${network.networkName}\n${network.networkPassphrase}`;
+const BUILT_IN_KEYS = new Set(DEFAULT_NETWORKS.map(builtInKey));
+
 /**
- * The saved network list without Mainnet. A built-in test network is added
- * when the list has none with its name. A saved network is never dropped,
- * also when it uses a built-in name.
+ * The saved network list without Mainnet. A built-in test network appears
+ * once: Varial's experimental mode writes Futurenet over the first entry,
+ * which would repeat it. A built-in network is added when the list has none
+ * with its name. A custom network is never dropped, also when it uses a
+ * built-in name.
  */
 export const testNetworksOnly = (list: NetworkDetails[]) => {
-  const kept = list.filter((network) => !isStellarMainnet(network));
+  const seen = new Set<string>();
+  const kept = list.filter((network) => {
+    if (isStellarMainnet(network)) return false;
+    const key = builtInKey(network);
+    if (!BUILT_IN_KEYS.has(key)) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const missing = DEFAULT_NETWORKS.filter(
     (network) => !kept.some((item) => item.networkName === network.networkName),
   );

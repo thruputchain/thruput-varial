@@ -70,6 +70,27 @@ describe("Stellar test networks only", () => {
     ]);
   });
 
+  it("keeps one copy of each built-in network across experimental mode", async () => {
+    const { store, data } = memoryStore({
+      [NETWORKS_LIST_ID]: [TESTNET_NETWORK_DETAILS, FUTURENET_NETWORK_DETAILS],
+    });
+    for (let cycle = 0; cycle < 3; cycle++) {
+      // Varial replaces the first entry: Futurenet on enable, Mainnet on disable.
+      for (const first of [
+        FUTURENET_NETWORK_DETAILS,
+        MAINNET_NETWORK_DETAILS,
+      ]) {
+        const list = [...(await store.getItem(NETWORKS_LIST_ID))];
+        list.splice(0, 1, first);
+        await store.setItem(NETWORKS_LIST_ID, list);
+      }
+    }
+    expect(names(data[NETWORKS_LIST_ID] as NetworkDetails[])).toEqual([
+      TESTNET_NETWORK_DETAILS.networkName,
+      FUTURENET_NETWORK_DETAILS.networkName,
+    ]);
+  });
+
   it("keeps a custom network that uses a built-in name", async () => {
     const renamed = {
       ...custom,
