@@ -652,8 +652,9 @@ test("Loads collectibles data with successful metadata", async ({
   extensionId,
   context,
 }) => {
+  let requestRefresh = () => {};
   const stubOverrides = async () => {
-    await stubCollectibles(page, context, true);
+    requestRefresh = await stubCollectibles(page, context, true);
   };
   await loginToTestAccount({ page, extensionId, context, stubOverrides });
   await page.getByTestId("account-tab-collectibles").click();
@@ -749,6 +750,7 @@ test("Loads collectibles data with successful metadata", async ({
   ).toHaveText("Background");
 
   // refresh metadata and test for updated data
+  requestRefresh();
   await page.getByTestId("CollectibleDetail__header__right-button").click();
   await page.getByText("Refresh metadata").click();
 
