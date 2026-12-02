@@ -4,9 +4,10 @@ Thank you for your interest in Thruput Varial.
 
 ## Before you start
 
-- Read [FORK.md](../FORK.md). This repository is a fork of Varial. Keep Thruput
-  code in the Thruput folders, and change an upstream file only to connect
-  Thruput code to it.
+- This repository is a fork of Varial. Keep Thruput code in the Thruput folders,
+  and change an upstream file only to connect Thruput code to it.
+  [AGENTS.md](../AGENTS.md#thruput-varial-this-fork) lists the folders and the
+  rules.
 - A fix for Varial code that this fork did not change belongs upstream, in
   [stellar/freighter](https://github.com/stellar/freighter). We get it when we
   merge upstream.
@@ -30,12 +31,11 @@ Thank you for your interest in Thruput Varial.
 6. Put all text that users see through `t()`. The pre-commit hook updates the
    translation files. Add the Portuguese text for new keys.
 7. Maintainers squash pull requests when they merge them. Upstream sync pull
-   requests are the exception: merge them with a merge commit. See
-   [FORK.md](../FORK.md#sync-with-upstream).
+   requests are the exception: merge them with a merge commit.
 
 ## Security-sensitive code
 
-Read [Thruput mode: rules and threat model](../extension/specs/THRUPUT.md)
+Read the Thruput rules in [AGENTS.md](../AGENTS.md#thruput-varial-this-fork)
 before you change:
 
 - `extension/src/background/thruput/` (keys, approvals, submission)

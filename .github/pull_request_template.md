@@ -16,7 +16,7 @@
 
 ### Checklist
 
-- [ ] I have read [CONTRIBUTING.md](https://github.com/thruputchain/thruput-varial/blob/main/.github/CONTRIBUTING.md) and [FORK.md](https://github.com/thruputchain/thruput-varial/blob/main/FORK.md).
+- [ ] I have read [CONTRIBUTING.md](https://github.com/thruputchain/thruput-varial/blob/main/.github/CONTRIBUTING.md).
 - [ ] This PR has narrow scope and does not mix refactoring with feature changes.
 - [ ] This PR adds tests for the new functionality or fixes.
 - [ ] These changes have been tested in Chrome, with Thruput mode on and off.

@@ -17,7 +17,7 @@ in the advisory unless you ask us not to.
 ## Scope
 
 This policy covers the Thruput Varial extension and the code in this repository,
-including the Thruput mode code listed in [FORK.md](../FORK.md).
+including the Thruput mode code.
 
 - Report issues in Varial code that this fork did not change to the
   [Varial project](https://github.com/stellar/freighter/security) as well.
