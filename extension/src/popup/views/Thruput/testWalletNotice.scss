@@ -1,0 +1,20 @@
+@use "../../styles/utils.scss" as *;
+
+// A short warning under Varial's rebrand notice on the welcome screen.
+.ThruputTestWalletNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: pxToRem(6px);
+  max-width: pxToRem(320px);
+  margin: 0 auto;
+  color: var(--sds-clr-gray-11);
+  text-align: left;
+
+  svg {
+    flex-shrink: 0;
+    width: pxToRem(16px);
+    height: pxToRem(16px);
+    margin-top: pxToRem(2px);
+    color: var(--sds-clr-gray-09);
+  }
+}

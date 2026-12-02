@@ -172,9 +172,11 @@ Read the relevant file when working in that area:
 
 This repository is Thruput Varial: Varial with Thruput mode. The default branch
 is `main`, not `master`. With Thruput mode off, the wallet must work exactly
-like Varial. The full design, threat model and the list of upstream files that
-the fork changes are Linear documents attached to GH-642: "Thruput Varial
-design" and "Thruput Varial fork guide".
+like Varial on Stellar Testnet and Futurenet. Stellar Mainnet is not supported:
+users who want Mainnet use Varial. `background/thruput/stellarNetworks.ts` keeps
+Mainnet out of the saved network and network list. The full design, threat model
+and the list of upstream files that the fork changes are Linear documents
+attached to GH-642: "Thruput Varial design" and "Thruput Varial fork guide".
 
 ### Where Thruput code goes
 

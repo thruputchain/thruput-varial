@@ -14,7 +14,8 @@ Thruput Varial is the [Varial](https://varialwallet.com/) wallet extension with
 **Thruput mode**. Use one wallet for Stellar and for the
 [Thruput](https://www.thruput.network/) network.
 
-- **Thruput mode off:** the wallet works exactly like Varial on Stellar.
+- **Thruput mode off:** the wallet works like Varial on Stellar Testnet and
+  Futurenet. For Stellar Mainnet, use [Varial](https://varialwallet.com/).
 - **Thruput mode on:** the wallet shows your accounts on Thruput, with the same
   keys. Send and receive Thruput tokens, track tokens, see activity, and connect
   to Thruput apps.
@@ -23,8 +24,9 @@ This repository is a fork of
 [stellar/freighter](https://github.com/stellar/freighter), the source of Varial.
 We merge each Varial release.
 
-> **Preview software.** Thruput Varial runs on Thruput Futurenet, a test network
-> that can reset. Use it with test funds only. It is for Chrome only.
+> **Preview software.** Thruput Varial is for test networks only: Stellar
+> Testnet and Futurenet, and Thruput Futurenet, which can reset. Use a new
+> recovery phrase, not one that holds real funds. It is for Chrome only.
 
 ## Install
 

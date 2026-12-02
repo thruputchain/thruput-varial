@@ -1550,7 +1550,9 @@ export const stubCollectibles = async (
   context: BrowserContext,
   shouldFailRefreshMetadata?: boolean,
 ) => {
-  let tokenMetadataCount = 0;
+  // The test calls the returned function just before it refreshes metadata.
+  // A load count depended on how often Home reloaded before that.
+  let isRefreshRequested = false;
 
   await page.route("**/tokenMetadata/1", async (route) => {
     const json = {
@@ -1566,7 +1568,7 @@ export const stubCollectibles = async (
       ],
       external_url: "https://nftcalendar.io/token/1",
     };
-    if (tokenMetadataCount > 1 && shouldFailRefreshMetadata) {
+    if (isRefreshRequested && shouldFailRefreshMetadata) {
       json.name = "Stellar Frog 1 (updated)";
       json.description = "This is a test frog (updated)";
       json.image =
@@ -1578,7 +1580,6 @@ export const stubCollectibles = async (
         },
       ];
     }
-    tokenMetadataCount++;
     await route.fulfill({ json });
   });
   await page.route("**/tokenMetadata/2", async (route) => {
@@ -1737,6 +1738,10 @@ export const stubCollectibles = async (
     };
     await route.fulfill({ json });
   });
+
+  return () => {
+    isRefreshRequested = true;
+  };
 };
 
 export const stubCollectiblesUnsuccessfulMetadata = async (

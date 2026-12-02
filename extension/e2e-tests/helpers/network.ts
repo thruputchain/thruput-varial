@@ -1,4 +1,4 @@
-import { expect, Page } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
 
 export type NetworkName = "Mainnet" | "Testnet" | "Futurenet";
 
@@ -32,6 +32,8 @@ export const goToSettings = async (page: Page) => {
  * Network and back out again; callers still expect to end up on Home.
  */
 export const switchNetwork = async (page: Page, network: NetworkName) => {
+  // Thruput Varial supports Stellar Testnet and Futurenet only.
+  test.skip(network === "Mainnet", "Thruput Varial has no Stellar Mainnet");
   await goToSettings(page);
   await page.getByTestId("settings-network-link").click();
   await page

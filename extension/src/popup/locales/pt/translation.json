@@ -327,6 +327,7 @@
   "Finish": "Finalizar",
   "for": "para",
   "For additional safety Varial only works with websites that provide an SSL certificate by default.": "Para maior segurança, o Varial funciona apenas com sites que fornecem um certificado SSL por padrão.",
+  "For Stellar Testnet, Futurenet and Thruput only. Use a new recovery phrase, not one that holds real funds.": "Somente para Stellar Testnet, Futurenet e Thruput. Use uma nova frase de recuperação, não uma que guarde fundos reais.",
   "For that, you’ll need to import your current backup phrase into Varial (Varial supports one backup phrase imported at a time).": "Para isso, você precisará importar sua frase de backup atual para o Varial (o Varial suporta uma frase de backup importada por vez).",
   "For your own safety, please close this window when you are done.": "Para sua própria segurança, feche esta janela quando terminar.",
   "For your safety, Varial won’t merge accounts with signature set up so you can still control it.": "Para sua segurança, o Varial não mesclará contas com configuração de assinatura para que você ainda possa controlá-las.",
