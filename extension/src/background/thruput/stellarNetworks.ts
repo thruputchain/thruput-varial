@@ -20,14 +20,17 @@ export const MAINNET_NOT_SUPPORTED =
 export const isStellarMainnet = (network?: Partial<NetworkDetails>) =>
   network?.networkPassphrase === MAINNET_NETWORK_DETAILS.networkPassphrase;
 
-/** The saved network list without Mainnet, and with every built-in network. */
+/**
+ * The saved network list without Mainnet. A built-in test network is added
+ * when the list has none with its name. A saved network is never dropped,
+ * also when it uses a built-in name.
+ */
 export const testNetworksOnly = (list: NetworkDetails[]) => {
   const kept = list.filter((network) => !isStellarMainnet(network));
-  return [...DEFAULT_NETWORKS, ...kept].filter(
-    (network, index, all) =>
-      all.findIndex((item) => item.networkName === network.networkName) ===
-      index,
+  const missing = DEFAULT_NETWORKS.filter(
+    (network) => !kept.some((item) => item.networkName === network.networkName),
   );
+  return [...missing, ...kept];
 };
 
 const guardValue = (key: string, value: unknown) => {

@@ -70,6 +70,19 @@ describe("Stellar test networks only", () => {
     ]);
   });
 
+  it("keeps a custom network that uses a built-in name", async () => {
+    const renamed = {
+      ...custom,
+      networkName: TESTNET_NETWORK_DETAILS.networkName,
+    };
+    const { store, data } = memoryStore();
+    await store.setItem(NETWORKS_LIST_ID, [renamed]);
+    expect(data[NETWORKS_LIST_ID]).toEqual([
+      FUTURENET_NETWORK_DETAILS,
+      renamed,
+    ]);
+  });
+
   it("leaves other keys and other networks alone", async () => {
     const { store } = memoryStore({ [NETWORK_ID]: custom, other: "value" });
     expect(await store.getItem(NETWORK_ID)).toEqual(custom);

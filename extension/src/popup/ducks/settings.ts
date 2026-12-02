@@ -294,11 +294,21 @@ export const editCustomNetwork = createAsyncThunk<
   async ({ networkDetails, networkIndex }, { getState, rejectWithValue }) => {
     const activePublicKey = publicKeySelector(getState());
 
-    const res = await editCustomNetworkService({
-      activePublicKey,
-      networkDetails,
-      networkIndex,
-    });
+    // The service throws the background's error, for example a refused
+    // Mainnet passphrase. The form shows it, as for adding a network.
+    let res;
+    try {
+      res = await editCustomNetworkService({
+        activePublicKey,
+        networkDetails,
+        networkIndex,
+      });
+    } catch (e) {
+      return rejectWithValue({
+        errorMessage:
+          e instanceof Error ? e.message : "Unable to edit custom network",
+      });
+    }
 
     if (res.error) {
       return rejectWithValue({
@@ -545,6 +555,14 @@ const settingsSlice = createSlice({
         };
       },
     );
+    builder.addCase(editCustomNetwork.rejected, (state, action) => {
+      const { errorMessage } = action.payload || { errorMessage: "" };
+
+      return {
+        ...state,
+        error: errorMessage,
+      };
+    });
     builder.addCase(addCustomNetwork.rejected, (state, action) => {
       const { errorMessage } = action.payload || { errorMessage: "" };
 
