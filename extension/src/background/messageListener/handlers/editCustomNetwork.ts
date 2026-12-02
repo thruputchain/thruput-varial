@@ -2,6 +2,10 @@ import { EditCustomNetworkMessage } from "@shared/api/types/message-request";
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { getSavedNetworks } from "background/helpers/account";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
+import {
+  isStellarMainnet,
+  MAINNET_NOT_SUPPORTED,
+} from "background/thruput/stellarNetworks";
 import { NETWORK_ID, NETWORKS_LIST_ID } from "constants/localStorageTypes";
 
 export const editCustomNetwork = async ({
@@ -12,6 +16,8 @@ export const editCustomNetwork = async ({
   localStore: DataStorageAccess;
 }) => {
   const { networkDetails, networkIndex } = request;
+  // Thruput Varial: no Stellar Mainnet, also as a custom network.
+  if (isStellarMainnet(networkDetails)) return { error: MAINNET_NOT_SUPPORTED };
 
   const savedNetworks = await getSavedNetworks({ localStore });
   const activeNetworkDetails =

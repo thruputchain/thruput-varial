@@ -1,5 +1,7 @@
 import browser from "webextension-polyfill";
 
+import { withTestNetworksOnly } from "background/thruput/stellarNetworks";
+
 export interface SetItemParams {
   [key: string]: any;
 }
@@ -49,9 +51,9 @@ export interface DataStorageAccess {
 
 export const dataStorageAccess = (
   storageApi: StorageOption = browserLocalStorage,
-) => {
+): DataStorageAccess => {
   const store = dataStorage(storageApi);
-  return {
+  const access = {
     getItem: store.getItem,
     setItem: async (keyId: string, value: any) => {
       await store.setItem({ [keyId]: value });
@@ -60,4 +62,8 @@ export const dataStorageAccess = (
     remove: store.remove,
     getAllKeys: store.getAllKeys,
   };
+  // Thruput Varial: the saved Stellar network is never Mainnet.
+  return storageApi === browserLocalStorage
+    ? withTestNetworksOnly(access)
+    : access;
 };

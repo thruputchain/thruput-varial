@@ -7,6 +7,7 @@ import { ROUTES } from "popup/constants/routes";
 import { navigateTo } from "popup/helpers/navigate";
 import { View } from "popup/basics/layout/View";
 import { RebrandNotice } from "popup/components/RebrandNotice";
+import { TestWalletNotice } from "popup/views/Thruput/TestWalletNotice";
 
 import LogoWelcome from "popup/assets/logo-varial.svg?react";
 
@@ -36,6 +37,7 @@ export const Welcome = () => {
                 </Display>
               </div>
               <RebrandNotice size="md" />
+              <TestWalletNotice />
             </div>
           </div>
           <div className="Welcome__buttons">

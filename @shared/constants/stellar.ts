@@ -65,9 +65,11 @@ export const FUTURENET_NETWORK_DETAILS: NetworkDetails = {
   friendbotUrl: FRIENDBOT_URLS.FUTURENET,
 };
 
+// Thruput Varial supports Stellar Testnet and Futurenet only. See
+// background/thruput/stellarNetworks.ts.
 export const DEFAULT_NETWORKS: Array<NetworkDetails> = [
-  MAINNET_NETWORK_DETAILS,
   TESTNET_NETWORK_DETAILS,
+  FUTURENET_NETWORK_DETAILS,
 ];
 
 // Default swap destination ("You receive") per network. Only networks listed

@@ -1,6 +1,11 @@
 import browser from "webextension-polyfill";
 
 import {
+  browserLocalStorage,
+  dataStorageAccess,
+} from "background/helpers/dataStorageAccess";
+
+import {
   cancel,
   forgetTab,
   invalidate,
@@ -8,9 +13,14 @@ import {
   PERMISSIONS_KEY,
   publish,
 } from "./session";
+import { migrateToTestNetworks } from "./stellarNetworks";
 
 /** Starts the Thruput listeners. Call once when the service worker starts. */
 export const initThruputLifecycle = () => {
+  void migrateToTestNetworks(dataStorageAccess(browserLocalStorage)).catch(
+    () => {},
+  );
+
   browser.windows.onRemoved.addListener((windowId) => {
     for (const item of pending.values())
       if (item.window === windowId) cancel(item);
