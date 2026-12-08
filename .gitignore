@@ -11,6 +11,7 @@ node_modules
 
 # production
 */**/build
+extension/build-firefox
 */**/build.zip
 */**/.docusaurus
 

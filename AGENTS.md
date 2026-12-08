@@ -231,3 +231,9 @@ Reuse Varial components and styles. Do not change them for Thruput.
   `yarn test:e2e:thruput --futurenet` runs it on Futurenet.
 - Development builds have a built-in Localnet at `THRUPUT_LOCAL_RPC_URL`, else
   `http://127.0.0.1:9545`.
+- `yarn build:firefox` makes the Firefox build in `extension/build-firefox` from
+  `extension/build`. Only the manifest is different. `yarn lint:firefox` checks
+  it. Firefox 153 is the minimum, because the Thruput provider checks
+  `documentId`.
+- A `v*` tag releases a Chrome zip and a Firefox `.xpi`, which AMO signs as an
+  unlisted add-on. The AMO keys are secrets of the `release` environment.
