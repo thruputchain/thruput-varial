@@ -5529,6 +5529,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@scure/base@npm:2.4.0":
+  version: 2.4.0
+  resolution: "@scure/base@npm:2.4.0"
+  checksum: 10c0/985a4bdcafa4289e0cb8b6d53453347308d5ff6ffcbe84d8fac102374fb419b52db565e98fa3931b79a4be1cc3218583065bbca27dfaabca687aac0f3db3639d
+  languageName: node
+  linkType: hard
+
 "@sec-ant/readable-stream@npm:^0.4.1":
   version: 0.4.1
   resolution: "@sec-ant/readable-stream@npm:0.4.1"
@@ -6443,46 +6450,46 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@thruputchain/client@npm:0.30.0":
-  version: 0.30.0
-  resolution: "@thruputchain/client@npm:0.30.0"
+"@thruputchain/client@npm:0.32.0":
+  version: 0.32.0
+  resolution: "@thruputchain/client@npm:0.32.0"
   dependencies:
     "@noble/ed25519": "npm:^3.1.0"
     "@noble/hashes": "npm:^2.2.0"
     "@noble/post-quantum": "npm:^0.7.1"
-    "@scure/base": "npm:2.0.0"
-    "@thruputchain/contract-spec": "npm:0.21.0"
-    "@thruputchain/protocol": "npm:0.21.0"
-    "@thruputchain/xdr": "npm:0.21.0"
-  checksum: 10c0/e36af6d0b05f052283dbd4a8248983a459a8d0b84288681197efd3129d995844b6dddeb01fe33525d82a9b422c433c6f09fdd4b266551f64a492c2d96a39f2e4
+    "@scure/base": "npm:2.4.0"
+    "@thruputchain/contract-spec": "npm:0.22.0"
+    "@thruputchain/protocol": "npm:0.22.0"
+    "@thruputchain/xdr": "npm:0.22.0"
+  checksum: 10c0/9fa1e9d334497e6fcd7820db6c1c26252ef02fe7f4bcf61fe9a7b6bc59e50626481772187c5daa4a610247c0c8c1c8992691e43a8f86cc8343f17c80d3e953ad
   languageName: node
   linkType: hard
 
-"@thruputchain/contract-spec@npm:0.21.0":
-  version: 0.21.0
-  resolution: "@thruputchain/contract-spec@npm:0.21.0"
+"@thruputchain/contract-spec@npm:0.22.0":
+  version: 0.22.0
+  resolution: "@thruputchain/contract-spec@npm:0.22.0"
   dependencies:
-    "@thruputchain/protocol": "npm:0.21.0"
-    "@thruputchain/xdr": "npm:0.21.0"
-  checksum: 10c0/28dcfe548921b4f33166512f340f667a599da713d7684dfdcaf7356e25d5bc098d9b22a081bd6b15562bd0c54c85e1d11478001cb732b97f0100f48a415b3fb3
+    "@thruputchain/protocol": "npm:0.22.0"
+    "@thruputchain/xdr": "npm:0.22.0"
+  checksum: 10c0/1b1337f861b17d4a201862677dc053c29a9643c9fa4d61a8927aa7b5c937037673312a96be503dfab22c30a90aa6ffb58a0424106e4e46483d3a78c0b699d2c2
   languageName: node
   linkType: hard
 
-"@thruputchain/protocol@npm:0.21.0":
-  version: 0.21.0
-  resolution: "@thruputchain/protocol@npm:0.21.0"
+"@thruputchain/protocol@npm:0.22.0":
+  version: 0.22.0
+  resolution: "@thruputchain/protocol@npm:0.22.0"
   dependencies:
     "@noble/hashes": "npm:2.2.0"
     "@scure/base": "npm:2.0.0"
-    "@thruputchain/xdr": "npm:0.21.0"
-  checksum: 10c0/b2feea659a7a1216c0b9b547bd6acd97fa44004da091b7dea842dbc8a543fe4160e9f26deeb2e3c73a092f8b09048085a9babba967c6207005b09801bf7188ca
+    "@thruputchain/xdr": "npm:0.22.0"
+  checksum: 10c0/5f5e52899aa7e775b29aaef833b87b214a7ac3699d35c16fce44bcf4bb9efe730b3849fb98ba523d834d74016d65b953890383df3f7f6a076513feecba906ded
   languageName: node
   linkType: hard
 
-"@thruputchain/xdr@npm:0.21.0":
-  version: 0.21.0
-  resolution: "@thruputchain/xdr@npm:0.21.0"
-  checksum: 10c0/5ec089735f39b130e9b9554f9d446183a50025a1a97edb7df4903fcc913893a2bfd7c84ba9cf45c15efd0bfb322734a496cef6dde6322adc566636dcda82d381
+"@thruputchain/xdr@npm:0.22.0":
+  version: 0.22.0
+  resolution: "@thruputchain/xdr@npm:0.22.0"
+  checksum: 10c0/2917838d47c13538a3727dd201a861735fd5cd72e46d68714cd5345d1f9fbced23cda304fed5f36630ba4f1d19cbde84d863926ecba727ce8a0ac71e39cd2df5
   languageName: node
   linkType: hard
 
@@ -12416,8 +12423,8 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.3.1"
     "@testing-library/react": "npm:16.3.2"
     "@testing-library/user-event": "npm:14.6.1"
-    "@thruputchain/client": "npm:0.30.0"
-    "@thruputchain/protocol": "npm:0.21.0"
+    "@thruputchain/client": "npm:0.32.0"
+    "@thruputchain/protocol": "npm:0.22.0"
     "@types/chrome": "npm:0.1.43"
     "@types/js-yaml": "npm:4.0.9"
     "@types/jsdom": "npm:21.1.7"
