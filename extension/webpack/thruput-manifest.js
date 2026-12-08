@@ -56,6 +56,44 @@ const applyThruputManifest = (manifest, env) => {
   };
 };
 
+// The Firefox add-on ID. AMO links every signed version to it, so it must
+// never change.
+const FIREFOX_ADDON_ID = "thruput-varial@thruput.network";
+
+/**
+ * The Firefox manifest for the same build. Firefox runs the background as a
+ * script, not a service worker, and needs version 153 for `documentId`,
+ * which the Thruput provider checks.
+ *
+ * AMO counts any data that leaves the browser. Stellar mode sends
+ * transactions to Varial's backend, and the address of a connected site to
+ * its Blockaid scan.
+ */
+const toFirefoxManifest = (manifest) => {
+  const {
+    background: { service_worker: script, ...background },
+    minimum_chrome_version: _chromeVersion,
+    version_name: _versionName,
+    side_panel: _sidePanel,
+    permissions,
+    ...rest
+  } = manifest;
+  return {
+    ...rest,
+    background: { ...background, scripts: [script] },
+    permissions: permissions.filter((name) => name !== "sidePanel"),
+    browser_specific_settings: {
+      gecko: {
+        id: FIREFOX_ADDON_ID,
+        strict_min_version: "153.0",
+        data_collection_permissions: {
+          required: ["financialAndPaymentInfo", "browsingActivity"],
+        },
+      },
+    },
+  };
+};
+
 const transformManifest = (env) => (content) =>
   JSON.stringify(
     applyThruputManifest(JSON.parse(content.toString()), env),
@@ -65,6 +103,8 @@ const transformManifest = (env) => (content) =>
 
 module.exports = {
   applyThruputManifest,
+  FIREFOX_ADDON_ID,
   isDevelopmentBuild,
+  toFirefoxManifest,
   transformManifest,
 };

@@ -12,17 +12,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds with read-only access. No job that runs npm code can write to the
-  # repository.
+  # Builds with read-only access and no secrets. No job that runs npm code
+  # can write to the repository.
   build:
-    name: Build the Chrome package
+    name: Build the Chrome and Firefox packages
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       INDEXER_URL: ${{ vars.INDEXER_URL }}
       INDEXER_V2_URL: ${{ vars.INDEXER_V2_URL }}
-    outputs:
-      archive: ${{ steps.package.outputs.archive }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
@@ -65,32 +63,120 @@ jobs:
       - run: yarn test:ci --maxWorkers=2
       - run: yarn build:extension:production
       - name: Package the extension
-        id: package
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # Chrome compares .version, so it must match the tag.
+          # Chrome and Firefox compare .version, so it must match the tag.
           jq --arg name "$TAG" --arg version "${TAG#v}" \
             '.version = $version | .version_name = $name' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
-          archive="thruput-varial-${TAG}-chrome.zip"
-          (cd extension/build && zip -qr "${GITHUB_WORKSPACE}/${archive}" .)
-          sha256sum "$archive" > "${archive}.sha256"
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          yarn build:firefox
+          yarn lint:firefox
+          mkdir unsigned
+          (cd extension/build && zip -qr "${GITHUB_WORKSPACE}/unsigned/thruput-varial-${TAG}-chrome.zip" .)
+          (cd extension/build-firefox && zip -qr "${GITHUB_WORKSPACE}/unsigned/firefox.zip" .)
+          # Mozilla reviews the minified add-on against these sources.
+          cat > "${RUNNER_TEMP}/BUILD-FIREFOX.md" <<EOF
+          # Build the Firefox add-on
+
+          Use Node.js from \`.nvmrc\` and Yarn from \`package.json\` (\`corepack enable\`).
+
+          \`\`\`sh
+          export INDEXER_URL=${INDEXER_URL}
+          export INDEXER_V2_URL=${INDEXER_V2_URL}
+          yarn install --immutable
+          yarn build:freighter-api
+          yarn build:extension:production
+          yarn build:firefox
+          \`\`\`
+
+          The add-on is in \`extension/build-firefox\`. The release sets
+          \`version\` in \`manifest.json\` to ${TAG#v}, from the tag ${TAG}.
+          EOF
+          git archive --format=zip --prefix="thruput-varial-${TAG}/" \
+            --add-file="${RUNNER_TEMP}/BUILD-FIREFOX.md" \
+            -o "unsigned/thruput-varial-${TAG}-sources.zip" HEAD
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: unsigned
+          path: unsigned/
+          if-no-files-found: error
+
+  # Signs the Firefox add-on. Only this job has the AMO keys: they are
+  # secrets of the release environment, which only v* tags can use. The job
+  # runs web-ext from the lockfile, and no project code.
+  sign:
+    name: Sign the Firefox add-on
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    steps:
+      # Before the install, so that a release without keys fails at once.
+      - name: Check the AMO keys
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::error::Set AMO_JWT_ISSUER and AMO_JWT_SECRET as secrets of the release environment."
+            exit 1
+          fi
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --immutable
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      # Unlisted: Mozilla signs the add-on for download, with no listing on
+      # Firefox Add-ons. The keys go in web-ext's own variables, not on the
+      # command line, and no config file can change where web-ext sends them.
+      - name: Sign
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          unsigned="${RUNNER_TEMP}/unsigned"
+          unzip -q "${unsigned}/firefox.zip" -d "${RUNNER_TEMP}/firefox"
+          yarn web-ext sign \
+            --no-config-discovery \
+            --channel unlisted \
+            --source-dir "${RUNNER_TEMP}/firefox" \
+            --upload-source-code "${unsigned}/thruput-varial-${TAG}-sources.zip" \
+            --artifacts-dir "${RUNNER_TEMP}/signed" \
+            --approval-timeout 1800000
+          signed=("${RUNNER_TEMP}"/signed/*.xpi)
+          if [ "${#signed[@]}" -ne 1 ] || [ ! -f "${signed[0]}" ]; then
+            echo "::error::Expected one signed .xpi, found: ${signed[*]}"
+            exit 1
+          fi
+          mkdir release
+          cp "${signed[0]}" "release/thruput-varial-${TAG}-firefox.xpi"
+          cp "${unsigned}/thruput-varial-${TAG}-chrome.zip" \
+            "${unsigned}/thruput-varial-${TAG}-sources.zip" release/
+          (cd release && sha256sum -- * > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: release
-          path: |
-            ${{ steps.package.outputs.archive }}
-            ${{ steps.package.outputs.archive }}.sha256
+          path: release/
           if-no-files-found: error
 
-  # Publishes with write access. It runs no project code.
+  # Publishes with write access. It runs no project code and never sees the
+  # AMO keys.
   publish:
     name: Publish the GitHub release
-    needs: build
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,14 +185,26 @@ jobs:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: release
+          path: release
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          ARCHIVE: ${{ needs.build.outputs.archive }}
         run: |
-          gh release create "$TAG" "$ARCHIVE" "${ARCHIVE}.sha256" \
+          set -euo pipefail
+          cat > notes.md <<EOF
+          ## Install
+
+          **Firefox 153 or later:** download \`thruput-varial-${TAG}-firefox.xpi\` and open it in Firefox, then click **Add**. Mozilla signed it. Firefox does not update it: to upgrade, install the next release the same way.
+
+          **Chrome:** extract \`thruput-varial-${TAG}-chrome.zip\` to a folder that you keep. Open \`chrome://extensions\`, turn on **Developer mode**, click **Load unpacked** and select the folder. To upgrade, replace the files in the same folder and click **Reload**. If you load a different folder, Chrome makes a new extension with an empty wallet.
+
+          \`SHA256SUMS.txt\` has the checksum of each file.
+
+          EOF
+          gh release create "$TAG" release/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "$TAG" \
+            --notes-file notes.md \
             --generate-notes \
             --verify-tag
