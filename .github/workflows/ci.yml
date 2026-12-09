@@ -109,7 +109,9 @@ jobs:
           yarn workspace extension exec playwright install --with-deps chromium
       - run: yarn build:freighter-api
       - run: yarn build:extension
-      - run: yarn test:e2e
+      # Varial's config allows 15 seconds per test. Slow macOS runners can
+      # take twice as long, so CI allows 30 seconds.
+      - run: yarn test:e2e --timeout=30000
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: ${{ !cancelled() }}
         with:
