@@ -1,0 +1,76 @@
+name: Linux screenshots
+
+# Makes the Linux screenshots that the Stellar e2e suite compares against.
+# Varial commits macOS screenshots only. Run this after an upstream sync adds
+# or changes a screenshot test, then commit the files from the artifact.
+# It runs on the same runner as CI, because font rendering differs between
+# machines.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description:
+          '"missing" writes only screenshots that have no Linux file. "all"
+          writes every screenshot again.'
+        type: choice
+        options:
+          - missing
+          - all
+        default: missing
+
+permissions:
+  contents: read
+
+env:
+  INDEXER_URL: ${{ vars.INDEXER_URL || 'http://indexer.invalid' }}
+  INDEXER_V2_URL: ${{ vars.INDEXER_V2_URL || 'http://indexer.invalid' }}
+
+jobs:
+  screenshots:
+    name: Make Linux screenshots (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --immutable
+      - run: yarn allow-scripts
+      - run:
+          yarn workspace extension exec playwright install --with-deps chromium
+      - run: yarn build:freighter-api
+      - run: yarn build:extension
+      # A test can fail for another reason, so the run continues and uploads
+      # what it made. Check the log before you commit the files.
+      - env:
+          MODE: ${{ inputs.mode }}
+        run:
+          yarn test:e2e --timeout=30000 --workers=2 --shard=${{ matrix.shard
+          }}/4 --update-snapshots="$MODE" --retries=2 --max-failures=0
+        continue-on-error: true
+      - name: Collect the changed screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          git status --porcelain --untracked-files=all -- extension/e2e-tests |
+            cut -c4- | { grep -- '-linux.png$' || true; } |
+            while read -r file; do
+              mkdir -p "screenshots/$(dirname "$file")"
+              cp "$file" "screenshots/$file"
+            done
+          echo "Changed screenshots: $(find screenshots -type f | wc -l)"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: linux-screenshots-${{ matrix.shard }}
+          path: screenshots/
+          if-no-files-found: warn
+          retention-days: 7
