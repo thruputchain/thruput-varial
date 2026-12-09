@@ -231,6 +231,11 @@ Reuse Varial components and styles. Do not change them for Thruput.
   `yarn test:e2e:thruput --futurenet` runs it on Futurenet.
 - Development builds have a built-in Localnet at `THRUPUT_LOCAL_RPC_URL`, else
   `http://127.0.0.1:9545`.
+- CI runs the Stellar e2e suite on Linux, in 4 parallel jobs with 2 workers
+  each, because the standard macOS runner is too slow for it. Next to Varial's
+  macOS screenshots (`*-darwin.png`), the fork keeps Linux screenshots
+  (`*-linux.png`). When an upstream sync adds or changes a screenshot test, run
+  the "Linux screenshots" workflow, check the new files, and commit them.
 - Thruput Varial has its own version, in `extension/src/thruput/version.json`.
   The manifest and the Settings screen show it with the Varial release, for
   example `0.1.0 (Varial 5.53.1)`. To release, change the version on `main`,

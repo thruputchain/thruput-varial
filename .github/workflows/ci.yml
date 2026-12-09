@@ -72,9 +72,16 @@ jobs:
           EOF
 
   e2e:
-    name: Stellar e2e
-    # Upstream commits macOS screenshots only, so the suite runs on macOS.
-    runs-on: macos-latest
+    name: Stellar e2e (${{ matrix.shard }}/4)
+    # Varial runs this suite on a large macOS runner, which this repository
+    # does not have. Each test imports a wallet, which needs a lot of CPU, so
+    # the suite runs in 4 parallel Linux jobs with 2 workers each, one for
+    # each CPU. It compares this fork's Linux screenshots.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
@@ -91,13 +98,15 @@ jobs:
           yarn workspace extension exec playwright install --with-deps chromium
       - run: yarn build:freighter-api
       - run: yarn build:extension
-      # Varial's config allows 15 seconds per test. Slow macOS runners can
-      # take twice as long, so CI allows 30 seconds.
-      - run: yarn test:e2e --timeout=30000
+      # Varial's config allows 15 seconds per test. CI allows 30 seconds, so
+      # a busy runner does not fail tests at random.
+      - run:
+          yarn test:e2e --timeout=30000 --workers=2 --shard=${{ matrix.shard
+          }}/4
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: extension/test-results/
           retention-days: 5
 
