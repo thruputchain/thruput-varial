@@ -95,8 +95,20 @@ jobs:
           TAG: ${{ github.ref_name }}
           ARCHIVE: ${{ needs.build.outputs.archive }}
         run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          ## Install
+
+          Extract \`${ARCHIVE}\` to a folder that you keep. Open \`chrome://extensions\`, turn on **Developer mode**, click **Load unpacked** and select the folder.
+
+          To upgrade, replace the files in the same folder, then click **Reload** on the extension. If you load a different folder, Chrome makes a new extension with an empty wallet. Keep your recovery phrase.
+
+          \`${ARCHIVE}.sha256\` has the checksum of the zip.
+
+          EOF
           gh release create "$TAG" "$ARCHIVE" "${ARCHIVE}.sha256" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$TAG" \
+            --notes-file notes.md \
             --generate-notes \
             --verify-tag
