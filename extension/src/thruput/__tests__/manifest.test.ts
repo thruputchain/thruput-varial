@@ -5,6 +5,7 @@ const {
   transformManifest,
 } = require("../../../webpack/thruput-manifest");
 const upstream = require("../../../public/static/manifest/v3.json");
+const { version } = require("../version.json");
 
 describe("Thruput manifest override", () => {
   it("adds the Thruput provider before the upstream content script", () => {
@@ -63,11 +64,19 @@ describe("Thruput manifest override", () => {
     ).toEqual(["https://rpc.thruput.network/*"]);
   });
 
-  it("keeps upstream fields such as the version", () => {
+  it("uses Thruput Varial's version, and names the Varial release", () => {
+    const manifest = applyThruputManifest(upstream, {});
+    expect(manifest.version).toBe(version);
+    expect(manifest.version_name).toBe(
+      `${version} (Varial ${upstream.version})`,
+    );
+  });
+
+  it("keeps upstream fields such as the description", () => {
     const output = JSON.parse(
       transformManifest({})(Buffer.from(JSON.stringify(upstream))),
     );
-    expect(output.version).toBe(upstream.version);
+    expect(output.description).toBe(upstream.description);
     expect(output.background.service_worker).toBe(
       upstream.background.service_worker,
     );

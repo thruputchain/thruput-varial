@@ -2,6 +2,11 @@
 // `public/static/manifest/v3.json` stays the same as upstream and does not
 // cause merge conflicts.
 
+// Thruput Varial has its own version. A release tag must match it.
+const {
+  version: THRUPUT_VARIAL_VERSION,
+} = require("../src/thruput/version.json");
+
 const isDevelopmentBuild = (env) =>
   !env.PRODUCTION && (env.BUILD_TYPE || "development") === "development";
 
@@ -41,6 +46,9 @@ const applyThruputManifest = (manifest, env) => {
 
   return {
     ...rest,
+    // Upstream's version is the Varial release that this build is based on.
+    version: THRUPUT_VARIAL_VERSION,
+    version_name: `${THRUPUT_VARIAL_VERSION} (Varial ${rest.version})`,
     // Chrome uses the service worker. Chrome 120 refuses an MV3 manifest that
     // also lists background scripts, which only Firefox uses.
     background,

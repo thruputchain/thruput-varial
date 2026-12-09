@@ -22,7 +22,7 @@ import IconFeedback from "popup/assets/icon-settings-feedback.svg?react";
 import IconAbout from "popup/assets/icon-settings-about.svg?react";
 import IconLogout from "popup/assets/icon-settings-logout.svg?react";
 
-import packageJson from "../../../../package.json";
+import { THRUPUT_VARIAL_VERSION_NAME } from "thruput/versionName";
 
 import "./styles.scss";
 
@@ -198,7 +198,7 @@ export const Settings = () => {
         <div className="Settings__version">
           <Icon.GitCommit />
           <span>
-            {t("Version")} {packageJson.version}
+            {t("Version")} {THRUPUT_VARIAL_VERSION_NAME}
           </span>
         </div>
       </View.Content>
