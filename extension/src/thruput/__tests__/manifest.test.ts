@@ -1,7 +1,5 @@
 const {
   applyThruputManifest,
-  FIREFOX_ADDON_ID,
-  toFirefoxManifest,
   transformManifest,
 } = require("../../../webpack/thruput-manifest");
 const upstream = require("../../../public/static/manifest/v3.json");
@@ -45,7 +43,7 @@ describe("Thruput manifest override", () => {
     });
   });
 
-  it("removes Varial's Firefox identity from the Chrome manifest", () => {
+  it("removes the upstream Firefox identity because the build is Chrome only", () => {
     expect(
       applyThruputManifest(upstream, {}).browser_specific_settings,
     ).toBeUndefined();
@@ -80,51 +78,5 @@ describe("Thruput manifest override", () => {
     expect(output.background.service_worker).toBe(
       upstream.background.service_worker,
     );
-  });
-});
-
-describe("Firefox manifest", () => {
-  const chrome = applyThruputManifest(upstream, { PRODUCTION: true });
-  const firefox = toFirefoxManifest(chrome);
-
-  it("runs the same background file as a script", () => {
-    expect(firefox.background).toEqual({
-      scripts: [chrome.background.service_worker],
-    });
-  });
-
-  it("uses this fork's add-on ID, not Varial's", () => {
-    expect(firefox.browser_specific_settings.gecko.id).toBe(FIREFOX_ADDON_ID);
-    expect(FIREFOX_ADDON_ID).not.toBe(
-      upstream.browser_specific_settings.gecko.id,
-    );
-  });
-
-  it("needs Firefox 153, which has documentId", () => {
-    expect(firefox.browser_specific_settings.gecko.strict_min_version).toBe(
-      "153.0",
-    );
-  });
-
-  it("declares the data that Stellar mode sends", () => {
-    expect(
-      firefox.browser_specific_settings.gecko.data_collection_permissions,
-    ).toEqual({ required: ["financialAndPaymentInfo", "browsingActivity"] });
-  });
-
-  it("removes the Chrome-only keys and keeps the rest", () => {
-    expect(firefox.minimum_chrome_version).toBeUndefined();
-    expect(firefox.version_name).toBeUndefined();
-    expect(firefox.side_panel).toBeUndefined();
-    expect(firefox.permissions).toEqual(
-      chrome.permissions.filter((name: string) => name !== "sidePanel"),
-    );
-    expect(firefox.content_scripts).toEqual(chrome.content_scripts);
-    expect(firefox.host_permissions).toEqual(chrome.host_permissions);
-    expect(firefox.optional_host_permissions).toEqual(
-      chrome.optional_host_permissions,
-    );
-    expect(firefox.sidebar_action).toEqual(chrome.sidebar_action);
-    expect(firefox.version).toBe(chrome.version);
   });
 });

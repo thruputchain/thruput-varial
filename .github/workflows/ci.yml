@@ -52,19 +52,10 @@ jobs:
             '.name = "Thruput Varial Dev" | .version_name = $version' \
             extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
           mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
-      # The Firefox build has the same files, with a Firefox manifest.
-      - run: yarn build:firefox
-      - run: yarn lint:firefox
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: thruput-varial-dev-${{ env.COMMIT_SHORT }}
           path: extension/build/
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: thruput-varial-dev-${{ env.COMMIT_SHORT }}-firefox
-          path: extension/build-firefox/
           if-no-files-found: error
           retention-days: 14
       - name: Write install steps to the summary
@@ -75,18 +66,9 @@ jobs:
           This is a development build, for testing only. It has looser
           security settings than a release. Do not use it with real funds.
 
-          **Chrome:**
-
           1. Download the `thruput-varial-dev-*` artifact and extract it.
           2. Open `chrome://extensions` and turn on **Developer mode**.
           3. Click **Load unpacked** and select the folder that contains `manifest.json`.
-
-          **Firefox 153 or later:**
-
-          1. Download the `thruput-varial-dev-*-firefox` artifact and extract it.
-          2. Open `about:debugging#/runtime/this-firefox`.
-          3. Click **Load Temporary Add-on** and select `manifest.json`.
-             Firefox removes a temporary add-on when it closes.
           EOF
 
   e2e:

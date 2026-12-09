@@ -231,13 +231,9 @@ Reuse Varial components and styles. Do not change them for Thruput.
   `yarn test:e2e:thruput --futurenet` runs it on Futurenet.
 - Development builds have a built-in Localnet at `THRUPUT_LOCAL_RPC_URL`, else
   `http://127.0.0.1:9545`.
-- `yarn build:firefox` makes the Firefox build in `extension/build-firefox` from
-  `extension/build`. Only the manifest is different. `yarn lint:firefox` checks
-  it. Firefox 153 is the minimum, because the Thruput provider checks
-  `documentId`.
 - Thruput Varial has its own version, in `extension/src/thruput/version.json`.
   The manifest and the Settings screen show it with the Varial release, for
   example `0.1.0 (Varial 5.53.1)`. To release, change the version on `main`,
-  then push the tag `v<version>`.
-- A `v*` tag releases a Chrome zip and a Firefox `.xpi`, which AMO signs as an
-  unlisted add-on. The AMO keys are secrets of the `release` environment.
+  then push the tag `v<version>`. The release attaches a Chrome zip.
+- The build is for Chrome only. Mozilla did not accept the add-on for Firefox,
+  also as an unlisted add-on for developers.
