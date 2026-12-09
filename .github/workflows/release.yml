@@ -31,16 +31,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # The tag is the extension version, with an optional fourth number
-          # for a fork release on the same Varial version: v5.52.0 or v5.52.0.1.
-          version="$(jq -r .version extension/package.json)"
-          manifest="$(jq -r .version extension/public/static/manifest/v3.json)"
-          if [ "$version" != "$manifest" ]; then
-            echo "::error::extension/package.json ($version) and the manifest ($manifest) disagree."
-            exit 1
-          fi
-          if ! [[ "$TAG" =~ ^v${version//./\\.}(\.[0-9]{1,5})?$ ]]; then
-            echo "::error::Tag $TAG must be v$version or v$version.<n>."
+          # The tag is Thruput Varial's version, for example v0.1.0. The build
+          # writes this version to the manifest.
+          version="$(jq -r .version extension/src/thruput/version.json)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG must be v$version, the version in extension/src/thruput/version.json."
             exit 1
           fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -67,11 +62,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # Chrome and Firefox compare .version, so it must match the tag.
-          jq --arg name "$TAG" --arg version "${TAG#v}" \
-            '.version = $version | .version_name = $name' \
-            extension/build/manifest.json > "${RUNNER_TEMP}/manifest.json"
-          mv "${RUNNER_TEMP}/manifest.json" extension/build/manifest.json
           yarn build:firefox
           yarn lint:firefox
           mkdir unsigned
@@ -92,8 +82,7 @@ jobs:
           yarn build:firefox
           \`\`\`
 
-          The add-on is in \`extension/build-firefox\`. The release sets
-          \`version\` in \`manifest.json\` to ${TAG#v}, from the tag ${TAG}.
+          The add-on is in \`extension/build-firefox\`.
           EOF
           git archive --format=zip --prefix="thruput-varial-${TAG}/" \
             --add-file="${RUNNER_TEMP}/BUILD-FIREFOX.md" \

@@ -235,5 +235,9 @@ Reuse Varial components and styles. Do not change them for Thruput.
   `extension/build`. Only the manifest is different. `yarn lint:firefox` checks
   it. Firefox 153 is the minimum, because the Thruput provider checks
   `documentId`.
+- Thruput Varial has its own version, in `extension/src/thruput/version.json`.
+  The manifest and the Settings screen show it with the Varial release, for
+  example `0.1.0 (Varial 5.53.1)`. To release, change the version on `main`,
+  then push the tag `v<version>`.
 - A `v*` tag releases a Chrome zip and a Firefox `.xpi`, which AMO signs as an
   unlisted add-on. The AMO keys are secrets of the `release` environment.
