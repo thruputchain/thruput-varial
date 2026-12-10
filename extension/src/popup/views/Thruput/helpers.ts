@@ -26,6 +26,15 @@ export const shortAddress = (address: string) => {
   return `${value.slice(0, 4)}…${value.slice(-4)}`;
 };
 
+/** The host of a connected app's origin, for example "app.example.com". */
+export const siteHost = (origin: string) => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin;
+  }
+};
+
 /** Accepts a Z address or base58. Returns base58, or null if not valid. */
 export const parseUserAddress = (input: string): string | null => {
   try {

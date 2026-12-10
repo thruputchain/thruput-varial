@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button, Input, Notification, Select } from "@stellar/design-system";
 
 import type { AppDispatch } from "popup/App";
+import { View } from "popup/basics/layout/View";
+import { SubviewHeader } from "popup/components/SubviewHeader";
 import { loadThruputWallet } from "popup/ducks/thruput";
 import { thruputRequest } from "popup/helpers/thruput";
 import { ThruputUiAction } from "thruput/types";
@@ -13,8 +15,11 @@ enum ImportFormat {
   SEED = "thruput-seed-v1",
 }
 
-/** Imports a key from an older Thruput prototype wallet. */
-export const ImportAccount = () => {
+/**
+ * Imports a key from an older Thruput prototype wallet. The Wallets sheet
+ * opens this screen from Add wallet.
+ */
+export const ThruputImportAccount = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
   const [format, setFormat] = useState(ImportFormat.PROTOTYPE);
@@ -63,80 +68,84 @@ export const ImportAccount = () => {
       : t("Raw private-key seed");
 
   return (
-    <details className="ThruputSettings__import">
-      <summary>{t("Import a Thruput prototype account")}</summary>
-      <form className="ThruputForm" onSubmit={submit}>
-        <div className="ThruputForm__note">
-          {t(
-            "Keep the original prototype backup. Imported accounts are not recovered by this wallet's main recovery phrase.",
-          )}
-        </div>
-        {error ? <Notification variant="error" title={error} /> : null}
-        {isComplete ? (
-          <Notification
-            variant="success"
-            title={t("Account imported. Select it from the account list.")}
-          />
-        ) : null}
-        <Select
-          id="thruput-import-format"
-          fieldSize="md"
-          label={t("Recovery format")}
-          value={format}
-          disabled={isBusy}
-          onChange={(event) => setFormat(event.target.value as ImportFormat)}
-        >
-          <option value={ImportFormat.PROTOTYPE}>
-            {t("Prototype recovery phrase")}
-          </option>
-          <option value={ImportFormat.SEED}>{t("Raw private-key seed")}</option>
-        </Select>
-        <Input
-          id="thruput-import-material"
-          name="material"
-          fieldSize="md"
-          label={materialLabel}
-          type="password"
-          required
-          disabled={isBusy}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {format === ImportFormat.PROTOTYPE ? (
-          <Input
-            id="thruput-import-index"
-            name="index"
+    <>
+      <SubviewHeader title={t("Import account")} />
+      <View.Content>
+        <form className="ThruputForm" onSubmit={submit}>
+          <div className="ThruputForm__note">
+            {t(
+              "Keep the original prototype backup. Imported accounts are not recovered by this wallet's main recovery phrase.",
+            )}
+          </div>
+          {error ? <Notification variant="error" title={error} /> : null}
+          {isComplete ? (
+            <Notification
+              variant="success"
+              title={t("Account imported. Select it from the account list.")}
+            />
+          ) : null}
+          <Select
+            id="thruput-import-format"
             fieldSize="md"
-            label={t("Prototype account index (starts at zero)")}
-            type="number"
-            required
-            min={0}
-            max={2147483647}
-            defaultValue={0}
+            label={t("Recovery format")}
+            value={format}
             disabled={isBusy}
+            onChange={(event) => setFormat(event.target.value as ImportFormat)}
+          >
+            <option value={ImportFormat.PROTOTYPE}>
+              {t("Prototype recovery phrase")}
+            </option>
+            <option value={ImportFormat.SEED}>
+              {t("Raw private-key seed")}
+            </option>
+          </Select>
+          <Input
+            id="thruput-import-material"
+            name="material"
+            fieldSize="md"
+            label={materialLabel}
+            type="password"
+            required
+            disabled={isBusy}
+            autoComplete="off"
+            spellCheck={false}
           />
-        ) : null}
-        <Input
-          id="thruput-import-password"
-          name="password"
-          fieldSize="md"
-          label={t("Wallet password")}
-          type="password"
-          required
-          disabled={isBusy}
-          autoComplete="current-password"
-        />
-        <Button
-          type="submit"
-          size="md"
-          variant="secondary"
-          isRounded
-          isLoading={isBusy}
-          disabled={isBusy}
-        >
-          {t("Import account")}
-        </Button>
-      </form>
-    </details>
+          {format === ImportFormat.PROTOTYPE ? (
+            <Input
+              id="thruput-import-index"
+              name="index"
+              fieldSize="md"
+              label={t("Prototype account index (starts at zero)")}
+              type="number"
+              required
+              min={0}
+              max={2147483647}
+              defaultValue={0}
+              disabled={isBusy}
+            />
+          ) : null}
+          <Input
+            id="thruput-import-password"
+            name="password"
+            fieldSize="md"
+            label={t("Wallet password")}
+            type="password"
+            required
+            disabled={isBusy}
+            autoComplete="current-password"
+          />
+          <Button
+            type="submit"
+            size="md"
+            variant="secondary"
+            isRounded
+            isLoading={isBusy}
+            disabled={isBusy}
+          >
+            {t("Import account")}
+          </Button>
+        </form>
+      </View.Content>
+    </>
   );
 };

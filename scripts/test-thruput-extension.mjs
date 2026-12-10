@@ -255,16 +255,25 @@ try {
     await wallet.goto(`chrome-extension://${extensionId}/index.html#${route}`);
   };
   assert.equal(await wallet.getByTestId("thruput-mode-pill").isVisible(), true);
+  // In Thruput mode, Varial's Settings → Network shows the Thruput networks.
   await wallet.getByTestId("account-chip").click();
-  await wallet.getByTestId("thruput-account-sheet-settings").click();
+  await wallet.getByTestId("account-sheet-settings").click();
+  await wallet.getByTestId("settings-network-link").click();
+  const networkSelect = wallet.getByTestId("thruput-network-select");
   assert.equal(
     await wallet.locator('option[value="futurenet"]').isEnabled(),
     true,
   );
-  await wallet
-    .getByLabel("Network", { exact: true })
-    .selectOption(hosted ? "futurenet" : "localnet");
-  await expect(wallet.getByLabel("Network", { exact: true })).toBeEnabled();
+  await networkSelect.selectOption(hosted ? "futurenet" : "localnet");
+  await expect(networkSelect).toBeEnabled();
+  assert.equal(
+    await wallet.getByTestId("thruput-network-hash").textContent(),
+    state.networkHash,
+  );
+  // Add wallet in the Wallets sheet offers the Thruput prototype import.
+  await openRoute("/");
+  await wallet.getByTestId("account-chip").click();
+  await wallet.getByTestId("thruput-add-wallet").click();
   await wallet
     .getByText("Import a Thruput prototype account", { exact: true })
     .click();

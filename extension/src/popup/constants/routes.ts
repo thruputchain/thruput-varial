@@ -4,7 +4,7 @@ export enum ROUTES {
   thruputReceive = "/thruput/receive",
   thruputActivity = "/thruput/activity",
   thruputAddToken = "/thruput/add-token",
-  thruputSettings = "/thruput/settings",
+  thruputImport = "/thruput/import",
   thruputDiscover = "/thruput/discover",
   debug = "/debug",
   integrationTest = "/integration-test",

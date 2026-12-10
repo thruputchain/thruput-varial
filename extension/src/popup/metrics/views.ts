@@ -44,7 +44,7 @@ const SCREEN_BY_ROUTE: Partial<Record<ROUTES, ScreenDef>> = {
   [ROUTES.thruputReceive]: { screen_name: "thruput_receive" },
   [ROUTES.thruputActivity]: { screen_name: "thruput_activity" },
   [ROUTES.thruputAddToken]: { screen_name: "thruput_add_token" },
-  [ROUTES.thruputSettings]: { screen_name: "thruput_settings" },
+  [ROUTES.thruputImport]: { screen_name: "thruput_import_account" },
   [ROUTES.thruputDiscover]: { screen_name: "thruput_discover" },
   [ROUTES.welcome]: { screen_name: "welcome", flow: "onboarding" },
   [ROUTES.account]: { screen_name: "account", flow: "assets" },

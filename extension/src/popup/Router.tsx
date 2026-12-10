@@ -61,7 +61,7 @@ import { shouldShowTabBar } from "popup/constants/tabBar";
 import { AddCollectibles } from "popup/views/AddCollectibles";
 import { VerifyAccount } from "popup/views/VerifyAccount";
 import { Swap } from "popup/views/Swap";
-import { ManageNetwork } from "popup/views/ManageNetwork";
+import { NetworkRoute } from "popup/views/Thruput/NetworkRoute";
 import { LeaveFeedback } from "popup/views/LeaveFeedback";
 import { AccountMigration } from "popup/views/AccountMigration";
 import { AddFunds } from "popup/views/AddFunds";
@@ -300,7 +300,7 @@ export const Router = () => (
         <Route path={`${ROUTES.swap}/*`} element={<Swap />}></Route>
         <Route
           path={`${ROUTES.manageNetwork}/*`}
-          element={<ManageNetwork />}
+          element={<NetworkRoute />}
         ></Route>
         {/* Both of these are sheets on Home now. The route strings stay so a
             popup restoring its last location lands on Home rather than a blank

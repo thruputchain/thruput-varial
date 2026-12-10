@@ -28,6 +28,7 @@ import {
 } from "thruput/types";
 
 import { AccountSheet } from "./AccountSheet";
+import { ConnectedAppsSheet } from "./ConnectedAppsSheet";
 import { ThruputModePill } from "./ModePill";
 import { NetworkResetNotice } from "./NetworkResetNotice";
 import { ThruputTokenRow } from "./TokenRow";
@@ -54,6 +55,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   const navigate = useNavigate();
   const { balances, status, error } = useSelector(thruputBalancesSelector);
   const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
+  const [isConnectedAppsOpen, setIsConnectedAppsOpen] = useState(false);
   const [selectedToken, setSelectedToken] = useState<ThruputBalance>();
   const [isFunding, setIsFunding] = useState(false);
   const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
@@ -113,16 +115,20 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
           />
         }
         rightContent={
-          <div className="ThruputHome__header-btns">
+          <div className="AccountHeader__icon-btns">
             <ThruputModePill />
-            <div className="AccountHeader__icon-btns">
-              <NavButton
-                title={t("Account details")}
-                id="thruput-nav-btn-receive"
-                icon={<Icon.QrCode02 />}
-                onClick={() => navigateTo(ROUTES.thruputReceive, navigate)}
-              />
-            </div>
+            <NavButton
+              title={t("Account details")}
+              id="thruput-nav-btn-receive"
+              icon={<Icon.QrCode02 />}
+              onClick={() => navigateTo(ROUTES.thruputReceive, navigate)}
+            />
+            <NavButton
+              title={t("Connected apps")}
+              id="thruput-nav-btn-connected-apps"
+              icon={<Icon.NotificationBox />}
+              onClick={() => setIsConnectedAppsOpen(true)}
+            />
           </div>
         }
       />
@@ -260,6 +266,11 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
         account={account}
         isOpen={isAccountSheetOpen}
         onClose={() => setIsAccountSheetOpen(false)}
+      />
+      <ConnectedAppsSheet
+        sites={wallet.sites}
+        isOpen={isConnectedAppsOpen}
+        onClose={() => setIsConnectedAppsOpen(false)}
       />
       <TokenSheet
         network={wallet.network}

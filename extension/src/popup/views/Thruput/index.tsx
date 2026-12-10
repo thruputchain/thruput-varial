@@ -10,9 +10,9 @@ import { Approval } from "./Approval";
 import { ThruputDiscover } from "./Discover";
 import { ThruputGate } from "./Gate";
 import { ThruputHome } from "./Home";
+import { ThruputImportAccount } from "./ImportAccount";
 import { ThruputReceive } from "./Receive";
 import { ThruputSend } from "./Send";
-import { ThruputSettings } from "./Settings";
 
 import "./styles.scss";
 
@@ -79,10 +79,8 @@ export const Thruput = () => {
         }
       />
       <Route
-        path="settings"
-        element={
-          <ThruputGate>{(props) => <ThruputSettings {...props} />}</ThruputGate>
-        }
+        path="import"
+        element={<ThruputGate>{() => <ThruputImportAccount />}</ThruputGate>}
       />
       <Route
         path="discover"

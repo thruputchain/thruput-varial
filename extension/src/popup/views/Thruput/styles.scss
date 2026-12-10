@@ -34,12 +34,6 @@
   @extend %thruput-stack;
   padding-top: pxToRem(8px);
 
-  &__header-btns {
-    display: flex;
-    align-items: center;
-    gap: pxToRem(8px);
-  }
-
   &__action {
     position: relative;
     border: 0;
@@ -253,28 +247,31 @@
   padding: 0 pxToRem(16px);
 }
 
-.ThruputSettings {
-  @extend %thruput-stack;
-  gap: pxToRem(20px);
+// A list of labels and technical values, such as a network identity.
+.ThruputDetails {
+  display: grid;
+  gap: pxToRem(4px);
+  margin: pxToRem(12px) 0 0;
 
-  &__group {
+  dt {
+    @extend %thruput-note;
+  }
+
+  dd {
+    @extend %thruput-mono;
+    margin: 0 0 pxToRem(8px);
+    font-size: pxToRem(12px);
+  }
+}
+
+// Settings → Network in Thruput mode. Varial's NetworkSettings styles give
+// the page its layout. These are the rows of the custom networks.
+.ThruputNetwork {
+  &__list {
     @extend %thruput-stack;
     padding: pxToRem(16px);
     border-radius: pxToRem(16px);
     background: var(--sds-clr-gray-02);
-
-    > summary {
-      @extend %thruput-title;
-      cursor: pointer;
-    }
-  }
-
-  &__title {
-    @extend %thruput-title;
-  }
-
-  &__note {
-    @extend %thruput-note;
   }
 
   &__row {
@@ -284,44 +281,13 @@
     gap: pxToRem(8px);
   }
 
-  &__network {
-    display: flex;
-    flex-direction: column;
+  &__text {
     min-width: 0;
-    font-size: pxToRem(14px);
   }
 
-  &__origin {
+  &__url {
+    @extend %thruput-note;
     @extend %thruput-mono;
-    min-width: 0;
-    font-size: pxToRem(14px);
-  }
-
-  &__import {
-    > summary {
-      @extend %thruput-note;
-      cursor: pointer;
-    }
-
-    &[open] > form {
-      margin-top: pxToRem(12px);
-    }
-  }
-
-  &__details {
-    display: grid;
-    gap: pxToRem(4px);
-    margin: pxToRem(12px) 0 0;
-
-    dt {
-      @extend %thruput-note;
-    }
-
-    dd {
-      @extend %thruput-mono;
-      margin: 0 0 pxToRem(8px);
-      font-size: pxToRem(12px);
-    }
   }
 }
 
