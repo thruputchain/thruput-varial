@@ -348,6 +348,16 @@ describe("Thruput home", () => {
     expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
   });
 
+  it("shows the Tokens tab, and Collectibles as not available yet", async () => {
+    mount();
+    expect(await screen.findByTestId("thruput-tab-tokens")).toHaveTextContent(
+      "Tokens",
+    );
+    const collectibles = screen.getByTestId("thruput-tab-collectibles");
+    expect(collectibles).toHaveAttribute("aria-disabled", "true");
+    expect(collectibles).toHaveAttribute("title", "Soon");
+  });
+
   it("offers funding instead of the token list when the account has no HOG", async () => {
     let funded = false;
     portfolio = async () => [

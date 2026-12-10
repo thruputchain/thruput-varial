@@ -43,6 +43,7 @@ import {
 } from "./helpers";
 
 import "popup/components/account/AccountHeader/styles.scss";
+import "popup/components/account/AccountTabs/styles.scss";
 
 interface HomeProps {
   wallet: ThruputState;
@@ -174,6 +175,25 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
                 {t("Soon")}
               </span>
             </button>
+          </div>
+        </div>
+        <div className="AccountTabs">
+          <div className="AccountTabs__tabs">
+            <div
+              className="AccountTabs__tab-item AccountTabs__tab-item--active"
+              data-testid="thruput-tab-tokens"
+            >
+              {t("Tokens")}
+            </div>
+            {/* Collectibles are not available on Thruput yet. */}
+            <div
+              className="AccountTabs__tab-item ThruputHome__tab--disabled"
+              aria-disabled="true"
+              title={t("Soon")}
+              data-testid="thruput-tab-collectibles"
+            >
+              {t("Collectibles")}
+            </div>
           </div>
         </div>
       </View.Inset>

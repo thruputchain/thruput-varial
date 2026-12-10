@@ -34,11 +34,13 @@
   @extend %thruput-stack;
   padding-top: pxToRem(8px);
 
+  // A <button> tile among Varial's link tiles. Only the font family is
+  // inherited: the tile class sets the label's size and weight.
   &__action {
     position: relative;
     border: 0;
     cursor: pointer;
-    font: inherit;
+    font-family: inherit;
 
     &:disabled {
       cursor: default;
@@ -58,6 +60,16 @@
     font-size: pxToRem(10px);
     line-height: pxToRem(16px);
     font-weight: var(--sds-fw-medium);
+  }
+
+  // A tab that is not available yet.
+  &__tab--disabled.AccountTabs__tab-item {
+    cursor: default;
+    opacity: 0.5;
+
+    &:hover {
+      color: var(--sds-clr-gray-09);
+    }
   }
 
   &__tokens {
