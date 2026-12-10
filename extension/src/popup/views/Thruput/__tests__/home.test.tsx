@@ -246,6 +246,11 @@ describe("Thruput mode pill", () => {
 });
 
 describe("Varial screens in Thruput mode", () => {
+  it("opens Home for the removed Thruput settings path", async () => {
+    mount("/thruput/settings");
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
+  });
+
   it("opens Varial's Settings from the Wallets sheet", async () => {
     mount();
     fireEvent.click(await screen.findByTestId("account-chip"));
