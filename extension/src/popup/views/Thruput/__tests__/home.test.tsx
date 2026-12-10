@@ -20,6 +20,8 @@ import { ROUTES } from "popup/constants/routes";
 import { thruputRequest, ThruputRequestError } from "popup/helpers/thruput";
 import { Home } from "popup/views/Home";
 import { Thruput } from "popup/views/Thruput";
+import { ThruputModePill } from "popup/views/Thruput/ModePill";
+import { NetworkRoute } from "popup/views/Thruput/NetworkRoute";
 import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
 
@@ -34,8 +36,14 @@ jest.mock("webextension-polyfill", () => ({
 jest.mock("popup/views/Account", () => ({
   Account: () => <div>Stellar home</div>,
 }));
+jest.mock("popup/views/ManageNetwork", () => ({
+  ManageNetwork: () => <div>Stellar networks</div>,
+}));
 jest.mock("popup/components/identicons/IdenticonImg", () => ({
   IdenticonImg: () => null,
+}));
+jest.mock("popup/basics/shadcn/Toast", () => ({
+  showToast: jest.fn(),
 }));
 
 const bytes = (value: number) => new Uint8Array(32).fill(value);
@@ -87,6 +95,15 @@ const mount = (path = "/", store = createStore()) =>
               element={<div>Unlock wallet</div>}
             />
             <Route path={ROUTES.addAccount} element={<div>Add account</div>} />
+            <Route
+              path={ROUTES.settings}
+              element={<div>Varial settings</div>}
+            />
+            <Route
+              path={`${ROUTES.manageNetwork}/*`}
+              element={<NetworkRoute />}
+            />
+            <Route path="/pill" element={<ThruputModePill />} />
           </Routes>
         </View>
       </MemoryRouter>
@@ -189,6 +206,138 @@ describe("Thruput mode", () => {
   });
 });
 
+describe("Thruput mode pill", () => {
+  it("is off in Stellar mode, and switches to Thruput", async () => {
+    thruputMode = false;
+    mount("/pill");
+    const pill = screen.getByTestId("thruput-mode-pill");
+    expect(pill).toHaveAttribute("aria-pressed", "false");
+    expect(pill).toHaveAccessibleName("Switch to Thruput");
+    fireEvent.click(pill);
+    // The pill goes to the home screen, which is now the Thruput home.
+    const home = await screen.findByTestId("thruput-home");
+    expect(home).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.SET_MODE, {
+      enabled: true,
+    });
+    expect(screen.getByTestId("thruput-mode-pill")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("keeps the mode when the wallet cannot save it", async () => {
+    thruputMode = false;
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.SET_MODE) throw new Error("no storage");
+      return base(action, input);
+    });
+    mount("/pill");
+    fireEvent.click(screen.getByTestId("thruput-mode-pill"));
+    await waitFor(() =>
+      expect(screen.getByTestId("thruput-mode-pill")).toBeEnabled(),
+    );
+    expect(screen.getByTestId("thruput-mode-pill")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});
+
+describe("Varial screens in Thruput mode", () => {
+  it("opens Home for the removed Thruput settings path", async () => {
+    mount("/thruput/settings");
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
+  });
+
+  it("opens Varial's Settings from the Wallets sheet", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId("account-chip"));
+    fireEvent.click(await screen.findByTestId("account-sheet-settings"));
+    expect(await screen.findByText("Varial settings")).toBeInTheDocument();
+  });
+
+  it("offers the Thruput ways to add a wallet", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId("account-chip"));
+    fireEvent.click(await screen.findByTestId("thruput-add-wallet"));
+    expect(
+      screen.getByText("Create a new wallet").closest("a"),
+    ).toHaveAttribute("href", ROUTES.addAccount);
+    fireEvent.click(screen.getByText("Import a Thruput prototype account"));
+    expect(
+      await screen.findByLabelText("Prototype recovery phrase"),
+    ).toBeInTheDocument();
+  });
+
+  it("lists and disconnects the Thruput connected apps", async () => {
+    walletState = {
+      ...wallet,
+      sites: ["https://app.example.com", "http://localhost:3000"],
+    };
+    mount();
+    fireEvent.click(await screen.findByTitle("Connected apps"));
+    expect(await screen.findByText("app.example.com")).toBeInTheDocument();
+    expect(screen.getByText("localhost:3000")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("thruput-disconnect-all"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.REVOKE, {
+        origin: "http://localhost:3000",
+      }),
+    );
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.REVOKE, {
+      origin: "https://app.example.com",
+    });
+  });
+
+  it("shows an empty connected apps sheet with a link to Discover", async () => {
+    mount();
+    fireEvent.click(await screen.findByTitle("Connected apps"));
+    expect(
+      await screen.findByTestId("thruput-connected-apps-empty"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Varial's network pages in Stellar mode", async () => {
+    thruputMode = false;
+    mount(ROUTES.networkSettings);
+    expect(await screen.findByText("Stellar networks")).toBeInTheDocument();
+  });
+
+  it("shows the Thruput networks on the network page", async () => {
+    const custom = {
+      id: "custom:1" as const,
+      name: "My node",
+      rpcUrl: "https://rpc.example.com",
+      networkHash: probedHash,
+    };
+    walletState = { ...wallet, customNetworks: [custom] };
+    mount(ROUTES.networkSettings);
+    expect(await screen.findByTestId("thruput-network-hash")).toHaveTextContent(
+      wallet.networkHash,
+    );
+    expect(screen.queryByText("Stellar networks")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Current Network"), {
+      target: { value: custom.id },
+    });
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.NETWORK, {
+        network: custom.id,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.REMOVE_NETWORK, {
+        network: custom.id,
+      }),
+    );
+  });
+});
+
 describe("Thruput home", () => {
   it("shows the native balance and every token the user added, also at zero", async () => {
     mount();
@@ -202,6 +351,16 @@ describe("Thruput home", () => {
     expect(document.body).not.toHaveTextContent(/\bHOG\b/);
     expect(screen.getByText(userToken.symbol)).toBeInTheDocument();
     expect(screen.getAllByTestId("thruput-token-row")).toHaveLength(2);
+  });
+
+  it("shows the Tokens tab, and Collectibles as not available yet", async () => {
+    mount();
+    expect(await screen.findByTestId("thruput-tab-tokens")).toHaveTextContent(
+      "Tokens",
+    );
+    const collectibles = screen.getByTestId("thruput-tab-collectibles");
+    expect(collectibles).toHaveAttribute("aria-disabled", "true");
+    expect(collectibles).toHaveAttribute("title", "Soon");
   });
 
   it("offers funding instead of the token list when the account has no HOG", async () => {
@@ -503,10 +662,10 @@ describe("Thruput screens", () => {
 describe("Thruput custom networks", () => {
   it("asks for the RPC host, shows the network identity, then adds the network", async () => {
     const browser = jest.requireMock("webextension-polyfill");
-    mount(ROUTES.thruputSettings);
-    fireEvent.change(await screen.findByLabelText("Network"), {
-      target: { value: "add-network" },
-    });
+    mount(ROUTES.networkSettings);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add custom network" }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: "Use a local node" }),
     );

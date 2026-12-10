@@ -171,7 +171,7 @@ export const AddNetworkSheet = ({
                 "Check that this is the network you expect. The wallet uses only this network identity for this RPC.",
               )}
             </div>
-            <dl className="ThruputSettings__details">
+            <dl className="ThruputDetails">
               <dt>{t("Name")}</dt>
               <dd>{probe.name}</dd>
               <dt>{t("RPC URL")}</dt>

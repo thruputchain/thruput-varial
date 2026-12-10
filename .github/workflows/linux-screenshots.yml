@@ -10,11 +10,13 @@ on:
     inputs:
       mode:
         description:
-          '"missing" writes only screenshots that have no Linux file. "all"
-          writes every screenshot again.'
+          '"missing" writes only screenshots that have no Linux file. "changed"
+          also writes the screenshots that no longer match. "all" writes every
+          screenshot again.'
         type: choice
         options:
           - missing
+          - changed
           - all
         default: missing
 

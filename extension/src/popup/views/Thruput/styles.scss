@@ -34,21 +34,18 @@
   @extend %thruput-stack;
   padding-top: pxToRem(8px);
 
-  &__header-btns {
-    display: flex;
-    align-items: center;
-    gap: pxToRem(8px);
-  }
-
+  // A <button> tile among Varial's link tiles. Only the font family is
+  // inherited: the tile class sets the label's size and weight.
   &__action {
     position: relative;
     border: 0;
     cursor: pointer;
-    font: inherit;
+    font-family: inherit;
 
+    // Not available yet: no hover state from Varial's tile, in either theme.
     &:disabled {
-      cursor: default;
       color: var(--sds-clr-gray-09);
+      pointer-events: none;
     }
   }
 
@@ -64,6 +61,16 @@
     font-size: pxToRem(10px);
     line-height: pxToRem(16px);
     font-weight: var(--sds-fw-medium);
+  }
+
+  // A tab that is not available yet.
+  &__tab--disabled.AccountTabs__tab-item {
+    cursor: default;
+    opacity: 0.5;
+
+    &:hover {
+      color: var(--sds-clr-gray-09);
+    }
   }
 
   &__tokens {
@@ -253,28 +260,31 @@
   padding: 0 pxToRem(16px);
 }
 
-.ThruputSettings {
-  @extend %thruput-stack;
-  gap: pxToRem(20px);
+// A list of labels and technical values, such as a network identity.
+.ThruputDetails {
+  display: grid;
+  gap: pxToRem(4px);
+  margin: pxToRem(12px) 0 0;
 
-  &__group {
+  dt {
+    @extend %thruput-note;
+  }
+
+  dd {
+    @extend %thruput-mono;
+    margin: 0 0 pxToRem(8px);
+    font-size: pxToRem(12px);
+  }
+}
+
+// Settings → Network in Thruput mode. Varial's NetworkSettings styles give
+// the page its layout. These are the rows of the custom networks.
+.ThruputNetwork {
+  &__list {
     @extend %thruput-stack;
     padding: pxToRem(16px);
     border-radius: pxToRem(16px);
     background: var(--sds-clr-gray-02);
-
-    > summary {
-      @extend %thruput-title;
-      cursor: pointer;
-    }
-  }
-
-  &__title {
-    @extend %thruput-title;
-  }
-
-  &__note {
-    @extend %thruput-note;
   }
 
   &__row {
@@ -284,44 +294,13 @@
     gap: pxToRem(8px);
   }
 
-  &__network {
-    display: flex;
-    flex-direction: column;
+  &__text {
     min-width: 0;
-    font-size: pxToRem(14px);
   }
 
-  &__origin {
+  &__url {
+    @extend %thruput-note;
     @extend %thruput-mono;
-    min-width: 0;
-    font-size: pxToRem(14px);
-  }
-
-  &__import {
-    > summary {
-      @extend %thruput-note;
-      cursor: pointer;
-    }
-
-    &[open] > form {
-      margin-top: pxToRem(12px);
-    }
-  }
-
-  &__details {
-    display: grid;
-    gap: pxToRem(4px);
-    margin: pxToRem(12px) 0 0;
-
-    dt {
-      @extend %thruput-note;
-    }
-
-    dd {
-      @extend %thruput-mono;
-      margin: 0 0 pxToRem(8px);
-      font-size: pxToRem(12px);
-    }
   }
 }
 

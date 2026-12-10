@@ -1,0 +1,46 @@
+@use "../../styles/utils.scss" as *;
+
+// The mode switch in the home header. Grey: Stellar mode. Lilac: Thruput mode.
+// It is compact, so that "Account 1" fits beside it in the 360px popup.
+.ThruputModePill {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: pxToRem(4px);
+  padding: pxToRem(4px) pxToRem(8px);
+  border: 0;
+  border-radius: pxToRem(32px);
+  background: var(--sds-clr-gray-03);
+  color: var(--sds-clr-gray-11);
+  font: inherit;
+  font-size: pxToRem(12px);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &--on {
+    background: var(--sds-clr-lilac-03);
+    color: var(--sds-clr-lilac-11);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  svg {
+    width: pxToRem(12px);
+    height: pxToRem(12px);
+  }
+
+  // Varial's header sizes every button in this row as a square icon button.
+  .AccountHeader__icon-btns & {
+    width: auto;
+    height: auto;
+
+    svg {
+      width: pxToRem(12px);
+      height: pxToRem(12px);
+      stroke: currentColor;
+    }
+  }
+}

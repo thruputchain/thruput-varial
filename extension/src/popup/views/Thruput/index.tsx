@@ -1,8 +1,9 @@
 import React from "react";
-import { Route, Routes, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { View } from "popup/basics/layout/View";
+import { ROUTES } from "popup/constants/routes";
 
 import { ThruputActivity } from "./Activity";
 import { ThruputAddToken } from "./AddToken";
@@ -10,9 +11,9 @@ import { Approval } from "./Approval";
 import { ThruputDiscover } from "./Discover";
 import { ThruputGate } from "./Gate";
 import { ThruputHome } from "./Home";
+import { ThruputImportAccount } from "./ImportAccount";
 import { ThruputReceive } from "./Receive";
 import { ThruputSend } from "./Send";
-import { ThruputSettings } from "./Settings";
 
 import "./styles.scss";
 
@@ -79,10 +80,8 @@ export const Thruput = () => {
         }
       />
       <Route
-        path="settings"
-        element={
-          <ThruputGate>{(props) => <ThruputSettings {...props} />}</ThruputGate>
-        }
+        path="import"
+        element={<ThruputGate>{() => <ThruputImportAccount />}</ThruputGate>}
       />
       <Route
         path="discover"
@@ -90,6 +89,9 @@ export const Thruput = () => {
           <ThruputGate>{(props) => <ThruputDiscover {...props} />}</ThruputGate>
         }
       />
+      {/* A popup can restore a path that no longer exists, such as the old
+          /thruput/settings. It opens Home instead of a blank screen. */}
+      <Route path="*" element={<Navigate to={ROUTES.account} replace />} />
     </Routes>
   );
 };

@@ -28,6 +28,7 @@ import {
 } from "thruput/types";
 
 import { AccountSheet } from "./AccountSheet";
+import { ConnectedAppsSheet } from "./ConnectedAppsSheet";
 import { ThruputModePill } from "./ModePill";
 import { NetworkResetNotice } from "./NetworkResetNotice";
 import { ThruputTokenRow } from "./TokenRow";
@@ -42,6 +43,7 @@ import {
 } from "./helpers";
 
 import "popup/components/account/AccountHeader/styles.scss";
+import "popup/components/account/AccountTabs/styles.scss";
 
 interface HomeProps {
   wallet: ThruputState;
@@ -54,6 +56,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   const navigate = useNavigate();
   const { balances, status, error } = useSelector(thruputBalancesSelector);
   const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
+  const [isConnectedAppsOpen, setIsConnectedAppsOpen] = useState(false);
   const [selectedToken, setSelectedToken] = useState<ThruputBalance>();
   const [isFunding, setIsFunding] = useState(false);
   const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
@@ -113,16 +116,20 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
           />
         }
         rightContent={
-          <div className="ThruputHome__header-btns">
+          <div className="AccountHeader__icon-btns">
             <ThruputModePill />
-            <div className="AccountHeader__icon-btns">
-              <NavButton
-                title={t("Account details")}
-                id="thruput-nav-btn-receive"
-                icon={<Icon.QrCode02 />}
-                onClick={() => navigateTo(ROUTES.thruputReceive, navigate)}
-              />
-            </div>
+            <NavButton
+              title={t("Account details")}
+              id="thruput-nav-btn-receive"
+              icon={<Icon.QrCode02 />}
+              onClick={() => navigateTo(ROUTES.thruputReceive, navigate)}
+            />
+            <NavButton
+              title={t("Connected apps")}
+              id="thruput-nav-btn-connected-apps"
+              icon={<Icon.NotificationBox />}
+              onClick={() => setIsConnectedAppsOpen(true)}
+            />
           </div>
         }
       />
@@ -168,6 +175,25 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
                 {t("Soon")}
               </span>
             </button>
+          </div>
+        </div>
+        <div className="AccountTabs">
+          <div className="AccountTabs__tabs">
+            <div
+              className="AccountTabs__tab-item AccountTabs__tab-item--active"
+              data-testid="thruput-tab-tokens"
+            >
+              {t("Tokens")}
+            </div>
+            {/* Collectibles are not available on Thruput yet. */}
+            <div
+              className="AccountTabs__tab-item ThruputHome__tab--disabled"
+              aria-disabled="true"
+              title={t("Soon")}
+              data-testid="thruput-tab-collectibles"
+            >
+              {t("Collectibles")}
+            </div>
           </div>
         </div>
       </View.Inset>
@@ -260,6 +286,11 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
         account={account}
         isOpen={isAccountSheetOpen}
         onClose={() => setIsAccountSheetOpen(false)}
+      />
+      <ConnectedAppsSheet
+        sites={wallet.sites}
+        isOpen={isConnectedAppsOpen}
+        onClose={() => setIsConnectedAppsOpen(false)}
       />
       <TokenSheet
         network={wallet.network}
