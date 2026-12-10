@@ -42,9 +42,10 @@
     cursor: pointer;
     font-family: inherit;
 
+    // Not available yet: no hover state from Varial's tile, in either theme.
     &:disabled {
-      cursor: default;
       color: var(--sds-clr-gray-09);
+      pointer-events: none;
     }
   }
 
