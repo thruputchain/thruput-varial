@@ -1,8 +1,11 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CopyText, Icon, Link } from "@stellar/design-system";
+import { Button, CopyText, Icon, Link } from "@stellar/design-system";
+import { useNavigate } from "react-router-dom";
 
 import { View } from "popup/basics/layout/View";
+import { ROUTES } from "popup/constants/routes";
+import { navigateTo } from "popup/helpers/navigate";
 import {
   Popover,
   PopoverContent,
@@ -59,6 +62,10 @@ export const ThruputTokenDetail = ({
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const isNative = token.address === HOG_TOKEN.address;
+  const navigate = useNavigate();
+  // Varial offers Send when the asset has a balance.
+  const hasBalance =
+    !token.error && token.balance !== undefined && BigInt(token.balance) > 0n;
   const explorer = explorerLink(wallet.network, "address", token.address);
   const label = tokenLabel(t, token);
 
@@ -198,6 +205,26 @@ export const ThruputTokenDetail = ({
           </div>
         </div>
       </View.Content>
+      {hasBalance ? (
+        <div className="AssetDetail__actions-container">
+          <Button
+            data-testid="thruput-token-send"
+            variant="secondary"
+            size="lg"
+            isRounded
+            isFullWidth
+            onClick={() =>
+              navigateTo(
+                ROUTES.thruputSend,
+                navigate,
+                `?asset=${encodeURIComponent(token.address)}&return_to=token_detail`,
+              )
+            }
+          >
+            {t("Send")}
+          </Button>
+        </div>
+      ) : null}
       <SlideupModal
         isModalOpen={isRemoving}
         setIsModalOpen={() => setIsRemoving(false)}

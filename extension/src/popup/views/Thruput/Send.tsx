@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -131,16 +131,29 @@ export const ThruputSend = ({
     thruputBalancesSelector,
   );
 
-  const [activeStep, setActiveStep] = useState(Step.ASSET);
+  const location = useLocation();
+  // Token details open Send with their token, as Varial's asset details do,
+  // and Send returns to them when the user closes it.
+  const [{ startToken, returnTo }] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return {
+      startToken: params.get("asset") ?? "",
+      returnTo: params.get("return_to") ?? "",
+    };
+  });
+  const firstStep = startToken ? Step.DESTINATION : Step.ASSET;
+  const [activeStep, setActiveStep] = useState(firstStep);
   const [visitedSteps, setVisitedSteps] = useState<Set<Step>>(
-    () => new Set([Step.ASSET]),
+    () => new Set([firstStep]),
   );
   const [enterAnimation, setEnterAnimation] =
     useState<Animation>("from-bottom");
   // Set once the amount step is open: the other steps then return to it.
   const [hasAmountStep, setHasAmountStep] = useState(false);
 
-  const [tokenAddress, setTokenAddress] = useState(HOG_TOKEN.address);
+  const [tokenAddress, setTokenAddress] = useState(
+    startToken || HOG_TOKEN.address,
+  );
   const [destinationInput, setDestinationInput] = useState("");
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
@@ -163,6 +176,20 @@ export const ThruputSend = ({
     if (!balances) dispatch(loadThruputBalances(account.address));
   }, [dispatch, balances, account.address]);
 
+  // A token that the wallet does not track: the user chooses one.
+  useEffect(() => {
+    if (
+      balances &&
+      !balances.some((item) => item.address === tokenAddress) &&
+      activeStep === Step.DESTINATION &&
+      !hasAmountStep
+    ) {
+      setTokenAddress(HOG_TOKEN.address);
+      goToStep(Step.ASSET, "from-left");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [balances]);
+
   useEffect(() => {
     if (mirrorRef.current) setInputWidth(mirrorRef.current.offsetWidth + 2);
   }, [amount, activeStep]);
@@ -172,7 +199,14 @@ export const ThruputSend = ({
     setVisitedSteps((steps) => new Set(steps).add(next));
     setActiveStep(next);
   };
-  const close = () => navigateTo(ROUTES.account, navigate);
+  const close = () =>
+    returnTo === "token_detail" && startToken
+      ? navigateTo(
+          ROUTES.account,
+          navigate,
+          `?token_detail=${encodeURIComponent(startToken)}`,
+        )
+      : navigateTo(ROUTES.account, navigate);
   const openAmount = (animation: Animation) => {
     setHasAmountStep(true);
     goToStep(Step.AMOUNT, animation);
@@ -289,7 +323,8 @@ export const ThruputSend = ({
   const finish = async () => {
     await dispatch(loadThruputWallet());
     dispatch(loadThruputBalances(account.address));
-    close();
+    // Done goes Home, as in Varial.
+    navigateTo(ROUTES.account, navigate);
   };
 
   const renderAsset = () => (
@@ -362,7 +397,9 @@ export const ThruputSend = ({
         customBackAction={() =>
           hasAmountStep
             ? openAmount("from-bottom")
-            : goToStep(Step.ASSET, "from-left")
+            : startToken
+              ? close()
+              : goToStep(Step.ASSET, "from-left")
         }
       />
       <View.Content hasTopInput>

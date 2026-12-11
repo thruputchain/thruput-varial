@@ -1317,6 +1317,61 @@ describe("Thruput token details", () => {
     expect(await screen.findByText("Copy address")).toBeInTheDocument();
     expect(screen.queryByTestId("thruput-token-remove")).toBeNull();
   });
+
+  // Send keeps the steps it has shown, hidden; this is the open step's back button.
+  const visibleBack = () =>
+    within(
+      document.querySelector<HTMLElement>(
+        ".Send__step:not(.Send__step--hidden)",
+      )!,
+    ).getByTestId("BackButton");
+
+  it("opens Send at Send to with the token, and returns to the details", async () => {
+    respondWithHistory();
+    mount();
+    await openToken("Native tokens");
+    fireEvent.click(screen.getByTestId("thruput-token-send"));
+    expect(await screen.findByText("Send to")).toBeInTheDocument();
+    expect(screen.queryByTestId("thruput-send-token")).toBeNull();
+    // Back from Send to closes Send, as nothing came before it.
+    fireEvent.click(visibleBack());
+    expect(
+      await screen.findByTestId("thruput-token-detail"),
+    ).toBeInTheDocument();
+  });
+
+  it("closes Send from the amount back to the token's details", async () => {
+    respondWithHistory();
+    mount();
+    await openToken("Native tokens");
+    fireEvent.click(screen.getByTestId("thruput-token-send"));
+    fireEvent.change(await screen.findByTestId("thruput-send-to-input"), {
+      target: { value: addressToStrkey(bytes(0x56)) },
+    });
+    fireEvent.click(screen.getByTestId("thruput-send-to-continue"));
+    expect(screen.getByTestId("thruput-send-review-button")).toHaveTextContent(
+      "Enter an amount",
+    );
+    fireEvent.click(visibleBack());
+    const detail = await screen.findByTestId("thruput-token-detail");
+    expect(
+      within(detail).getByTestId("thruput-token-balance"),
+    ).toHaveTextContent("12.5 Native tokens");
+  });
+
+  it("does not offer Send without a balance", async () => {
+    respondWithHistory();
+    mount();
+    await openToken("MINE");
+    expect(screen.queryByTestId("thruput-token-send")).toBeNull();
+  });
+
+  it("lets the user choose a token when Send opens with one the wallet does not track", async () => {
+    mount(
+      `${ROUTES.thruputSend}?asset=${toBase58(bytes(0x99))}&return_to=token_detail`,
+    );
+    expect(await screen.findAllByTestId("thruput-send-token")).toHaveLength(2);
+  });
 });
 
 describe("Thruput add token", () => {

@@ -516,6 +516,16 @@ try {
   assert.equal(await wallet.getByTestId("thruput-token-remove").count(), 0);
   await saveScreenshot(wallet, "token-detail-menu");
   await wallet.keyboard.press("Escape");
+  // Send from the details starts at Send to, and closing it returns to them.
+  await wallet.getByTestId("thruput-token-send").click();
+  await wallet.getByTestId("thruput-send-to-input").waitFor();
+  assert.equal(await wallet.getByTestId("thruput-send-token").count(), 0);
+  await saveScreenshot(wallet, "token-detail-send");
+  await wallet
+    .locator(".Send__step:not(.Send__step--hidden)")
+    .getByTestId("BackButton")
+    .click();
+  await wallet.getByTestId("thruput-token-detail").waitFor();
   await openRoute("/");
   await wallet.getByTestId("thruput-home").waitFor();
   assert.deepEqual(
