@@ -498,6 +498,26 @@ try {
   });
   await openRoute("/");
   await wallet.getByTestId("thruput-home").waitFor();
+  // Token details list the native token's transfers, the send included.
+  await wallet
+    .getByTestId("thruput-token-row")
+    .filter({ hasText: "Native tokens" })
+    .click();
+  const tokenDetail = wallet.getByTestId("thruput-token-detail");
+  await tokenDetail
+    .getByTestId("thruput-history-item")
+    .first()
+    .waitFor({ timeout: 30000 });
+  // The details sheet slides in after it renders.
+  if (process.env.WALLET_SCREENSHOT_DIR) await wallet.waitForTimeout(1500);
+  await saveScreenshot(wallet, "token-detail");
+  await wallet.getByTestId("thruput-token-options").click();
+  await wallet.getByText("Copy address", { exact: true }).waitFor();
+  assert.equal(await wallet.getByTestId("thruput-token-remove").count(), 0);
+  await saveScreenshot(wallet, "token-detail-menu");
+  await wallet.keyboard.press("Escape");
+  await openRoute("/");
+  await wallet.getByTestId("thruput-home").waitFor();
   assert.deepEqual(
     stellarBalanceRequests,
     [],

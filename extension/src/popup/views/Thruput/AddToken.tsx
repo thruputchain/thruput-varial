@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Icon, Text } from "@stellar/design-system";
+import { Button, Icon } from "@stellar/design-system";
 
 import type { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
 import { FormRows } from "popup/basics/Forms";
 import { SubviewHeader } from "popup/components/SubviewHeader";
-import { SheetLayout } from "popup/components/SheetLayout";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { InfoBottomSheet } from "popup/components/InfoBottomSheet";
 import {
@@ -21,7 +20,6 @@ import type { ThruputAccount } from "thruput/accounts";
 import { HOG_TOKEN, type ThruputToken } from "thruput/networks";
 import { ThruputUiAction } from "thruput/types";
 
-import { ThruputAccountKey } from "./AccountKey";
 import {
   displayAddress,
   errorText,
@@ -30,12 +28,12 @@ import {
   tokenBadge,
   tokenLabel,
 } from "./helpers";
+import { ThruputToggleTokenSheet } from "./ToggleTokenSheet";
 
 import "popup/components/AssetListRow/styles.scss";
 import "popup/components/manageAssets/AddAsset/styles.scss";
 import "popup/components/manageAssets/AssetResults/styles.scss";
 import "popup/components/manageAssets/ManageAssetRows/styles.scss";
-import "popup/components/manageAssets/ManageAssetRows/ToggleTokenInternal/styles.scss";
 
 const LOOKUP_DELAY_MS = 500;
 
@@ -215,105 +213,20 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
         ariaLabel={t("Manage token")}
       >
         {isConfirming && result ? (
-          <SheetLayout
-            footer={
-              <div className="ToggleToken__Actions">
-                <Button
-                  isRounded
-                  isFullWidth
-                  size="lg"
-                  variant="tertiary"
-                  disabled={isAdding}
-                  onClick={() => setIsConfirming(false)}
-                >
-                  {t("Cancel")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  isFullWidth
-                  isRounded
-                  size="lg"
-                  isLoading={isAdding}
-                  disabled={isAdding}
-                  data-testid="thruput-token-confirm"
-                  onClick={add}
-                >
-                  {t("Confirm")}
-                </Button>
-              </div>
-            }
-          >
-            <div
-              className="ToggleToken__wrapper"
-              data-testid="thruput-add-token-sheet"
-            >
-              <div className="ToggleToken__wrapper__body">
-                <div className="ToggleToken__wrapper__header">
-                  <div className="ToggleToken__wrapper__code-logo">
-                    <Text
-                      as="div"
-                      size="sm"
-                      weight="bold"
-                      addlClassName="ToggleToken__wrapper--logo-label"
-                    >
-                      {tokenBadge(result)}
-                    </Text>
-                  </div>
-                  <Text as="div" size="sm" weight="medium">
-                    {tokenLabel(t, result)}
-                  </Text>
-                  <div className="ToggleToken__wrapper__badge">
-                    <Badge
-                      size="sm"
-                      variant="secondary"
-                      icon={<Icon.PlusCircle />}
-                      iconPosition="left"
-                    >
-                      {t("Add Token")}
-                    </Badge>
-                  </div>
-                </div>
-                <div className="ToggleToken__Description">
-                  {t(
-                    "Allow token to be displayed and used with this wallet address",
-                  )}
-                </div>
-                <div className="ToggleToken__Description">
-                  {t(
-                    "Token names and symbols are supplied by the contract and are not verified.",
-                  )}
-                </div>
-                {addError ? (
-                  <div className="ToggleToken__Description" role="alert">
-                    {addError}
-                  </div>
-                ) : null}
-                <div className="ToggleToken__Metadata">
-                  <div className="ToggleToken__Metadata__Row">
-                    <div className="ToggleToken__Metadata__Label">
-                      <Icon.Wallet01 />
-                      <span>{t("Wallet")}</span>
-                    </div>
-                    <div className="ToggleToken__Metadata__Value">
-                      <ThruputAccountKey account={account} />
-                    </div>
-                  </div>
-                  <div className="ToggleToken__Metadata__Row">
-                    <div className="ToggleToken__Metadata__Label">
-                      <Icon.File02 />
-                      <span>{t("Contract")}</span>
-                    </div>
-                    <div
-                      className="ToggleToken__Metadata__Value"
-                      title={displayAddress(result.address)}
-                    >
-                      {shortAddress(result.address)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </SheetLayout>
+          <ThruputToggleTokenSheet
+            token={result}
+            account={account}
+            isRemove={false}
+            notes={[
+              t(
+                "Token names and symbols are supplied by the contract and are not verified.",
+              ),
+            ]}
+            error={addError}
+            isBusy={isAdding}
+            onCancel={() => setIsConfirming(false)}
+            onConfirm={add}
+          />
         ) : (
           <></>
         )}

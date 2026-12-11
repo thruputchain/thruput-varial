@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Button, Icon, NavButton, Notification } from "@stellar/design-system";
@@ -11,6 +11,12 @@ import { AccountChip } from "popup/components/account/AccountChip";
 import { HomeEmptyState } from "popup/components/account/HomeEmptyState";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { Shimmer } from "popup/components/Shimmer";
+import {
+  ScreenReaderOnly,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "popup/basics/shadcn/Sheet";
 import { ROUTES } from "popup/constants/routes";
 import {
   loadThruputBalances,
@@ -21,18 +27,16 @@ import { navigateTo } from "popup/helpers/navigate";
 import { thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
 import { HOG_TOKEN } from "thruput/networks";
-import {
-  ThruputUiAction,
-  type ThruputBalance,
-  type ThruputState,
-} from "thruput/types";
+import { ThruputUiAction, type ThruputState } from "thruput/types";
 
 import { AccountSheet } from "./AccountSheet";
 import { ConnectedAppsSheet } from "./ConnectedAppsSheet";
 import { ThruputModePill } from "./ModePill";
 import { NetworkResetNotice } from "./NetworkResetNotice";
 import { ThruputTokenRow } from "./TokenRow";
-import { TokenSheet } from "./TokenSheet";
+import { ThruputTokenDetail } from "./TokenDetail";
+
+import "popup/components/account/AccountAssets/styles.scss";
 import {
   errorText,
   formatBalance,
@@ -57,7 +61,20 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
   const { balances, status, error } = useSelector(thruputBalancesSelector);
   const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
   const [isConnectedAppsOpen, setIsConnectedAppsOpen] = useState(false);
-  const [selectedToken, setSelectedToken] = useState<ThruputBalance>();
+  const location = useLocation();
+  // The token whose details are open. Send returns here with
+  // ?token_detail=<address>, as Varial's Send returns to asset details.
+  const [selectedAddress, setSelectedAddress] = useState(
+    () => new URLSearchParams(location.search).get("token_detail") ?? "",
+  );
+  const selectedToken = balances?.find(
+    (token) => token.address === selectedAddress,
+  );
+  const closeTokenDetail = () => {
+    setSelectedAddress("");
+    if (new URLSearchParams(location.search).has("token_detail"))
+      navigate({ pathname: location.pathname, search: "" }, { replace: true });
+  };
   const [isFunding, setIsFunding] = useState(false);
   const [notice, setNotice] = useState<{ isError: boolean; text: string }>();
 
@@ -264,11 +281,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
                             ? t("Unavailable")
                             : formatBalance(token.balance, token.decimals)
                         }
-                        onClick={
-                          token.address === HOG_TOKEN.address
-                            ? undefined
-                            : () => setSelectedToken(token)
-                        }
+                        onClick={() => setSelectedAddress(token.address)}
                       />
                     ))}
               </div>
@@ -292,13 +305,34 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
         isOpen={isConnectedAppsOpen}
         onClose={() => setIsConnectedAppsOpen(false)}
       />
-      <TokenSheet
-        network={wallet.network}
-        account={account}
-        token={selectedToken}
-        onClose={() => setSelectedToken(undefined)}
-        onRemoved={reloadBalances}
-      />
+      <Sheet
+        open={!!selectedToken}
+        onOpenChange={(open) => {
+          if (!open) closeTokenDetail();
+        }}
+      >
+        <SheetContent
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          aria-describedby={undefined}
+          side="bottom"
+          className="AccountAssets__asset-detail__wrapper"
+        >
+          <ScreenReaderOnly>
+            <SheetTitle>
+              {selectedToken ? tokenLabel(t, selectedToken) : ""}
+            </SheetTitle>
+          </ScreenReaderOnly>
+          {selectedToken ? (
+            <ThruputTokenDetail
+              wallet={wallet}
+              account={account}
+              token={selectedToken}
+              onClose={closeTokenDetail}
+              onRemoved={reloadBalances}
+            />
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </>
   );
 };

@@ -4,7 +4,13 @@ import {
   addressToStrkey,
   toBase58,
 } from "@thruputchain/client";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore, type Middleware } from "@reduxjs/toolkit";
@@ -1214,6 +1220,102 @@ describe("Thruput Send", () => {
     );
     expect(screen.queryByTestId("thruput-send-failed")).toBeNull();
     expect(sends()).toHaveLength(1);
+  });
+});
+
+describe("Thruput token details", () => {
+  const transfer = (
+    id: string,
+    token: typeof userToken,
+    rawAmount: string,
+  ) => ({
+    id,
+    kind: "received",
+    hash: toBase58(bytes(0xa0 + Number(id))),
+    height: "10",
+    time: Date.UTC(2026, 10, Number(id)),
+    token,
+    rawAmount,
+    counterparty: recipient,
+  });
+  const respondWithHistory = () => {
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.HISTORY
+        ? {
+            rows: [
+              transfer("1", HOG_TOKEN as typeof userToken, "10000000"),
+              transfer("2", userToken, "2000000"),
+            ],
+            cursors: { tokens: {} },
+            hasMore: false,
+            unavailable: [],
+            coverage: [],
+          }
+        : respond(action, input),
+    );
+  };
+  const openToken = async (name: string) => {
+    const rows = await screen.findAllByTestId("thruput-token-row");
+    fireEvent.click(rows.find((row) => row.textContent?.includes(name))!);
+    return screen.findByTestId("thruput-token-detail");
+  };
+
+  it("shows the native token's balance and only its transfers", async () => {
+    respondWithHistory();
+    mount();
+    const detail = await openToken("Native tokens");
+    expect(screen.getByTestId("thruput-token-balance")).toHaveTextContent(
+      "12.5 Native tokens",
+    );
+    const items = await within(detail).findAllByTestId("thruput-history-item");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("1");
+    expect(detail).not.toHaveTextContent("MINE");
+  });
+
+  it("opens from the token_detail parameter that Send returns with", async () => {
+    respondWithHistory();
+    mount(`/?token_detail=${userToken.address}`);
+    const detail = await screen.findByTestId("thruput-token-detail");
+    expect(screen.getByTestId("thruput-token-balance")).toHaveTextContent(
+      "0 MINE",
+    );
+    expect(
+      await within(detail).findAllByTestId("thruput-history-item"),
+    ).toHaveLength(1);
+  });
+
+  it("removes a token that the user added after the user confirms", async () => {
+    respondWithHistory();
+    mount();
+    await openToken("MINE");
+    fireEvent.click(screen.getByTestId("thruput-token-options"));
+    fireEvent.click(await screen.findByTestId("thruput-token-remove"));
+    const sheet = await screen.findByTestId("thruput-remove-token-sheet");
+    expect(sheet).toHaveTextContent("Remove Token");
+    expect(sheet).toHaveTextContent(
+      "Your balance stays in your account. You can add the token again at any time.",
+    );
+    fireEvent.click(screen.getByTestId("thruput-token-confirm"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.REMOVE_TOKEN, {
+        account: account.address,
+        token: userToken.address,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("thruput-token-detail")).toBeNull(),
+    );
+  });
+
+  it("does not offer Remove for the native token", async () => {
+    respondWithHistory();
+    mount();
+    await openToken("Native tokens");
+    fireEvent.click(screen.getByTestId("thruput-token-options"));
+    expect(await screen.findByText("Copy address")).toBeInTheDocument();
+    expect(screen.queryByTestId("thruput-token-remove")).toBeNull();
   });
 });
 

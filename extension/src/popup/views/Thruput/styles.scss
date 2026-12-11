@@ -152,24 +152,8 @@
   }
 }
 
-.ThruputSheet {
-  @extend %thruput-stack;
-
-  &__row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: pxToRem(12px);
-    color: var(--sds-clr-gray-12);
-
-    > span:first-child {
-      color: var(--sds-clr-gray-11);
-    }
-  }
-
-  &__note {
-    @extend %thruput-note;
-  }
+.ThruputSheet__note {
+  @extend %thruput-note;
 }
 
 .ThruputForm {
@@ -235,6 +219,14 @@
 }
 
 // Varial's history icon slot already has its size and spacing.
+// The token icon in token details, at the size of Varial's asset icon.
+.ThruputTokenDetail__badge {
+  width: pxToRem(40px);
+  height: pxToRem(40px);
+  margin-right: 0;
+  font-size: pxToRem(18px);
+}
+
 .HistoryItem__icon .ThruputTokenRow__badge,
 .TransactionDetailModal__icon .ThruputTokenRow__badge {
   margin-right: 0;
