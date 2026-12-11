@@ -209,6 +209,12 @@
     @extend %thruput-note;
   }
 
+  &__loader {
+    display: flex;
+    justify-content: center;
+    padding: pxToRem(8px) 0 pxToRem(16px);
+  }
+
   &__remove {
     summary {
       @extend %thruput-note;

@@ -1,7 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { Button, Notification, Text } from "@stellar/design-system";
+import { Button, Loader, Notification, Text } from "@stellar/design-system";
 
 import type { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
@@ -25,9 +31,14 @@ import { errorText } from "./helpers";
 
 import "popup/views/AccountHistory/styles.scss";
 
+// Older pages load by themselves at the end of the list. After this many pages
+// in a row that add no rows, the list waits for the user instead.
+const MAX_EMPTY_PAGES = 3;
+
 /**
  * Thruput activity in the layout of Varial's Activity: rows grouped by month,
- * and a detail sheet for each row.
+ * and a detail sheet for each row. Varial shows the whole history at once;
+ * Thruput history comes in pages, which load when the user reaches the end.
  */
 export const ThruputActivity = ({
   wallet,
@@ -40,30 +51,40 @@ export const ThruputActivity = ({
   const dispatch = useDispatch<AppDispatch>();
   const [history, setHistory] = useState<ThruputHistoryPage>();
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
+  // The cause of the last failed load. Its text is made at render, so a
+  // language change does not load the history again.
+  const [error, setError] = useState<unknown>();
   const [activeId, setActiveId] = useState<string | null>(null);
+  // Pages in a row that added no rows.
+  const [emptyPages, setEmptyPages] = useState(0);
+  const end = useRef<HTMLDivElement>(null);
+  // Only the latest load may change the list.
+  const lastLoad = useRef(0);
 
   const loadHistory = useCallback(
     async (previous?: ThruputHistoryPage) => {
+      const load = ++lastLoad.current;
       setIsLoading(true);
-      setError("");
+      setError(undefined);
       try {
         const page = await thruputRequest(ThruputUiAction.HISTORY, {
           account: account.address,
           networkHash: wallet.networkHash,
           ...(previous ? { cursors: previous.cursors } : {}),
         });
-        setHistory({
-          ...page,
-          rows: mergeThruputHistory(previous?.rows ?? [], page.rows),
-        });
+        if (load !== lastLoad.current) return;
+        const rows = mergeThruputHistory(previous?.rows ?? [], page.rows);
+        setHistory({ ...page, rows });
+        setEmptyPages((count) =>
+          previous && rows.length === previous.rows.length ? count + 1 : 0,
+        );
       } catch (cause) {
-        setError(errorText(t, cause));
+        if (load === lastLoad.current) setError(cause ?? true);
       } finally {
-        setIsLoading(false);
+        if (load === lastLoad.current) setIsLoading(false);
       }
     },
-    [account.address, wallet.networkHash, t],
+    [account.address, wallet.networkHash],
   );
 
   useEffect(() => {
@@ -80,6 +101,29 @@ export const ThruputActivity = ({
     [history, wallet.outgoing, wallet.networkHash, account.address],
   );
   const sections = groupActivityByMonth(items);
+
+  // Load the next page when the end of the list is on screen, unless the last
+  // load failed or several pages in a row were empty. Without
+  // IntersectionObserver, the user loads pages with the button.
+  const canLoadMore = !!history?.hasMore && !isLoading;
+  const canAutoLoad =
+    canLoadMore &&
+    error === undefined &&
+    emptyPages < MAX_EMPTY_PAGES &&
+    typeof IntersectionObserver !== "undefined";
+  useEffect(() => {
+    const target = end.current;
+    if (!canAutoLoad || !history || !target) return undefined;
+    // A new observer reports at once, so a short list keeps loading too.
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        void loadHistory(history);
+      }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [canAutoLoad, history, loadHistory]);
   const activeItem = items.find((item) => item.id === activeId);
 
   if (!history && isLoading) return <Loading />;
@@ -87,10 +131,10 @@ export const ThruputActivity = ({
   return (
     <>
       <View.AppHeader pageTitle={t("Activity")} isFloating />
-      <View.Content hasNoTopPadding>
+      <View.Content hasNoTopPadding hasNoBottomPadding>
         <div className="AccountHistory" data-testid="thruput-activity">
-          {error ? (
-            <Notification variant="error" title={error}>
+          {error !== undefined ? (
+            <Notification variant="error" title={errorText(t, error)}>
               {/* Without a first page there is no Load more to retry with. */}
               {!history && !isLoading ? (
                 <Button
@@ -133,26 +177,23 @@ export const ThruputActivity = ({
               {t("Some transfer history is unavailable.")}
             </div>
           ) : null}
-          {history?.hasMore ? (
+          {history?.hasMore && isLoading ? (
+            <div className="ThruputActivity__loader">
+              <Loader size="2rem" />
+            </div>
+          ) : null}
+          {canLoadMore && !canAutoLoad ? (
             <Button
               size="md"
               variant="tertiary"
               isFullWidth
-              isLoading={isLoading}
-              disabled={isLoading}
               onClick={() => loadHistory(history)}
+              data-testid="thruput-activity-load-more"
             >
               {items.length ? t("Load more") : t("Search older activity")}
             </Button>
           ) : null}
-          {/* Says which transfers the list can include. */}
-          {history ? (
-            <div className="ThruputActivity__note">
-              {t(
-                "Shows recent account transactions and incoming transfers for tracked tokens. This is not a complete portfolio history.",
-              )}
-            </div>
-          ) : null}
+          <div ref={end} />
         </div>
       </View.Content>
       <SlideupModal

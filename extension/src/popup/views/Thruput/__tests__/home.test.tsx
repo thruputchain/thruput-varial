@@ -635,6 +635,90 @@ describe("Thruput home", () => {
     expect(await screen.findByText("Interacted")).toBeInTheDocument();
   });
 
+  describe("at the end of the activity list", () => {
+    // Reports the end of the list as on screen as soon as it is observed.
+    class OnScreenObserver {
+      private isConnected = true;
+      constructor(private report: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        queueMicrotask(() => {
+          if (this.isConnected)
+            this.report(
+              [{ isIntersecting: true, target } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+        });
+      }
+      disconnect() {
+        this.isConnected = false;
+      }
+    }
+    const page = (ids: string[], hasMore: boolean) => ({
+      rows: ids.map((id, index) => ({
+        id,
+        kind: "transaction",
+        hash: toBase58(bytes(0x90 + Number(id))),
+        height: String(10 - index),
+      })),
+      cursors: { tokens: {}, next: ids.join() },
+      hasMore,
+      unavailable: [],
+      coverage: [],
+    });
+    const historyCalls = () =>
+      request.mock.calls.filter(
+        ([action]) => action === ThruputUiAction.HISTORY,
+      );
+
+    beforeEach(() => {
+      Object.defineProperty(window, "IntersectionObserver", {
+        configurable: true,
+        writable: true,
+        value: OnScreenObserver,
+      });
+    });
+    afterEach(() => {
+      delete (window as { IntersectionObserver?: unknown })
+        .IntersectionObserver;
+    });
+
+    it("loads older activity by itself", async () => {
+      const respond = request.getMockImplementation()!;
+      request.mockImplementation(async (action, input) => {
+        if (action !== ThruputUiAction.HISTORY) return respond(action, input);
+        return (input as { cursors?: unknown }).cursors
+          ? page(["2"], false)
+          : page(["1"], true);
+      });
+      mount(`${ROUTES.thruput}/activity`);
+      await waitFor(() =>
+        expect(screen.getAllByTestId("thruput-history-item")).toHaveLength(2),
+      );
+      expect(historyCalls()).toHaveLength(2);
+      expect(historyCalls()[1][1]).toMatchObject({
+        cursors: { next: "1" },
+      });
+      expect(
+        screen.queryByTestId("thruput-activity-load-more"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("waits for the user after several empty pages", async () => {
+      const respond = request.getMockImplementation()!;
+      request.mockImplementation(async (action, input) =>
+        action === ThruputUiAction.HISTORY
+          ? page([], true)
+          : respond(action, input),
+      );
+      mount(`${ROUTES.thruput}/activity`);
+      const button = await screen.findByTestId("thruput-activity-load-more");
+      expect(button).toHaveTextContent("Search older activity");
+      expect(historyCalls()).toHaveLength(4);
+      fireEvent.click(button);
+      await waitFor(() => expect(historyCalls()).toHaveLength(5));
+    });
+  });
+
   it("does not carry a removal acknowledgement to another record", async () => {
     const saved = (hash: string, createdAt: number) => ({
       hash,
@@ -708,8 +792,8 @@ describe("Thruput home", () => {
     expect(screen.getByText("+1000")).toBeInTheDocument();
     expect(screen.getByText("Dec 01")).toBeInTheDocument();
     expect(
-      screen.getByText(/incoming transfers for tracked tokens/),
-    ).toBeInTheDocument();
+      screen.queryByText(/incoming transfers for tracked tokens/),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("thruput-history-item"));
     const detail = await screen.findByTestId("ThruputActivityDetail");
     expect(detail).toHaveTextContent("Received Native tokens");
