@@ -17,7 +17,7 @@ import { navigateTo } from "popup/helpers/navigate";
 import { thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
 import { HOG_TOKEN } from "thruput/networks";
-import { ThruputUiAction } from "thruput/types";
+import { ThruputUiAction, type ThruputPreparedTransfer } from "thruput/types";
 
 import {
   errorText,
@@ -25,6 +25,7 @@ import {
   parseUserAddress,
   tokenLabel,
 } from "./helpers";
+import { TransactionCalls } from "./TransactionReview";
 
 export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
   const { t } = useTranslation();
@@ -36,6 +37,7 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
   const [amount, setAmount] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
+  const [prepared, setPrepared] = useState<ThruputPreparedTransfer>();
 
   useEffect(() => {
     if (!balances) dispatch(loadThruputBalances(account.address));
@@ -52,26 +54,74 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
     setIsBusy(true);
     setError("");
     try {
-      const prepared = await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
-        account: account.address,
-        token,
-        recipient: recipientAddress,
-        amount: amount.trim(),
-      });
-      // The background opens the approval window and submits after approval.
-      await thruputRequest(ThruputUiAction.SEND, {
-        account: account.address,
-        ...prepared,
-      });
-      await dispatch(loadThruputWallet());
-      dispatch(loadThruputBalances(account.address));
-      navigateTo(ROUTES.thruputActivity, navigate);
+      setPrepared(
+        await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
+          account: account.address,
+          token,
+          recipient: recipientAddress,
+          amount: amount.trim(),
+        }),
+      );
     } catch (cause) {
       setError(errorText(t, cause));
     } finally {
       setIsBusy(false);
     }
   };
+
+  const confirm = async () => {
+    if (!prepared) return;
+    setIsBusy(true);
+    setError("");
+    try {
+      // The background signs only the transfer that it prepared and showed.
+      await thruputRequest(ThruputUiAction.SEND, {
+        account: account.address,
+        id: prepared.id,
+      });
+      await dispatch(loadThruputWallet());
+      dispatch(loadThruputBalances(account.address));
+      navigateTo(ROUTES.thruputActivity, navigate);
+    } catch (cause) {
+      setPrepared(undefined);
+      setError(errorText(t, cause));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  if (prepared)
+    return (
+      <>
+        <SubviewHeader title={t("Send")} />
+        <View.Content>
+          <div className="ThruputForm" data-testid="thruput-send-review">
+            <TransactionCalls review={prepared.review} />
+            <Button
+              size="lg"
+              variant="tertiary"
+              isFullWidth
+              isRounded
+              disabled={isBusy}
+              onClick={() => setPrepared(undefined)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              isFullWidth
+              isRounded
+              isLoading={isBusy}
+              data-testid="thruput-send-confirm"
+              onClick={confirm}
+            >
+              {t("Confirm")}
+            </Button>
+          </div>
+        </View.Content>
+      </>
+    );
 
   return (
     <>
@@ -140,9 +190,7 @@ export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
             isLoading={isBusy}
             disabled={isBusy || !recipientAddress || !amount.trim()}
           >
-            {isBusy
-              ? t("Confirm in the approval window")
-              : t("Review transfer")}
+            {t("Review transfer")}
           </Button>
         </form>
       </View.Content>

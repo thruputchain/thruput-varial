@@ -9,8 +9,9 @@ import {
 import { inspectThruputTransaction } from "thruput/transactions";
 import { ThruputOutcome } from "thruput/types";
 
-import { queueApproval } from "../approvals";
+import { signApprovedTransaction } from "../approvals";
 import {
+  approvalScope,
   isUnresolved,
   ownOrigin,
   type SigningRequest,
@@ -30,11 +31,14 @@ import {
 } from "../outcome";
 import { requestText } from "../policy";
 import { prepareThruputTransfer } from "../portfolio";
-import { assertCurrent } from "../session";
+import { assertCurrent, currentEpoch, eligible, prepared } from "../session";
 import { submit } from "../submit";
 import type { AccountRequest, SessionRequest } from "./types";
 
 const MIN_HISTORY_TOKEN_CURSORS = 65;
+/** As long as an approval window waits for the user. */
+const PREPARED_TRANSFER_TTL_MS = 115_000;
+const MAX_PREPARED_TRANSFERS = 8;
 
 /** Checks the original transaction and saves what the network reports. */
 export const observe = async ({ message, value }: SessionRequest) => {
@@ -130,40 +134,70 @@ export const prepareTransfer = async ({
     parseWalletIdentifier(message.recipient),
     requestText(message.amount, 100),
   );
+  const review = inspectThruputTransaction(transaction, account).review;
   await assertCurrent(value.epoch);
-  return {
-    transaction,
+  // Keep the bytes here. Send signs only a transfer prepared in this session.
+  for (const [id, item] of prepared)
+    if (item.expiresAt <= Date.now()) prepared.delete(id);
+  while (prepared.size >= MAX_PREPARED_TRANSFERS)
+    prepared.delete(prepared.keys().next().value!);
+  const id = crypto.randomUUID();
+  prepared.set(id, {
+    account: account.address,
     networkHash: data.networkHash,
-    review: inspectThruputTransaction(transaction, account).review,
-  };
+    transaction,
+    epoch: value.epoch,
+    expiresAt: Date.now() + PREPARED_TRANSFER_TTL_MS,
+  });
+  return { id, networkHash: data.networkHash, review };
 };
 
 /**
- * Sends a transfer that the wallet prepared. It uses the same approval window
- * and single-use submission as a request from an app.
+ * Sends a transfer that the wallet prepared, after the user confirmed its
+ * review in the Send screen. The request names the prepared transfer, so the
+ * wallet signs only the bytes it built and showed, and only once. Signing and
+ * submission use the same checks as an approved request from an app.
  */
-export const send = async ({ message, sender, account }: AccountRequest) => {
+export const send = async ({
+  message,
+  sender,
+  account,
+  value,
+}: AccountRequest) => {
+  const id = requestText(message.id, 64);
+  const item = prepared.get(id);
+  // One confirmation, one signature: the ID cannot be used again.
+  prepared.delete(id);
+  if (!item || item.account !== account.address || item.expiresAt <= Date.now())
+    throw new WalletProviderError(4100, "Review the transfer again");
+  await assertCurrent(item.epoch);
+  if (item.networkHash !== value.data.networkHash)
+    throw new WalletProviderError(4901, "Wrong Thruput network");
   const request = parseProviderRequest({
     method: "signTransaction",
     params: {
       account: account.address,
-      networkHash: message.networkHash,
-      transaction: message.transaction,
+      networkHash: item.networkHash,
+      transaction: item.transaction,
     },
   }) as SigningRequest;
-  const signed = (await queueApproval(
-    request,
-    crypto.randomUUID(),
-    ownOrigin(),
-    sender,
-  )) as { signedTransaction: string; hash: string };
+  const origin = ownOrigin();
+  // As for a new request from an app: an older signature cannot be submitted.
+  eligible.delete(approvalScope({ origin, ...request.params }));
+  const signed = await signApprovedTransaction(
+    origin,
+    request.params,
+    value,
+    () => assertCurrent(item.epoch),
+    () => currentEpoch() === item.epoch,
+  );
   return submit(
     {
       account: account.address,
       networkHash: request.params.networkHash,
       signedTransaction: signed.signedTransaction,
     },
-    ownOrigin(),
+    origin,
     sender,
   );
 };

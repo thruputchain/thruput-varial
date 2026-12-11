@@ -1029,6 +1029,66 @@ describe("Thruput screens", () => {
       }),
     );
   });
+
+  it("confirms a send in the popup by the ID of the prepared transfer", async () => {
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.PREPARE_TRANSFER
+        ? {
+            id: "transfer-1",
+            networkHash: wallet.networkHash,
+            review: {
+              root: account.address,
+              method: "execute",
+              gasLimit: "1000000",
+              expiryHeight: "120",
+              nonce: "7",
+              calls: [
+                {
+                  target: HOG_TOKEN.address,
+                  entrypoint: "transfer",
+                  gasLimit: "500000",
+                  calldata: "0xabcdef",
+                  transfer: {
+                    recipient,
+                    rawAmount: "15000000",
+                    displayAmount: "1.5",
+                    symbol: "HOG",
+                  },
+                },
+              ],
+              attachedContracts: [],
+            },
+          }
+        : respond(action, input),
+    );
+    mount(ROUTES.thruputSend);
+    fireEvent.change(
+      await screen.findByLabelText("Recipient Thruput address"),
+      { target: { value: addressToStrkey(bytes(0x56)) } },
+    );
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "1.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review transfer" }));
+    await screen.findByTestId("thruput-send-review");
+    expect(screen.getByTestId("thruput-review-amount")).toHaveTextContent(
+      "1.5 Native tokens",
+    );
+    expect(screen.getByTestId("thruput-review-recipient")).toHaveTextContent(
+      shortAddress(recipient),
+    );
+    expect(
+      request.mock.calls.some(([action]) => action === ThruputUiAction.SEND),
+    ).toBe(false);
+    fireEvent.click(screen.getByTestId("thruput-send-confirm"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.SEND, {
+        account: account.address,
+        id: "transfer-1",
+      }),
+    );
+  });
 });
 
 describe("Thruput custom networks", () => {

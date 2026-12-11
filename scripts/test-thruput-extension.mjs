@@ -421,14 +421,16 @@ try {
     .getByLabel("Recipient Thruput address", { exact: true })
     .fill(addressToStrkey(addressFromBase58(imported.address)));
   await wallet.getByLabel("Amount", { exact: true }).fill("1");
-  const transferPage = context.waitForEvent("page");
+  const pagesBefore = context.pages().length;
   await wallet
     .getByRole("button", { name: "Review transfer", exact: true })
     .click();
-  const transferPopup = await transferPage;
-  await transferPopup.getByTestId("thruput-approval-confirm").click();
+  // The wallet's own send is confirmed in the popup, not in a new window.
+  await wallet.getByTestId("thruput-send-review").waitFor();
+  await wallet.getByTestId("thruput-send-confirm").click();
   // Send opens Activity, which lists the record this wallet saved.
   await wallet.getByTestId("thruput-history-item").first().waitFor();
+  assert.equal(context.pages().length, pagesBefore, "Send opens no window");
   const transfer = (await callWallet("state")).outgoing.find(
     (item) => item.account === account.address,
   );

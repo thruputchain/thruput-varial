@@ -31,7 +31,7 @@ import {
   ThruputUiAction,
   type ThruputState,
 } from "thruput/types";
-import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   THRUPUT_STORAGE_KEY,
   defaultThruputStorage,
@@ -173,6 +173,10 @@ beforeEach(() => {
     readThruputNetworkHash: jest.fn(
       async () => "NewFuturenetHash1111111111111111",
     ),
+  }));
+  jest.doMock("../portfolio", () => ({
+    ...jest.requireActual("../portfolio"),
+    prepareThruputTransfer: jest.fn(async () => unsignedTransaction()),
   }));
   browser = require("webextension-polyfill");
   handle = require("../service").handleThruputMessage;
@@ -1036,5 +1040,83 @@ describe("Thruput provider boundaries", () => {
     ).toMatchObject({ error: { code: 4100 } });
     expect(disk.approvals).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("Thruput wallet sends", () => {
+  const prepare = async () => {
+    const response = (await call(ThruputUiAction.PREPARE_TRANSFER, {
+      account: account.address,
+      token: HOG_TOKEN.address,
+      recipient: account.address,
+      amount: "1",
+    })) as { result: { id: string; networkHash: string } };
+    expect(response.result).toMatchObject({ networkHash: disk.networkHash });
+    return response.result.id;
+  };
+  const sendPrepared = (id: unknown) =>
+    call(ThruputUiAction.SEND, { account: account.address, id });
+
+  it("signs and submits a prepared transfer once without opening a window", async () => {
+    const id = await prepare();
+    expect(signer).not.toHaveBeenCalled();
+    expect(await sendPrepared(id)).toHaveProperty("result");
+    expect(browser.windows.create).not.toHaveBeenCalled();
+    expect(signer).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(disk.outgoing).toHaveLength(1);
+    expect(disk.approvals).toHaveLength(0);
+    expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    expect(signer).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets prepared transfers when the session changes", async () => {
+    const id = await prepare();
+    await call(ThruputUiAction.SELECT_ACCOUNT, { account: account.address });
+    await call(ThruputUiAction.STATE);
+    expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    expect(signer).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("rejects a prepared transfer after its review expires", async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const id = await prepare();
+      clock.mockReturnValue(now + 120_000);
+      expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(signer).not.toHaveBeenCalled();
+  });
+
+  it("does not sign transaction bytes that the wallet did not prepare", async () => {
+    expect(
+      await call(ThruputUiAction.SEND, {
+        account: account.address,
+        networkHash: disk.networkHash,
+        transaction: unsignedTransaction(),
+      }),
+    ).toMatchObject({ error: {} });
+    expect(await sendPrepared(randomUUID())).toMatchObject({
+      error: { code: 4100 },
+    });
+    expect(signer).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not send from a web page", async () => {
+    const id = await prepare();
+    expect(
+      await call(
+        ThruputUiAction.SEND,
+        { account: account.address, id },
+        pageSender,
+      ),
+    ).toMatchObject({ error: {} });
+    expect(signer).not.toHaveBeenCalled();
   });
 });

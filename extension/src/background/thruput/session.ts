@@ -49,6 +49,20 @@ export const grants = new Map<string, string[]>();
 export const eligible = new Map<string, string>();
 /** Approvals that wait for the user. */
 export const pending = new Map<string, Pending>();
+
+/**
+ * A transfer that the wallet built for its own Send screen. The user reviews
+ * it in the popup, and Send signs exactly these bytes, once.
+ */
+export interface PreparedTransfer {
+  account: string;
+  networkHash: string;
+  transaction: string;
+  epoch: number;
+  expiresAt: number;
+}
+/** Transfers that the Send screen can still confirm, by random ID. */
+export const prepared = new Map<string, PreparedTransfer>();
 /** Documents that used the provider, by document ID. */
 export const documents = new Map<string, ThruputSender>();
 export const publishedSessions = new Map<string, string>();
@@ -148,12 +162,16 @@ export const cancel = (
     void browser.windows.remove(item.window).catch(() => {});
 };
 
-/** Starts a new epoch. Ends grants, eligibility and pending approvals. */
+/**
+ * Starts a new epoch. Ends grants, eligibility, prepared transfers and
+ * pending approvals.
+ */
 export const invalidate = (preserveConnect = false) => {
   epoch++;
   grants.clear();
   void persistPermissions().catch(() => {});
   eligible.clear();
+  prepared.clear();
   for (const item of pending.values()) {
     if (preserveConnect && item.request.method === "connect")
       item.epoch = epoch;

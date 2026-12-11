@@ -133,8 +133,12 @@ export type ThruputImportInput = { password: string } & (
   | { kind: "thruput-seed-v1"; seed: string }
 );
 
+/**
+ * A transfer that the background built and keeps. The Send screen shows the
+ * review, and confirms the transfer by its ID.
+ */
 export interface ThruputPreparedTransfer {
-  transaction: string;
+  id: string;
   networkHash: string;
   review: ThruputTransactionReview;
 }
@@ -208,7 +212,7 @@ export interface ThruputUiRequests {
     result: ThruputPreparedTransfer;
   };
   [ThruputUiAction.SEND]: {
-    input: AccountInput & { transaction: string; networkHash: string };
+    input: AccountInput & { id: string };
     result: { hash: string };
   };
   [ThruputUiAction.HISTORY]: {
