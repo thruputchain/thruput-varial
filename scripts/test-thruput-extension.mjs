@@ -102,6 +102,15 @@ const site = createServer((_, response) => {
   );
 });
 const delay = (ms) => new Promise((accept) => setTimeout(accept, ms));
+// With WALLET_SCREENSHOT_DIR set, saves a screenshot of a wallet window.
+const saveScreenshot = async (target, name) => {
+  if (!process.env.WALLET_SCREENSHOT_DIR) return;
+  await mkdir(process.env.WALLET_SCREENSHOT_DIR, { recursive: true });
+  await target.waitForTimeout(800);
+  await target.screenshot({
+    path: join(process.env.WALLET_SCREENSHOT_DIR, `${name}.png`),
+  });
+};
 // The short Z address that the wallet shows for a base58 account address.
 const shortZ = (address) => {
   const z = addressToStrkey(addressFromBase58(address));
@@ -417,9 +426,7 @@ try {
     .getByRole("button", { name: "Review transfer", exact: true })
     .click();
   const transferPopup = await transferPage;
-  await transferPopup
-    .getByRole("button", { name: "Approve signature", exact: true })
-    .click();
+  await transferPopup.getByTestId("thruput-approval-confirm").click();
   // Send opens Activity, which lists the record this wallet saved.
   await wallet.getByTestId("thruput-history-item").first().waitFor();
   const transfer = (await callWallet("state")).outgoing.find(
@@ -527,6 +534,8 @@ try {
   await connectPopup
     .getByRole("button", { name: "Unlock", exact: true })
     .click();
+  await connectPopup.getByTestId("thruput-connect").waitFor();
+  await saveScreenshot(connectPopup, "approval-connect");
   await connectPopup
     .getByRole("button", { name: "Connect", exact: true })
     .click();
@@ -621,9 +630,7 @@ try {
     });
     void pending.catch(() => {});
     const popup = await opened;
-    await popup
-      .getByRole("button", { name: "Approve signature", exact: true })
-      .click();
+    await popup.getByTestId("thruput-approval-confirm").click();
     const signed = await pending;
     await verifySignTransactionResult(
       signed,
@@ -673,6 +680,7 @@ try {
   void signing.catch(() => {});
   const signPopup = await signingPage;
   if (process.env.REQUIRE_THRUPUT_SIMULATION === "1") {
+    await signPopup.getByTestId("thruput-transaction-details-button").click();
     await signPopup
       .getByRole("button", { name: "Simulate invocation" })
       .click();
@@ -712,7 +720,13 @@ try {
         assert.match(topic, /^0x(?:[0-9a-f]{2})*$/);
     }
   }
-  await signPopup.getByRole("button", { name: "Approve signature" }).click();
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+    await signPopup.getByTestId("thruput-sign").waitFor();
+    await saveScreenshot(signPopup, "approval-sign");
+    await signPopup.getByTestId("thruput-transaction-details-button").click();
+    await saveScreenshot(signPopup, "approval-sign-details");
+  }
+  await signPopup.getByTestId("thruput-approval-confirm").click();
   const signed = await signing;
   await verifySignTransactionResult(
     signed,

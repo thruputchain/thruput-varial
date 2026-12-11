@@ -322,102 +322,47 @@
 // account, each account is a row with a checkbox.
 .ThruputApproval__account {
   align-items: center;
+
+  // The account name at the size of the other rows.
+  .Checkbox {
+    --Checkbox-font-size: 1rem;
+    --Checkbox-line-height: 1.5rem;
+  }
 }
 
-// Approval windows: connect and sign requests from apps.
-.Thruput {
-  @extend %thruput-stack;
-  gap: pxToRem(16px);
-  color: var(--sds-clr-gray-12);
-
-  h1 {
+// The sign window uses Varial's SignTransaction, Summary and Operations
+// styles. Thruput values are long addresses and hex, so they wrap.
+.ThruputReview {
+  &__note {
     margin: 0;
-    font-size: pxToRem(20px);
-    font-weight: var(--sds-fw-semi-bold);
-  }
-
-  p {
-    margin: 0;
-  }
-
-  fieldset {
-    @extend %thruput-stack;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  legend {
-    @extend %thruput-title;
-    padding-bottom: pxToRem(8px);
-  }
-
-  summary {
     color: var(--sds-clr-gray-11);
-    cursor: pointer;
   }
 
-  pre {
+  &__simulation {
     @extend %thruput-mono;
     max-height: pxToRem(240px);
+    margin: 0;
     overflow: auto;
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
     font-size: pxToRem(12px);
     white-space: pre-wrap;
   }
+}
 
-  &__address {
-    @extend %thruput-mono;
-    color: var(--sds-clr-gray-11);
-    font-size: pxToRem(12px);
-  }
+.Operations--item > .Operations__pair.ThruputReview__pair--long {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: pxToRem(4px);
 
-  &__notice {
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
-  }
+  > .Operations__pair--value {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
 
-  &__review,
-  &__call {
-    @extend %thruput-stack;
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
-
-    dl {
-      display: grid;
-      gap: pxToRem(4px);
-      margin: 0;
-    }
-
-    dt {
-      @extend %thruput-note;
-    }
-
-    dd {
+    .Operations__pair--value-text {
       @extend %thruput-mono;
-      margin: 0 0 pxToRem(8px);
+      overflow: visible;
+      white-space: normal;
+      word-break: break-all;
     }
-  }
-
-  &__account-choice {
-    display: flex;
-    gap: pxToRem(8px);
-    align-items: flex-start;
-
-    > span {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-  }
-
-  &__actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: pxToRem(8px);
   }
 }

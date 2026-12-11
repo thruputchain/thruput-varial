@@ -888,6 +888,90 @@ describe("Thruput approval windows", () => {
     );
   });
 
+  const signReview = () => ({
+    ...connectReview(),
+    account: account.address,
+    transaction: {
+      root: account.address,
+      method: "execute",
+      gasLimit: "1000000",
+      expiryHeight: "120",
+      nonce: "7",
+      calls: [
+        {
+          target: HOG_TOKEN.address,
+          entrypoint: "transfer",
+          gasLimit: "500000",
+          calldata: "0xabcdef",
+          transfer: {
+            recipient,
+            rawAmount: "10000000000",
+            displayAmount: "1000",
+            symbol: "HOG",
+          },
+        },
+      ],
+      attachedContracts: [],
+    },
+  });
+
+  it("asks to sign in Varial's Confirm Transaction sheet", async () => {
+    respondWith(signReview());
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    const sheet = await screen.findByTestId("thruput-sign");
+    expect(sheet).toHaveTextContent("Confirm Transaction");
+    expect(screen.getByTestId("thruput-sign-domain")).toHaveTextContent(
+      "app.example.com",
+    );
+    expect(screen.getByTestId("thruput-review-amount")).toHaveTextContent(
+      "1000 Native tokens",
+    );
+    expect(screen.getByTestId("thruput-review-recipient")).toHaveTextContent(
+      shortAddress(recipient),
+    );
+    expect(screen.getByTestId("thruput-account-key")).toHaveTextContent(
+      shortAddress(account.address),
+    );
+    expect(sheet).toHaveTextContent("Thruput Futurenet");
+    expect(sheet).toHaveTextContent("FeeNone");
+
+    fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
+    const details = screen.getByTestId("thruput-transaction-details");
+    expect(details).toHaveTextContent("DefaultWallet.execute");
+    expect(details).toHaveTextContent(displayAddress(recipient));
+    expect(details).toHaveTextContent("0xabcdef");
+
+    fireEvent.click(screen.getByTestId("thruput-approval-confirm"));
+    await waitFor(() =>
+      expect(decisions()[0][1]).toMatchObject({
+        id: "request-1",
+        accepted: true,
+      }),
+    );
+  });
+
+  it("simulates the invocation in the transaction details", async () => {
+    respondWith(signReview());
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.SIMULATE
+        ? { output: { result: "return" } }
+        : respond(action, input),
+    );
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    fireEvent.click(
+      await screen.findByTestId("thruput-transaction-details-button"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Simulate invocation" }),
+    );
+    expect(await screen.findByText(/"result": "return"/)).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.SIMULATE, {
+      id: "request-1",
+      account: account.address,
+    });
+  });
+
   it("rejects the request with Cancel", async () => {
     respondWith(connectReview());
     mount(`${ROUTES.thruput}?approval=request-1`);
