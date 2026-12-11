@@ -345,9 +345,25 @@ try {
   await wallet.getByTestId("thruput-receive-qr").waitFor();
   const zAddress = addressToStrkey(addressFromBase58(account.address));
   assert.equal(
-    await wallet.getByTestId("thruput-address").innerText(),
+    await wallet.getByTestId("thruput-receive-address").innerText(),
+    `${zAddress.slice(0, 4)}…${zAddress.slice(-4)}`,
+    "receive shows the short Z address, as Varial shows a Stellar address",
+  );
+  // The screen shows only the short address. Check the full address that
+  // the copy button writes. The page records it, so the test does not need
+  // clipboard permission.
+  await wallet.evaluate(() => {
+    window.__copiedAddress = undefined;
+    navigator.clipboard.writeText = async (text) => {
+      window.__copiedAddress = text;
+    };
+  });
+  await wallet.getByTestId("thruput-receive-copy").click();
+  await wallet.waitForFunction(() => window.__copiedAddress !== undefined);
+  assert.equal(
+    await wallet.evaluate(() => window.__copiedAddress),
     zAddress,
-    "receive shows the Z address",
+    "receive copies the Z address",
   );
   assert.equal(
     await wallet.getByText(account.stellarPublicKey, { exact: true }).count(),

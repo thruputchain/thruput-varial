@@ -625,11 +625,25 @@ describe("Thruput home", () => {
 });
 
 describe("Thruput screens", () => {
-  it("shows the receive address as a Z address", async () => {
+  it("shows the receive screen with Varial's layout and copies the Z address", async () => {
+    const writeText = jest.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
     mount(ROUTES.thruputReceive);
-    expect(await screen.findByTestId("thruput-address")).toHaveTextContent(
-      addressToStrkey(bytes(0x12)),
+    const zAddress = addressToStrkey(bytes(0x12));
+    expect(
+      await screen.findByTestId("thruput-receive-account-name"),
+    ).toHaveTextContent("Account 1");
+    expect(screen.getByTestId("thruput-receive-address")).toHaveTextContent(
+      `${zAddress.slice(0, 4)}…${zAddress.slice(-4)}`,
     );
+    expect(screen.getByTestId("thruput-receive-qr")).toBeInTheDocument();
+    expect(
+      screen.getByText("This address supports Thruput network."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy wallet address" }),
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(zAddress));
   });
 
   it("accepts a Z address in Send and sends base58 to the background", async () => {
