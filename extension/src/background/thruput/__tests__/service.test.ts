@@ -177,6 +177,11 @@ beforeEach(() => {
   jest.doMock("../portfolio", () => ({
     ...jest.requireActual("../portfolio"),
     prepareThruputTransfer: jest.fn(async () => unsignedTransaction()),
+    loadThruputToken: jest.fn(async (_client, address: string) => ({
+      address,
+      symbol: "MINE",
+      decimals: 6,
+    })),
   }));
   browser = require("webextension-polyfill");
   handle = require("../service").handleThruputMessage;
@@ -1118,5 +1123,39 @@ describe("Thruput wallet sends", () => {
       ),
     ).toMatchObject({ error: {} });
     expect(signer).not.toHaveBeenCalled();
+  });
+});
+
+describe("Thruput token lookup", () => {
+  const token = toBase58(new Uint8Array(32).fill(0x66));
+  const lookup = (address: string, sender = uiSender) =>
+    call(
+      ThruputUiAction.LOOKUP_TOKEN,
+      { account: account.address, token: address },
+      sender,
+    );
+
+  it("reads a token without saving it", async () => {
+    expect(await lookup(token)).toEqual({
+      result: { address: token, symbol: "MINE", decimals: 6, tracked: false },
+    });
+    expect(disk.tokens[disk.networkHash] ?? []).toHaveLength(0);
+  });
+
+  it("marks tracked tokens", async () => {
+    expect(await lookup(HOG_TOKEN.address)).toMatchObject({
+      result: { tracked: true },
+    });
+    await call(ThruputUiAction.ADD_TOKEN, {
+      account: account.address,
+      token,
+    });
+    expect(await lookup(token)).toMatchObject({ result: { tracked: true } });
+  });
+
+  it("rejects an invalid address and web pages", async () => {
+    expect(await lookup("not an address")).toMatchObject({ error: {} });
+    expect(await lookup(token, pageSender)).toMatchObject({ error: {} });
+    expect(disk.tokens[disk.networkHash] ?? []).toHaveLength(0);
   });
 });

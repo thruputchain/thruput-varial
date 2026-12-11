@@ -110,6 +110,7 @@ export enum ThruputUiAction {
   ADD_NETWORK = "addNetwork",
   REMOVE_NETWORK = "removeNetwork",
   PORTFOLIO = "portfolio",
+  LOOKUP_TOKEN = "lookupToken",
   ADD_TOKEN = "addToken",
   REMOVE_TOKEN = "removeToken",
   AIRDROP = "airdrop",
@@ -197,6 +198,11 @@ export interface ThruputUiRequests {
   [ThruputUiAction.PORTFOLIO]: {
     input: AccountInput;
     result: ThruputBalance[];
+  };
+  [ThruputUiAction.LOOKUP_TOKEN]: {
+    input: AccountInput & { token: string };
+    /** `tracked`: the token is in the wallet's list for this network. */
+    result: ThruputToken & { tracked: boolean };
   };
   [ThruputUiAction.ADD_TOKEN]: {
     input: AccountInput & { token: string };

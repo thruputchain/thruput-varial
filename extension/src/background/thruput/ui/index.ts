@@ -10,7 +10,13 @@ import { requireThruputUi, type ThruputSender } from "../policy";
 import { accountFor, assertCurrent, snapshot } from "../session";
 import { trackedThruputTokens } from "../tokens";
 import { decideApproval, getApproval, simulate } from "./approvals";
-import { addToken, airdrop, portfolio, removeToken } from "./tokens";
+import {
+  addToken,
+  airdrop,
+  lookupToken,
+  portfolio,
+  removeToken,
+} from "./tokens";
 import {
   acknowledge,
   history,
@@ -73,6 +79,7 @@ const ACCOUNT: Partial<
   Record<ThruputUiAction, (request: AccountRequest) => unknown>
 > = {
   [ThruputUiAction.PORTFOLIO]: portfolio,
+  [ThruputUiAction.LOOKUP_TOKEN]: lookupToken,
   [ThruputUiAction.ADD_TOKEN]: addToken,
   [ThruputUiAction.REMOVE_TOKEN]: removeToken,
   [ThruputUiAction.AIRDROP]: airdrop,
