@@ -713,6 +713,7 @@ describe("Thruput home", () => {
       mount(`${ROUTES.thruput}/activity`);
       const button = await screen.findByTestId("thruput-activity-load-more");
       expect(button).toHaveTextContent("Search older activity");
+      expect(screen.getByText("No transactions to show")).toBeInTheDocument();
       expect(historyCalls()).toHaveLength(4);
       fireEvent.click(button);
       await waitFor(() => expect(historyCalls()).toHaveLength(5));

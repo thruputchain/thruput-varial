@@ -169,7 +169,8 @@ export const ThruputActivity = ({
               </div>
             </div>
           ))}
-          {history && !items.length && !history.hasMore ? (
+          {/* Also while older pages remain, once loading has stopped. */}
+          {history && !items.length && !isLoading ? (
             <div>{t("No transactions to show")}</div>
           ) : null}
           {history?.unavailable.length ? (
