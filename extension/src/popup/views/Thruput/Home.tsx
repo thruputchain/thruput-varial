@@ -152,7 +152,7 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
               data-testid="thruput-receive"
             >
               <Icon.Plus />
-              <span>{t("Receive")}</span>
+              <span>{t("Add")}</span>
             </NavLink>
             <NavLink
               to={ROUTES.thruputSend}

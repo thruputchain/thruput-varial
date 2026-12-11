@@ -485,7 +485,7 @@ try {
   }
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "pt"));
   await wallet.reload();
-  await expect(wallet.getByTestId("thruput-receive")).toHaveText("Receber");
+  await expect(wallet.getByTestId("thruput-receive")).toHaveText("Adicionar");
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "en"));
   await wallet.reload();
   await wallet.getByTestId("thruput-home").waitFor();
