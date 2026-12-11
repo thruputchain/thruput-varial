@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, Notification } from "@stellar/design-system";
+import { Icon, Notification, Text } from "@stellar/design-system";
 
 import { View } from "popup/basics/layout/View";
+import { SubviewHeader } from "popup/components/SubviewHeader";
 import { openTab } from "popup/helpers/navigate";
 import { thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
@@ -10,6 +11,10 @@ import { ThruputNetwork } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
 
 import { errorText } from "./helpers";
+
+import "popup/views/Discover/components/DiscoverHome/styles.scss";
+import "popup/views/Discover/components/DiscoverSection/styles.scss";
+import "popup/views/Discover/components/ProtocolRow/styles.scss";
 
 const EXAMPLES_URL = "https://examples.thruput.network";
 
@@ -64,63 +69,129 @@ export const ThruputDiscover = ({
     airdrop: t("Claim test token airdrops."),
     counter: t("Update a shared on-chain counter."),
   };
+  const isFuturenet = wallet.network === ThruputNetwork.FUTURENET;
+
+  // The markup of Varial's ProtocolRow. The apps have no icon images, so each
+  // shows a design-system icon in the same 32px tile.
+  const renderRow = ({
+    id,
+    name,
+    description,
+    icon,
+    action,
+    onClick,
+    isDisabled = false,
+    isExternal = true,
+  }: {
+    id: string;
+    name: string;
+    description: string;
+    icon: React.ReactNode;
+    action: string;
+    onClick: () => void;
+    isDisabled?: boolean;
+    isExternal?: boolean;
+  }) => (
+    <div
+      key={id}
+      className="ProtocolRow ThruputDiscover__row"
+      data-testid="thruput-discover-row"
+      role="button"
+      aria-disabled={isDisabled || undefined}
+      onClick={() => {
+        if (!isDisabled) onClick();
+      }}
+    >
+      <span className="ProtocolRow__icon ThruputDiscover__icon">{icon}</span>
+      <div className="ProtocolRow__label">
+        <Text as="div" size="sm" weight="medium">
+          {name}
+        </Text>
+        <div className="ProtocolRow__label__subtitle">
+          <Text as="div" size="xs" weight="medium">
+            {description}
+          </Text>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="ProtocolRow__open-button"
+        data-testid={`thruput-discover-${id}`}
+        disabled={isDisabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick();
+        }}
+      >
+        <Text as="div" size="sm" weight="semi-bold">
+          {action}
+        </Text>
+        {isExternal ? (
+          <div className="ProtocolRow__open-button__icon">
+            <Icon.LinkExternal01 />
+          </div>
+        ) : null}
+      </button>
+    </div>
+  );
 
   return (
     <>
-      <View.AppHeader pageTitle={t("Discover")} />
+      {/* A tab root has nowhere to go back to. */}
+      <SubviewHeader title={t("Discover")} hasBackButton={false} isFloating />
       <View.Content hasNoTopPadding>
-        <div className="ThruputDiscover">
-          {wallet.network === ThruputNetwork.FUTURENET ? (
-            APPS.map((app) => (
-              <button
-                type="button"
-                key={app.id}
-                className="ThruputDiscover__app"
-                onClick={() => openTab(app.url)}
-              >
-                <span className="ThruputDiscover__icon">{app.icon}</span>
-                <span className="ThruputDiscover__text">
-                  <span className="ThruputDiscover__name">{app.name}</span>
-                  <span className="ThruputDiscover__description">
-                    {descriptions[app.id]}
-                  </span>
-                </span>
-                <Icon.LinkExternal01 />
-              </button>
-            ))
-          ) : (
-            <>
-              <button
-                type="button"
-                className="ThruputDiscover__app"
-                disabled={isFunding}
-                onClick={fund}
-                data-testid="thruput-discover-faucet"
-              >
-                <span className="ThruputDiscover__icon">
-                  <Icon.Droplets01 />
-                </span>
-                <span className="ThruputDiscover__text">
-                  <span className="ThruputDiscover__name">{t("Faucet")}</span>
-                  <span className="ThruputDiscover__description">
-                    {isFunding
+        <div className="DiscoverHome__sections">
+          {notice ? (
+            <Notification
+              variant={notice.isError ? "error" : "success"}
+              title={notice.text}
+            />
+          ) : null}
+          <div className="DiscoverSection">
+            <div className="DiscoverSection__header">
+              <Text as="div" size="sm" weight="semi-bold">
+                {t("dApps")}
+              </Text>
+            </div>
+            <div className="DiscoverSection__list">
+              {isFuturenet
+                ? APPS.map((app) =>
+                    renderRow({
+                      id: app.id,
+                      name: app.name,
+                      description: descriptions[app.id],
+                      icon: app.icon,
+                      action: t("Open"),
+                      onClick: () => openTab(app.url),
+                    }),
+                  )
+                : renderRow({
+                    id: "faucet",
+                    name: t("Faucet"),
+                    description: isFunding
                       ? t("Funding…")
-                      : t("Get test tokens from this network.")}
-                  </span>
-                </span>
-              </button>
-              {notice ? (
-                <Notification
-                  variant={notice.isError ? "error" : "success"}
-                  title={notice.text}
-                />
-              ) : null}
-              <div className="ThruputDiscover__note">
-                {t("Example apps are available on Thruput Futurenet.")}
-              </div>
-            </>
-          )}
+                      : t("Get test tokens from this network."),
+                    icon: <Icon.Droplets01 />,
+                    action: t("Fund account"),
+                    onClick: fund,
+                    isDisabled: isFunding,
+                    isExternal: false,
+                  })}
+            </div>
+          </div>
         </div>
+        {isFuturenet ? null : (
+          <div className="DiscoverHome__footer">
+            <Text
+              as="div"
+              size="xs"
+              weight="regular"
+              addlClassName="DiscoverHome__footer__copy"
+            >
+              {t("Example apps are available on Thruput Futurenet.")}
+            </Text>
+          </div>
+        )}
       </View.Content>
     </>
   );

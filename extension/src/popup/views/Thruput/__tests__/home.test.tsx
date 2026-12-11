@@ -9,6 +9,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore, type Middleware } from "@reduxjs/toolkit";
 
+import browser from "webextension-polyfill";
+
 import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { reducer as auth } from "popup/ducks/accountServices";
@@ -516,11 +518,19 @@ describe("Thruput home", () => {
     });
   });
 
-  it("lists the faucet first in Discover", async () => {
+  it("lists the faucet first in Discover, and opens an app in a tab", async () => {
     mount(`${ROUTES.thruput}/discover`);
-    const apps = await screen.findAllByRole("button", { name: /\./ });
+    const apps = await screen.findAllByTestId("thruput-discover-row");
     expect(apps[0]).toHaveTextContent("Faucet");
     expect(screen.getByText("Create and launch tokens.")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Example apps are available on Thruput Futurenet."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("thruput-discover-swap"));
+    expect(jest.mocked(browser.tabs.create)).toHaveBeenCalledWith({
+      url: "https://examples.thruput.network/swap/",
+    });
   });
 
   it("routes a fresh installation to onboarding before it requests balances", async () => {

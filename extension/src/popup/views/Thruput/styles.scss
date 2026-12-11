@@ -287,71 +287,28 @@
   }
 }
 
-.ThruputDiscover {
-  @extend %thruput-stack;
-  padding-top: pxToRem(8px);
+// Discover uses Varial's ProtocolRow, which shows an icon image. The Thruput
+// apps have a design-system icon in a tile of the same size instead.
+.ThruputDiscover__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sds-clr-lilac-03);
 
-  &__app {
-    display: flex;
-    align-items: center;
-    gap: pxToRem(12px);
-    width: 100%;
-    padding: pxToRem(16px);
-    border: 0;
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.6;
-    }
-    border-radius: pxToRem(16px);
-    background: var(--sds-clr-gray-02);
-    color: var(--sds-clr-gray-12);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-      background: var(--sds-clr-gray-03);
-    }
-
-    > svg {
-      width: pxToRem(16px);
-      height: pxToRem(16px);
-      stroke: var(--sds-clr-gray-09);
-    }
+  svg {
+    width: pxToRem(16px);
+    height: pxToRem(16px);
+    stroke: var(--sds-clr-lilac-11);
   }
+}
 
-  &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: pxToRem(40px);
-    height: pxToRem(40px);
-    flex-shrink: 0;
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-lilac-03);
+// The faucet row while it funds the account.
+.ThruputDiscover__row[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
 
-    svg {
-      width: pxToRem(20px);
-      height: pxToRem(20px);
-      stroke: var(--sds-clr-lilac-11);
-    }
-  }
-
-  &__text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  &__name {
-    font-weight: var(--sds-fw-semi-bold);
-  }
-
-  &__description,
-  &__note {
-    @extend %thruput-note;
+  .ProtocolRow__open-button {
+    cursor: default;
   }
 }
 
