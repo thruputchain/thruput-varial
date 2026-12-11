@@ -69,6 +69,7 @@
   "Advanced settings are not recommended for new or unexperienced users": "Advanced settings are not recommended for new or unexperienced users.",
   "ALL": "ALL",
   "All apps disconnected": "All apps disconnected",
+  "Allow {{domain}} to view your wallet address, balance, activity and request approval for transactions": "Allow {{domain}} to view your wallet address, balance, activity and request approval for transactions",
   "Allow access to this RPC to add the network.": "Allow access to this RPC to add the network.",
   "Allow connecting to non-HTTPS networks": "Allow connecting to non-HTTPS networks",
   "Allow token to be displayed and used with this wallet address": "Allow token to be displayed and used with this wallet address",

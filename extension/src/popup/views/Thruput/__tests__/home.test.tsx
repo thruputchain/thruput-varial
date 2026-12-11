@@ -832,6 +832,72 @@ describe("Thruput home", () => {
   });
 });
 
+describe("Thruput approval windows", () => {
+  const connectReview = (accounts = [account]) => ({
+    id: "request-1",
+    origin: "https://app.example.com",
+    networkHash: wallet.networkHash,
+    accounts,
+  });
+  const respondWith = (review: unknown) => {
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.APPROVAL ? review : respond(action, input),
+    );
+  };
+  const decisions = () =>
+    request.mock.calls.filter(([action]) => action === ThruputUiAction.DECIDE);
+
+  it("asks to connect in Varial's connect sheet", async () => {
+    respondWith(connectReview());
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    const sheet = await screen.findByTestId("thruput-connect");
+    expect(sheet).toHaveTextContent("app.example.com");
+    expect(sheet).toHaveTextContent("Connection Request");
+    // The unit tests do not interpolate translations.
+    expect(sheet).toHaveTextContent("Allow {{domain}} to view your wallet");
+    expect(screen.getByTestId("thruput-account-key")).toHaveTextContent(
+      shortAddress(account.address),
+    );
+    expect(sheet).toHaveTextContent("Thruput Futurenet");
+
+    fireEvent.click(screen.getByTestId("thruput-approval-confirm"));
+    await waitFor(() =>
+      expect(decisions()[0][1]).toEqual({
+        id: "request-1",
+        accepted: true,
+        accounts: [account.address],
+      }),
+    );
+  });
+
+  it("lets the user choose the accounts to connect", async () => {
+    respondWith(connectReview([account, importedAccount]));
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    const rows = await screen.findAllByTestId("thruput-connect-account");
+    expect(rows).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText("Account 1"));
+    expect(screen.getByTestId("thruput-approval-confirm")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Imported 1"));
+    fireEvent.click(screen.getByTestId("thruput-approval-confirm"));
+    await waitFor(() =>
+      expect(decisions()[0][1]).toMatchObject({
+        accepted: true,
+        accounts: [importedAccount.address],
+      }),
+    );
+  });
+
+  it("rejects the request with Cancel", async () => {
+    respondWith(connectReview());
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    fireEvent.click(await screen.findByTestId("thruput-approval-cancel"));
+    await waitFor(() =>
+      expect(decisions()[0][1]).toMatchObject({ accepted: false }),
+    );
+  });
+});
+
 describe("Thruput screens", () => {
   it("shows the receive screen with Varial's layout and copies the Z address", async () => {
     const writeText = jest.fn(async () => {});

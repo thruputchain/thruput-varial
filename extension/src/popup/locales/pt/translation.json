@@ -69,6 +69,7 @@
   "Advanced settings are not recommended for new or unexperienced users": "As configurações avançadas não são recomendadas para usuários novos ou inexperientes.",
   "ALL": "TUDO",
   "All apps disconnected": "Todos os apps desconectados",
+  "Allow {{domain}} to view your wallet address, balance, activity and request approval for transactions": "Permitir que {{domain}} veja o endereço, o saldo e a atividade da sua carteira e solicite aprovação para transações",
   "Allow access to this RPC to add the network.": "Permita o acesso a este RPC para adicionar a rede.",
   "Allow connecting to non-HTTPS networks": "Permitir conexão com redes não-HTTPS",
   "Allow token to be displayed and used with this wallet address": "Permitir que o token seja exibido e usado com este endereço de carteira",

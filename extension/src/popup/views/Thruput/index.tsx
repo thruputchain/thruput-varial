@@ -1,8 +1,6 @@
 import React from "react";
 import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 
-import { View } from "popup/basics/layout/View";
 import { ROUTES } from "popup/constants/routes";
 
 import { ThruputActivity } from "./Activity";
@@ -22,21 +20,11 @@ export const ThruputHomeRoute = () => (
   <ThruputGate>{(props) => <ThruputHome {...props} />}</ThruputGate>
 );
 
-const ThruputApproval = ({ id }: { id: string }) => {
-  const { t } = useTranslation();
-  return (
-    <ThruputGate>
-      {() => (
-        <>
-          <View.AppHeader pageTitle={t("Thruput")} />
-          <View.Content>
-            <Approval key={id} id={id} />
-          </View.Content>
-        </>
-      )}
-    </ThruputGate>
-  );
-};
+const ThruputApproval = ({ id }: { id: string }) => (
+  <ThruputGate>
+    {({ wallet }) => <Approval key={id} id={id} wallet={wallet} />}
+  </ThruputGate>
+);
 
 /** All Thruput screens, under /thruput. Approval windows use ?approval=. */
 export const Thruput = () => {

@@ -318,6 +318,12 @@
   }
 }
 
+// The connect window uses Varial's GrantAccess styles. With more than one
+// account, each account is a row with a checkbox.
+.ThruputApproval__account {
+  align-items: center;
+}
+
 // Approval windows: connect and sign requests from apps.
 .Thruput {
   @extend %thruput-stack;
