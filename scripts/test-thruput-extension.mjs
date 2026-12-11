@@ -102,6 +102,11 @@ const site = createServer((_, response) => {
   );
 });
 const delay = (ms) => new Promise((accept) => setTimeout(accept, ms));
+// The short Z address that the wallet shows for a base58 account address.
+const shortZ = (address) => {
+  const z = addressToStrkey(addressFromBase58(address));
+  return `${z.slice(0, 4)}…${z.slice(-4)}`;
+};
 try {
   for (let attempt = 0; ; attempt++) {
     if (node && node.exitCode !== null)
@@ -285,15 +290,17 @@ try {
   await wallet
     .getByLabel("Wallet password", { exact: true })
     .fill("disposable-fixture-password");
-  await wallet
-    .getByRole("button", { name: "Import account", exact: true })
-    .click();
-  await wallet
-    .getByText("Account imported. Select it from the account list.", {
-      exact: true,
-    })
-    .waitFor();
-  const imported = (await callWallet("state")).accounts.find(
+  // As in Varial, Import needs the acknowledgement, then opens Home on the
+  // imported account.
+  const importButton = wallet.getByTestId("thruput-import-button");
+  await expect(importButton).toBeDisabled();
+  // The design system draws the box over the input, so click the label.
+  await wallet.locator('label[for="thruput-import-authorization"]').click();
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+  await wallet.getByTestId("thruput-home").waitFor();
+  const afterImport = await callWallet("state");
+  const imported = afterImport.accounts.find(
     (item) =>
       item.address ===
       toBase58(
@@ -312,6 +319,18 @@ try {
     true,
     "prototype import preserves the primary backup",
   );
+  assert.equal(afterImport.selectedAccount, imported.address);
+  // Back to the first account in the Wallets sheet.
+  await wallet.getByTestId("account-chip").click();
+  const rows = wallet.getByTestId("thruput-wallet-row");
+  await expect(rows).toHaveCount(afterImport.accounts.length);
+  await expect(
+    rows.filter({ hasText: shortZ(imported.address) }),
+  ).toContainText("Imported");
+  await rows.filter({ hasText: shortZ(account.address) }).click();
+  await expect
+    .poll(async () => (await callWallet("state")).selectedAccount)
+    .toBe(account.address);
   await openRoute("/");
   // A new account has no HOG, so Home shows the funding card, not Swap.
   assert.equal(

@@ -343,6 +343,47 @@ describe("Varial screens in Thruput mode", () => {
     );
   });
 
+  it("imports a prototype account, then opens Home on it", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.IMPORT) {
+        walletState = { ...wallet, accounts: [account, importedAccount] };
+        return { publicKey: importedAccount.stellarPublicKey };
+      }
+      return base(action, input);
+    });
+    mount(ROUTES.thruputImport);
+
+    const importButton = await screen.findByTestId("thruput-import-button");
+    fireEvent.input(screen.getByLabelText("Prototype recovery phrase"), {
+      target: { value: "one two three" },
+    });
+    fireEvent.input(screen.getByLabelText("Wallet password"), {
+      target: { value: "My-password123" },
+    });
+    expect(importButton).toBeDisabled();
+    fireEvent.click(
+      screen.getByLabelText(
+        "I’m aware Varial can’t recover the imported account",
+      ),
+    );
+    await waitFor(() => expect(importButton).toBeEnabled());
+    fireEvent.click(importButton);
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.SELECT_ACCOUNT, {
+        account: importedAccount.address,
+      }),
+    );
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.IMPORT, {
+      kind: "thruput-prototype-v1",
+      password: "My-password123",
+      mnemonic: "one two three",
+      index: 0,
+    });
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
+  });
+
   it("lists and disconnects the Thruput connected apps", async () => {
     walletState = {
       ...wallet,
