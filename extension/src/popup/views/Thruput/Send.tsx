@@ -1,199 +1,695 @@
-import React, { useEffect, useState, type FormEvent } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Button, Input, Notification, Select } from "@stellar/design-system";
+import {
+  Button,
+  Icon,
+  Input,
+  Loader,
+  Notification,
+} from "@stellar/design-system";
+import { formatUnits, parseUnits } from "@thruputchain/client";
 
 import type { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
+import { FormRows } from "popup/basics/Forms";
 import { SubviewHeader } from "popup/components/SubviewHeader";
+import { SelectionTile } from "popup/components/SelectionTile";
+import { SlideupModal } from "popup/components/SlideupModal";
+import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
+import { PercentageButtons } from "popup/components/amount/PercentageButtons";
+import { getAvailableBalanceFontSizePx } from "popup/components/amount/fontScale";
 import { ROUTES } from "popup/constants/routes";
 import {
   loadThruputBalances,
   loadThruputWallet,
   thruputBalancesSelector,
 } from "popup/ducks/thruput";
-import { navigateTo } from "popup/helpers/navigate";
-import { thruputRequest } from "popup/helpers/thruput";
+import {
+  cleanAmount,
+  formatAmountPreserveCursor,
+  NO_FIAT_VALUE,
+} from "popup/helpers/formatters";
+import { navigateTo, openTab } from "popup/helpers/navigate";
+import { ThruputRequestError, thruputRequest } from "popup/helpers/thruput";
+import { useRunAfterUpdate } from "popup/helpers/useRunAfterUpdate";
 import type { ThruputAccount } from "thruput/accounts";
 import { HOG_TOKEN } from "thruput/networks";
-import { ThruputUiAction, type ThruputPreparedTransfer } from "thruput/types";
+import {
+  ThruputUiAction,
+  type ThruputBalance,
+  type ThruputPreparedTransfer,
+  type ThruputState,
+} from "thruput/types";
 
 import {
+  displayAddress,
   errorText,
+  explorerLink,
   formatBalance,
   parseUserAddress,
+  shortAddress,
+  tokenAmount,
+  tokenBadge,
   tokenLabel,
 } from "./helpers";
-import { TransactionCalls } from "./TransactionReview";
+import {
+  reviewedTransfer,
+  ThruputReviewSend,
+  ThruputSendFailed,
+  ThruputSending,
+} from "./SendReview";
 
-export const ThruputSend = ({ account }: { account: ThruputAccount }) => {
+import "popup/views/Send/styles.scss";
+import "popup/components/send/styles.scss";
+import "popup/components/send/SendDestinationAsset/styles.scss";
+import "popup/components/send/AddressTile/styles.scss";
+import "popup/components/InternalTransaction/TokenList/styles.scss";
+import "popup/components/amount/AmountCard/styles.scss";
+
+enum Step {
+  ASSET = "asset",
+  DESTINATION = "destination",
+  AMOUNT = "amount",
+  SUBMIT = "submit",
+}
+type Animation = "from-bottom" | "from-right" | "from-left";
+
+/** The provider code for a broadcast whose outcome is not known. */
+const UNKNOWN_OUTCOME_CODE = 4900;
+
+const TokenBadge = ({ token }: { token: ThruputBalance }) => (
+  <span
+    className={`ThruputTokenRow__badge${
+      token.address === HOG_TOKEN.address
+        ? " ThruputTokenRow__badge--native"
+        : ""
+    }`}
+    aria-hidden="true"
+  >
+    {tokenBadge(token)}
+  </span>
+);
+
+/** Varial's sizes for the amount: the more digits, the smaller. */
+const amountFontSize = (amount: string) => {
+  const digits = amount.replace(/[^0-9]/g, "").length;
+  if (digits <= 6) return "lg";
+  if (digits <= 10) return "med";
+  if (digits <= 13) return "small";
+  return "xsmall";
+};
+
+/** A positive amount in base units, or null. */
+const rawAmount = (amount: string, decimals: number) => {
+  try {
+    const value = parseUnits(cleanAmount(amount), decimals);
+    return value > 0n ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Thruput Send, in the steps of Varial's Send: choose a token, choose the
+ * recipient, enter the amount, then confirm in the "Review send" sheet. The
+ * background prepares the transfer, and signs only that transfer, once.
+ */
+export const ThruputSend = ({
+  wallet,
+  account,
+}: {
+  wallet: ThruputState;
+  account: ThruputAccount;
+}) => {
   const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
-  const { balances } = useSelector(thruputBalancesSelector);
-  const [token, setToken] = useState(HOG_TOKEN.address);
+  const runAfterUpdate = useRunAfterUpdate();
+  const { balances, error: balancesError } = useSelector(
+    thruputBalancesSelector,
+  );
+
+  const [activeStep, setActiveStep] = useState(Step.ASSET);
+  const [visitedSteps, setVisitedSteps] = useState<Set<Step>>(
+    () => new Set([Step.ASSET]),
+  );
+  const [enterAnimation, setEnterAnimation] =
+    useState<Animation>("from-bottom");
+  // Set once the amount step is open: the other steps then return to it.
+  const [hasAmountStep, setHasAmountStep] = useState(false);
+
+  const [tokenAddress, setTokenAddress] = useState(HOG_TOKEN.address);
+  const [destinationInput, setDestinationInput] = useState("");
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
-  const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState("");
   const [prepared, setPrepared] = useState<ThruputPreparedTransfer>();
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [prepareError, setPrepareError] = useState("");
+  // What the review showed, kept for the Sending screen.
+  const [sentLabel, setSentLabel] = useState("");
+  const [result, setResult] = useState<{
+    status: "sending" | "sent" | "failed";
+    hash?: string;
+    error?: string;
+  }>();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const mirrorRef = useRef<HTMLSpanElement>(null);
+  const [inputWidth, setInputWidth] = useState(0);
 
   useEffect(() => {
     if (!balances) dispatch(loadThruputBalances(account.address));
   }, [dispatch, balances, account.address]);
 
-  const tokens = balances ?? [HOG_TOKEN];
-  const selected = balances?.find((item) => item.address === token);
-  const recipientAddress = parseUserAddress(recipient);
-  const hasRecipientError = recipient.trim() !== "" && !recipientAddress;
+  useEffect(() => {
+    if (mirrorRef.current) setInputWidth(mirrorRef.current.offsetWidth + 2);
+  }, [amount, activeStep]);
 
-  const send = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!recipientAddress) return;
-    setIsBusy(true);
-    setError("");
+  const goToStep = (next: Step, animation: Animation) => {
+    setEnterAnimation(animation);
+    setVisitedSteps((steps) => new Set(steps).add(next));
+    setActiveStep(next);
+  };
+  const close = () => navigateTo(ROUTES.account, navigate);
+  const openAmount = (animation: Animation) => {
+    setHasAmountStep(true);
+    goToStep(Step.AMOUNT, animation);
+  };
+
+  const token: ThruputBalance =
+    balances?.find((item) => item.address === tokenAddress) ?? HOG_TOKEN;
+  const balance = token.error ? undefined : token.balance;
+  const amountRaw = rawAmount(amount, token.decimals);
+  const isAmountTooHigh =
+    amountRaw !== null && balance !== undefined && amountRaw > BigInt(balance);
+
+  const ownAccounts = wallet.accounts.filter(
+    (item) => item.address !== account.address,
+  );
+  const recipientAccount = wallet.accounts.find(
+    (item) => item.address === recipient,
+  );
+  // Own accounts keep the identicon that they have everywhere else.
+  const recipientIcon = (
+    <IdenticonImg
+      publicKey={
+        recipientAccount?.stellarPublicKey ??
+        (recipient ? displayAddress(recipient) : "")
+      }
+    />
+  );
+  const recipientLabel = recipientAccount
+    ? recipientAccount.name
+    : recipient
+      ? shortAddress(recipient)
+      : "";
+  const typedRecipient = parseUserAddress(destinationInput);
+
+  const clearReview = () => {
+    setPrepared(undefined);
+    setPrepareError("");
+  };
+
+  const chooseRecipient = (address: string) => {
+    setRecipient(address);
+    clearReview();
+    openAmount(hasAmountStep ? "from-bottom" : "from-right");
+  };
+
+  const changeAmount = (next: string) => {
+    setAmount(next);
+    clearReview();
+  };
+
+  const selectPercentage = (percentage: number) => {
+    if (balance === undefined) return;
+    const value = formatUnits(
+      (BigInt(balance) * BigInt(percentage)) / 100n,
+      token.decimals,
+    );
+    changeAmount(
+      formatAmountPreserveCursor(value, "", token.decimals, value.length)
+        .amount,
+    );
+  };
+
+  const review = async () => {
+    if (!recipient || amountRaw === null) return;
+    setIsPreparing(true);
+    setPrepareError("");
     try {
       setPrepared(
         await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
           account: account.address,
-          token,
-          recipient: recipientAddress,
-          amount: amount.trim(),
+          token: token.address,
+          recipient,
+          amount: cleanAmount(amount),
         }),
       );
+      setIsReviewing(true);
     } catch (cause) {
-      setError(errorText(t, cause));
+      setPrepareError(errorText(t, cause));
     } finally {
-      setIsBusy(false);
+      setIsPreparing(false);
     }
   };
 
   const confirm = async () => {
     if (!prepared) return;
-    setIsBusy(true);
-    setError("");
+    setIsReviewing(false);
+    setSentLabel(reviewedTransfer(t, prepared));
+    setResult({ status: "sending" });
+    goToStep(Step.SUBMIT, "from-bottom");
     try {
       // The background signs only the transfer that it prepared and showed.
-      await thruputRequest(ThruputUiAction.SEND, {
+      const { hash } = await thruputRequest(ThruputUiAction.SEND, {
         account: account.address,
         id: prepared.id,
       });
-      await dispatch(loadThruputWallet());
-      dispatch(loadThruputBalances(account.address));
-      navigateTo(ROUTES.thruputActivity, navigate);
+      setResult({ status: "sent", hash });
     } catch (cause) {
-      setPrepared(undefined);
-      setError(errorText(t, cause));
+      if (
+        cause instanceof ThruputRequestError &&
+        cause.code === UNKNOWN_OUTCOME_CODE
+      ) {
+        // The transfer may be on the network. Activity observes it; nothing
+        // here sends it again.
+        await dispatch(loadThruputWallet());
+        navigateTo(ROUTES.thruputActivity, navigate);
+        return;
+      }
+      setResult({ status: "failed", error: errorText(t, cause) });
     } finally {
-      setIsBusy(false);
+      setPrepared(undefined);
     }
   };
 
-  if (prepared)
-    return (
-      <>
-        <SubviewHeader title={t("Send")} />
-        <View.Content>
-          <div className="ThruputForm" data-testid="thruput-send-review">
-            <TransactionCalls review={prepared.review} />
-            <Button
-              size="lg"
-              variant="tertiary"
-              isFullWidth
-              isRounded
-              disabled={isBusy}
-              onClick={() => setPrepared(undefined)}
-            >
-              {t("Cancel")}
-            </Button>
-            <Button
-              size="lg"
-              variant="secondary"
-              isFullWidth
-              isRounded
-              isLoading={isBusy}
-              data-testid="thruput-send-confirm"
-              onClick={confirm}
-            >
-              {t("Confirm")}
-            </Button>
-          </div>
-        </View.Content>
-      </>
-    );
+  const finish = async () => {
+    await dispatch(loadThruputWallet());
+    dispatch(loadThruputBalances(account.address));
+    close();
+  };
 
-  return (
+  const renderAsset = () => (
     <>
-      <SubviewHeader title={t("Send")} />
-      <View.Content>
-        <form className="ThruputForm" onSubmit={send}>
-          {error ? <Notification variant="error" title={error} /> : null}
-          <Select
-            id="thruput-send-token"
-            fieldSize="md"
-            label={t("Asset")}
-            value={token}
-            disabled={isBusy}
-            onChange={(event) => setToken(event.target.value)}
-          >
-            {tokens.map((item) => (
-              <option key={item.address} value={item.address}>
-                {tokenLabel(t, item)}
-              </option>
-            ))}
-          </Select>
-          <Input
-            id="thruput-recipient"
-            fieldSize="md"
-            label={t("Recipient Thruput address")}
-            placeholder={t("Z address")}
-            value={recipient}
-            disabled={isBusy}
-            autoComplete="off"
-            spellCheck={false}
-            error={
-              hasRecipientError
-                ? t("Enter a valid Thruput address.")
-                : undefined
-            }
-            onChange={(event) => setRecipient(event.target.value)}
-          />
-          <Input
-            id="thruput-amount"
-            fieldSize="md"
-            label={t("Amount")}
-            value={amount}
-            disabled={isBusy}
-            inputMode="decimal"
-            autoComplete="off"
-            note={
-              selected?.balance !== undefined
-                ? t("Available: {{amount}}", {
-                    amount: formatBalance(selected.balance, selected.decimals),
-                  })
-                : undefined
-            }
-            onChange={(event) => setAmount(event.target.value)}
-          />
-          <div className="ThruputForm__note">
-            {t(
-              "No gas fee. Available native tokens provide scheduling capacity and fund storage deposits.",
-            )}
+      <SubviewHeader
+        title={<span>{t("Send")}</span>}
+        hasBackButton
+        customBackAction={() =>
+          hasAmountStep ? openAmount("from-bottom") : close()
+        }
+      />
+      <View.Content hasNoTopPadding>
+        {!balances && !balancesError ? (
+          <div className="SendDestinationAsset__loader">
+            <Loader size="2rem" />
           </div>
-          <Button
-            type="submit"
-            size="lg"
-            variant="secondary"
-            isFullWidth
-            isRounded
-            isLoading={isBusy}
-            disabled={isBusy || !recipientAddress || !amount.trim()}
-          >
-            {t("Review transfer")}
-          </Button>
-        </form>
+        ) : !balances ? (
+          <div className="SendDestinationAsset__fetch-fail">
+            <Notification variant="error" title={t("Failed to fetch assets.")}>
+              {errorText(t, balancesError)}
+            </Notification>
+          </div>
+        ) : (
+          <div className="SendDestinationAsset">
+            <div className="TokenList__Assets" data-testid="token-list">
+              <div className="TokenList__Assets__Header">
+                <Icon.Coins03 />
+                {t("Tokens")}
+              </div>
+              {balances.map((item) => (
+                <div
+                  key={item.address}
+                  className="TokenList__AssetRow"
+                  data-testid="thruput-send-token"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (item.address !== tokenAddress) changeAmount("");
+                    setTokenAddress(item.address);
+                    if (hasAmountStep) openAmount("from-bottom");
+                    else goToStep(Step.DESTINATION, "from-right");
+                  }}
+                >
+                  <div className="TokenList__AssetRow__Body">
+                    <TokenBadge token={item} />
+                    <div className="TokenList__AssetRow__Title">
+                      <div className="TokenList__AssetRow__Title__Heading">
+                        {tokenLabel(t, item)}
+                      </div>
+                      <div className="TokenList__AssetRow__Title__Total">
+                        {item.error
+                          ? t("Unavailable")
+                          : tokenAmount(t, item, item.balance ?? "0", true)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </View.Content>
     </>
+  );
+
+  const renderDestination = () => (
+    <>
+      <SubviewHeader
+        title={t("Send to")}
+        customBackAction={() =>
+          hasAmountStep
+            ? openAmount("from-bottom")
+            : goToStep(Step.ASSET, "from-left")
+        }
+      />
+      <View.Content hasTopInput>
+        <FormRows>
+          <Input
+            fieldSize="md"
+            autoComplete="off"
+            spellCheck={false}
+            id="thruput-destination-input"
+            name="destination"
+            placeholder={t("Enter address")}
+            value={destinationInput}
+            onChange={(event) => setDestinationInput(event.target.value)}
+            leftElement={<Icon.UserCircle />}
+            data-testid="thruput-send-to-input"
+          />
+        </FormRows>
+        <div className="SendTo__address-wrapper">
+          {destinationInput.trim() !== "" ? (
+            typedRecipient ? (
+              <div>
+                <div className="SendTo__subheading">
+                  <Icon.SearchLg />
+                  {t("Suggestions")}
+                </div>
+                <button
+                  type="button"
+                  className="SendTo__subheading-identicon"
+                  data-testid="thruput-send-to-suggestion"
+                  onClick={() => chooseRecipient(typedRecipient)}
+                >
+                  <div className="SendTo__subheading-identicon__identicon">
+                    <IdenticonImg publicKey={displayAddress(typedRecipient)} />
+                  </div>
+                  <span>{shortAddress(typedRecipient)}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="SendTo__info-block">
+                <Notification
+                  variant="warning"
+                  icon={<Icon.InfoOctagon />}
+                  title={t("Enter a valid Thruput address.")}
+                />
+              </div>
+            )
+          ) : null}
+          {ownAccounts.length > 0 ? (
+            <>
+              <div className="SendTo__subheading">
+                <Icon.UserCircle />
+                {t("My Accounts")}
+              </div>
+              <div className="SendTo__simplebar">
+                <ul className="SendTo__recent-accts-ul">
+                  {ownAccounts.map((item) => (
+                    <li key={item.address}>
+                      <button
+                        type="button"
+                        className="SendTo__subheading-identicon"
+                        data-testid="thruput-send-to-account"
+                        onClick={() => chooseRecipient(item.address)}
+                      >
+                        <div className="SendTo__subheading-identicon__identicon">
+                          <IdenticonImg publicKey={item.stellarPublicKey} />
+                        </div>
+                        <span>
+                          {`${item.name} (${shortAddress(item.address)})`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </View.Content>
+      <View.Footer>
+        {typedRecipient ? (
+          <Button
+            size="lg"
+            isFullWidth
+            isRounded
+            variant="secondary"
+            data-testid="thruput-send-to-continue"
+            onClick={() => chooseRecipient(typedRecipient)}
+          >
+            {t("Continue")}
+          </Button>
+        ) : null}
+      </View.Footer>
+    </>
+  );
+
+  const availableText = `${formatBalance(balance, token.decimals)} ${tokenLabel(
+    t,
+    token,
+  )} ${t("available")}`;
+  const fontClass = `AmountCard__input-amount AmountCard__${amountFontSize(amount)}`;
+
+  const renderAmount = () => (
+    <>
+      <SubviewHeader
+        title={<span>{t("Send")}</span>}
+        hasBackButton
+        customBackAction={close}
+        customBackIcon={<Icon.X />}
+      />
+      <View.Content
+        contentFooter={
+          <div className="SendAmount__btn-continue">
+            <div className="SendAmount__settings-row">
+              <div className="SendAmount__settings-fee-display">
+                <span className="SendAmount__settings-fee-display__label">
+                  {t("Fee")}:
+                </span>
+                <span data-testid="thruput-send-fee">{t("None")}</span>
+              </div>
+            </div>
+            {prepareError ? (
+              <Notification
+                variant="error"
+                icon={<Icon.AlertCircle />}
+                title={prepareError}
+              />
+            ) : null}
+            <Button
+              size="lg"
+              disabled={!recipient || amountRaw === null || isAmountTooHigh}
+              isLoading={isPreparing}
+              data-testid="thruput-send-review-button"
+              isFullWidth
+              isRounded
+              variant="secondary"
+              onClick={(event) => {
+                event.preventDefault();
+                review();
+              }}
+            >
+              {amountRaw === null ? t("Enter an amount") : t("Review Send")}
+            </Button>
+          </div>
+        }
+      >
+        <div className="SendAmount">
+          <div className="SendAmount__content">
+            <form onSubmit={(event) => event.preventDefault()}>
+              <div className="SendAmount__simplebar__content">
+                <SelectionTile
+                  icon={recipientIcon}
+                  hasIconFrame={false}
+                  primaryText={recipientLabel}
+                  secondaryText={
+                    recipientAccount ? shortAddress(recipient) : undefined
+                  }
+                  title={recipient ? displayAddress(recipient) : undefined}
+                  onClick={() => goToStep(Step.DESTINATION, "from-left")}
+                  testId="thruput-send-recipient"
+                />
+                <div className="AmountCard">
+                  <div className="AmountCard__sending-label">
+                    <span>{t("Sending")}</span>
+                    <span
+                      className="AmountCard__available-balance"
+                      data-testid="thruput-send-available"
+                      style={{
+                        fontSize: `${getAvailableBalanceFontSizePx(availableText)}px`,
+                      }}
+                    >
+                      {availableText}
+                    </span>
+                  </div>
+                  <div className="AmountCard__amount-row">
+                    <div
+                      className="AmountCard__amount-input-container"
+                      onClick={() => inputRef.current?.focus()}
+                      style={{ cursor: "text" }}
+                    >
+                      <span
+                        ref={mirrorRef}
+                        className={`${fontClass} AmountCard__hidden-mirror`}
+                      >
+                        {amount || "0"}
+                      </span>
+                      <input
+                        ref={inputRef}
+                        className={fontClass}
+                        style={{ width: `${inputWidth || 25}px` }}
+                        data-testid="thruput-send-amount"
+                        aria-label={t("Amount")}
+                        name="amount"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={amount}
+                        autoComplete="off"
+                        onChange={(event) => {
+                          const input = event.target;
+                          const next = formatAmountPreserveCursor(
+                            input.value,
+                            amount,
+                            token.decimals,
+                            input.selectionStart || 1,
+                          );
+                          changeAmount(next.amount);
+                          runAfterUpdate(() => {
+                            input.selectionStart = next.newCursor;
+                            input.selectionEnd = next.newCursor;
+                          });
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="AmountCard__asset-selector-inline"
+                      data-testid="thruput-send-change-token"
+                      aria-label={t("Change asset")}
+                      onClick={() => goToStep(Step.ASSET, "from-bottom")}
+                    >
+                      <TokenBadge token={token} />
+                      <span className="AmountCard__asset-code">
+                        {tokenLabel(t, token)}
+                      </span>
+                      <Icon.ChevronDown />
+                    </button>
+                  </div>
+                  {/* As on Varial's test networks: these tokens have no price. */}
+                  <div className="AmountCard__balance-row">
+                    <div className="AmountCard__amount-price">
+                      {NO_FIAT_VALUE}
+                    </div>
+                  </div>
+                  {isAmountTooHigh ? (
+                    <div className="AmountCard__invalid-state">
+                      <Icon.AlertCircle />
+                      <span>
+                        {t(
+                          "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}",
+                          {
+                            amount: formatBalance(balance, token.decimals),
+                            symbol: tokenLabel(t, token),
+                          },
+                        )}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+                <PercentageButtons onSelect={selectPercentage} />
+              </div>
+            </form>
+          </div>
+        </div>
+      </View.Content>
+      <SlideupModal
+        isModalOpen={isReviewing}
+        setIsModalOpen={() => setIsReviewing(false)}
+        ariaLabel={t("Review send")}
+      >
+        {isReviewing && prepared ? (
+          <ThruputReviewSend
+            prepared={prepared}
+            tokenIcon={<TokenBadge token={token} />}
+            recipientIcon={recipientIcon}
+            recipientLabel={recipientLabel}
+            onCancel={() => setIsReviewing(false)}
+            onConfirm={confirm}
+          />
+        ) : (
+          <></>
+        )}
+      </SlideupModal>
+    </>
+  );
+
+  const renderSubmit = () => {
+    if (!result) return null;
+    if (result.status === "failed")
+      return <ThruputSendFailed error={result.error ?? ""} onDone={finish} />;
+    const explorer = result.hash
+      ? explorerLink(wallet.network, "tx", result.hash)
+      : null;
+    return (
+      <ThruputSending
+        amountLabel={sentLabel}
+        tokenIcon={<TokenBadge token={token} />}
+        recipientIcon={recipientIcon}
+        recipientLabel={recipientLabel}
+        isSent={result.status === "sent"}
+        explorer={explorer}
+        onViewTransaction={() => explorer && openTab(explorer)}
+        onDone={finish}
+      />
+    );
+  };
+
+  const renderStep = (step: Step) => {
+    switch (step) {
+      case Step.ASSET:
+        return renderAsset();
+      case Step.DESTINATION:
+        return renderDestination();
+      case Step.AMOUNT:
+        return renderAmount();
+      case Step.SUBMIT:
+      default:
+        return renderSubmit();
+    }
+  };
+
+  return (
+    <div className="Send">
+      {Object.values(Step).map((step) => {
+        if (!visitedSteps.has(step)) return null;
+        const isActive = activeStep === step;
+        return (
+          <div
+            key={step}
+            className={`Send__step ${
+              isActive ? `Send__step--${enterAnimation}` : "Send__step--hidden"
+            }`}
+            aria-hidden={!isActive}
+          >
+            {renderStep(step)}
+          </div>
+        );
+      })}
+    </div>
   );
 };

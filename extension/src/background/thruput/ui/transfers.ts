@@ -6,7 +6,10 @@ import {
   WalletProviderError,
 } from "@thruputchain/client/provider";
 
-import { inspectThruputTransaction } from "thruput/transactions";
+import {
+  describeThruputAmounts,
+  inspectThruputTransaction,
+} from "thruput/transactions";
 import { ThruputOutcome } from "thruput/types";
 
 import { signApprovedTransaction } from "../approvals";
@@ -134,7 +137,11 @@ export const prepareTransfer = async ({
     parseWalletIdentifier(message.recipient),
     requestText(message.amount, 100),
   );
-  const review = inspectThruputTransaction(transaction, account).review;
+  // The review shows amounts in the token's units, as approvals do.
+  const review = describeThruputAmounts(
+    inspectThruputTransaction(transaction, account).review,
+    tokens,
+  );
   await assertCurrent(value.epoch);
   // Keep the bytes here. Send signs only a transfer prepared in this session.
   for (const [id, item] of prepared)

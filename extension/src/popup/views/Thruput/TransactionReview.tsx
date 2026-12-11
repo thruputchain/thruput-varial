@@ -19,7 +19,7 @@ const shortValue = (value: string) =>
   value.length > 12 ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
 
 /** The unit of a decoded transfer: the native token is never shown by symbol. */
-const transferUnit = (
+export const transferUnit = (
   t: (key: string) => string,
   call: ThruputCallReview,
 ): string =>

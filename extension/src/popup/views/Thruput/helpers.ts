@@ -132,6 +132,8 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Amount is out of range");
     case "Observe the unresolved transfer before sending again":
       return t("Observe the unresolved transfer before sending again");
+    case "Review the transfer again":
+      return t("Review the transfer again");
     case "Check the unresolved transfers on this network first":
       return t(
         "Check the unresolved transfers on this network in Activity before you remove it.",

@@ -1003,91 +1003,217 @@ describe("Thruput screens", () => {
     );
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(zAddress));
   });
+});
 
-  it("accepts a Z address in Send and sends base58 to the background", async () => {
+describe("Thruput Send", () => {
+  const preparedTransfer = {
+    id: "transfer-1",
+    networkHash: wallet.networkHash,
+    review: {
+      root: account.address,
+      method: "execute",
+      gasLimit: "1000000",
+      expiryHeight: "120",
+      nonce: "7",
+      calls: [
+        {
+          target: HOG_TOKEN.address,
+          entrypoint: "transfer",
+          gasLimit: "500000",
+          calldata: "0xabcdef",
+          transfer: {
+            recipient,
+            rawAmount: "15000000",
+            displayAmount: "1.5",
+            symbol: "HOG",
+          },
+        },
+      ],
+      attachedContracts: [],
+    },
+  };
+  const respondToSend = (send: () => Promise<unknown>) => {
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.PREPARE_TRANSFER) return preparedTransfer;
+      if (action === ThruputUiAction.SEND) return send();
+      return respond(action, input);
+    });
+  };
+  const sends = () =>
+    request.mock.calls.filter(([action]) => action === ThruputUiAction.SEND);
+  const chooseNativeToken = async () => {
+    fireEvent.click((await screen.findAllByTestId("thruput-send-token"))[0]);
+  };
+  const enterRecipient = (value: string) =>
+    fireEvent.change(screen.getByTestId("thruput-send-to-input"), {
+      target: { value },
+    });
+  const reviewSend = async () => {
+    await chooseNativeToken();
+    enterRecipient(addressToStrkey(bytes(0x56)));
+    fireEvent.click(screen.getByTestId("thruput-send-to-continue"));
+    fireEvent.change(screen.getByTestId("thruput-send-amount"), {
+      target: { value: "1.5" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-send-review-button"));
+    return screen.findByTestId("thruput-send-review");
+  };
+
+  it("lists the tokens, then asks for a Thruput address", async () => {
     mount(ROUTES.thruputSend);
-    const recipientInput = await screen.findByLabelText(
-      "Recipient Thruput address",
-    );
-    fireEvent.change(recipientInput, { target: { value: "not an address" } });
+    const rows = await screen.findAllByTestId("thruput-send-token");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Native tokens");
+    expect(rows[0]).toHaveTextContent("12.5 Native tokens");
+    expect(rows[1]).toHaveTextContent("0 MINE");
+    fireEvent.click(rows[0]);
+    expect(screen.getByText("Send to")).toBeInTheDocument();
+    enterRecipient("not an address");
     expect(
       screen.getByText("Enter a valid Thruput address."),
     ).toBeInTheDocument();
-    fireEvent.change(recipientInput, {
-      target: { value: addressToStrkey(bytes(0x56)) },
-    });
-    fireEvent.change(screen.getByLabelText("Amount"), {
-      target: { value: "1.5" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Review transfer" }));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(ThruputUiAction.PREPARE_TRANSFER, {
-        account: account.address,
-        token: HOG_TOKEN.address,
-        recipient,
-        amount: "1.5",
-      }),
+    expect(screen.queryByTestId("thruput-send-to-continue")).toBeNull();
+    enterRecipient(addressToStrkey(bytes(0x56)));
+    expect(screen.getByTestId("thruput-send-to-suggestion")).toHaveTextContent(
+      shortAddress(recipient),
+    );
+    fireEvent.click(screen.getByTestId("thruput-send-to-continue"));
+    expect(screen.getByTestId("thruput-send-recipient")).toHaveTextContent(
+      shortAddress(recipient),
+    );
+    expect(screen.getByTestId("thruput-send-fee")).toHaveTextContent("None");
+    expect(screen.getByTestId("thruput-send-review-button")).toHaveTextContent(
+      "Enter an amount",
     );
   });
 
-  it("confirms a send in the popup by the ID of the prepared transfer", async () => {
-    const respond = request.getMockImplementation()!;
-    request.mockImplementation(async (action, input) =>
-      action === ThruputUiAction.PREPARE_TRANSFER
-        ? {
-            id: "transfer-1",
-            networkHash: wallet.networkHash,
-            review: {
-              root: account.address,
-              method: "execute",
-              gasLimit: "1000000",
-              expiryHeight: "120",
-              nonce: "7",
-              calls: [
-                {
-                  target: HOG_TOKEN.address,
-                  entrypoint: "transfer",
-                  gasLimit: "500000",
-                  calldata: "0xabcdef",
-                  transfer: {
-                    recipient,
-                    rawAmount: "15000000",
-                    displayAmount: "1.5",
-                    symbol: "HOG",
-                  },
-                },
-              ],
-              attachedContracts: [],
-            },
-          }
-        : respond(action, input),
-    );
+  it("offers the wallet's other accounts as recipients", async () => {
+    walletState = { ...wallet, accounts: [account, importedAccount] };
     mount(ROUTES.thruputSend);
-    fireEvent.change(
-      await screen.findByLabelText("Recipient Thruput address"),
-      { target: { value: addressToStrkey(bytes(0x56)) } },
+    await chooseNativeToken();
+    const rows = screen.getAllByTestId("thruput-send-to-account");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent(
+      `Imported 1 (${shortAddress(importedAccount.address)})`,
     );
-    fireEvent.change(screen.getByLabelText("Amount"), {
-      target: { value: "1.5" },
+    fireEvent.click(rows[0]);
+    expect(screen.getByTestId("thruput-send-recipient")).toHaveTextContent(
+      "Imported 1",
+    );
+  });
+
+  it("fills the amount from the balance and stops at the balance", async () => {
+    mount(ROUTES.thruputSend);
+    await chooseNativeToken();
+    enterRecipient(addressToStrkey(bytes(0x56)));
+    fireEvent.click(screen.getByTestId("thruput-send-to-continue"));
+    expect(screen.getByTestId("thruput-send-available")).toHaveTextContent(
+      "12.5 Native tokens available",
+    );
+    fireEvent.click(screen.getByTestId("SendAmountSetMax"));
+    expect(screen.getByTestId("thruput-send-amount")).toHaveValue("12.5");
+    fireEvent.click(screen.getByText("50%"));
+    expect(screen.getByTestId("thruput-send-amount")).toHaveValue("6.25");
+    fireEvent.change(screen.getByTestId("thruput-send-amount"), {
+      target: { value: "13" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Review transfer" }));
-    await screen.findByTestId("thruput-send-review");
+    expect(
+      screen.getByText(
+        "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("thruput-send-review-button")).toBeDisabled();
+  });
+
+  it("reviews the prepared transfer and sends it by its ID", async () => {
+    respondToSend(async () => ({ hash: "transfer-hash" }));
+    mount(ROUTES.thruputSend);
+    const sheet = await reviewSend();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.PREPARE_TRANSFER, {
+      account: account.address,
+      token: HOG_TOKEN.address,
+      recipient,
+      amount: "1.5",
+    });
+    expect(sheet).toHaveTextContent("Review send");
     expect(screen.getByTestId("thruput-review-amount")).toHaveTextContent(
       "1.5 Native tokens",
     );
     expect(screen.getByTestId("thruput-review-recipient")).toHaveTextContent(
       shortAddress(recipient),
     );
-    expect(
-      request.mock.calls.some(([action]) => action === ThruputUiAction.SEND),
-    ).toBe(false);
+    expect(screen.getByTestId("thruput-review-fee")).toHaveTextContent("None");
+    fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
+    expect(screen.getByTestId("thruput-transaction-details")).toHaveTextContent(
+      "0xabcdef",
+    );
+    expect(sends()).toHaveLength(0);
+  });
+
+  it("shows Sending, then Sent! after the user confirms", async () => {
+    let resolveSend!: (value: unknown) => void;
+    respondToSend(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+    mount(ROUTES.thruputSend);
+    await reviewSend();
+    fireEvent.click(screen.getByTestId("thruput-send-confirm"));
+    expect(await screen.findByTestId("thruput-sending")).toHaveTextContent(
+      "Sending",
+    );
+    expect(sends()).toEqual([
+      [ThruputUiAction.SEND, { account: account.address, id: "transfer-1" }],
+    ]);
+    resolveSend({ hash: "transfer-hash" });
+    expect(await screen.findByText("Sent!")).toBeInTheDocument();
+    expect(screen.getByTestId("thruput-sending")).toHaveTextContent(
+      "1.5 Native tokens",
+    );
+    expect(screen.getByTestId("thruput-send-done")).toBeInTheDocument();
+  });
+
+  it("does not send when the user cancels the review", async () => {
+    respondToSend(async () => ({ hash: "transfer-hash" }));
+    mount(ROUTES.thruputSend);
+    await reviewSend();
+    fireEvent.click(screen.getByTestId("thruput-send-cancel"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("thruput-send-review")).toBeNull(),
+    );
+    expect(sends()).toHaveLength(0);
+  });
+
+  it("shows the error when a send fails before broadcast", async () => {
+    respondToSend(async () => {
+      throw new ThruputRequestError(4100, "Review the transfer again");
+    });
+    mount(ROUTES.thruputSend);
+    await reviewSend();
+    fireEvent.click(screen.getByTestId("thruput-send-confirm"));
+    expect(await screen.findByTestId("thruput-send-failed")).toHaveTextContent(
+      "Review the transfer again",
+    );
+  });
+
+  it("opens Activity when the outcome of a send is not known", async () => {
+    respondToSend(async () => {
+      throw new ThruputRequestError(4900, "Submission outcome unknown.");
+    });
+    mount(ROUTES.thruputSend);
+    await reviewSend();
     fireEvent.click(screen.getByTestId("thruput-send-confirm"));
     await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(ThruputUiAction.SEND, {
-        account: account.address,
-        id: "transfer-1",
-      }),
+      expect(request).toHaveBeenCalledWith(
+        ThruputUiAction.HISTORY,
+        expect.anything(),
+      ),
     );
+    expect(screen.queryByTestId("thruput-send-failed")).toBeNull();
+    expect(sends()).toHaveLength(1);
   });
 });
 

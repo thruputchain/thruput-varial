@@ -411,26 +411,42 @@ try {
   }
   await openRoute("/");
   await wallet.getByTestId("thruput-send").click();
-  await wallet
-    .getByLabel("Recipient Thruput address", { exact: true })
-    .waitFor();
   const recipientBefore = (
     await client.getBalance({ address: addressFromBase58(imported.address) })
   ).rawBalance;
-  await wallet
-    .getByLabel("Recipient Thruput address", { exact: true })
-    .fill(addressToStrkey(addressFromBase58(imported.address)));
-  await wallet.getByLabel("Amount", { exact: true }).fill("1");
   const pagesBefore = context.pages().length;
+  // Varial's steps: token, recipient, amount, then the review sheet.
+  await wallet.getByTestId("thruput-send-token").first().waitFor();
+  await saveScreenshot(wallet, "send-asset");
+  await wallet.getByTestId("thruput-send-token").first().click();
   await wallet
-    .getByRole("button", { name: "Review transfer", exact: true })
-    .click();
+    .getByTestId("thruput-send-to-input")
+    .fill(addressToStrkey(addressFromBase58(imported.address)));
+  await wallet.getByTestId("thruput-send-to-suggestion").waitFor();
+  await saveScreenshot(wallet, "send-to");
+  await wallet.getByTestId("thruput-send-to-continue").click();
+  await wallet.getByTestId("thruput-send-amount").fill("1");
+  await saveScreenshot(wallet, "send-amount");
+  await wallet.getByTestId("thruput-send-review-button").click();
   // The wallet's own send is confirmed in the popup, not in a new window.
   await wallet.getByTestId("thruput-send-review").waitFor();
+  assert.equal(
+    await wallet.getByTestId("thruput-review-amount").innerText(),
+    "1 Native tokens",
+    "the review shows the decoded amount",
+  );
+  await saveScreenshot(wallet, "send-review");
   await wallet.getByTestId("thruput-send-confirm").click();
-  // Send opens Activity, which lists the record this wallet saved.
-  await wallet.getByTestId("thruput-history-item").first().waitFor();
+  await wallet.getByTestId("thruput-send-done").waitFor({ timeout: 60000 });
+  assert.match(
+    await wallet.getByTestId("thruput-sending").innerText(),
+    /1 Native tokens\s+was sent to/,
+  );
+  await saveScreenshot(wallet, "send-sent");
   assert.equal(context.pages().length, pagesBefore, "Send opens no window");
+  // Activity lists the record that this wallet saved.
+  await openRoute("/thruput/activity");
+  await wallet.getByTestId("thruput-history-item").first().waitFor();
   const transfer = (await callWallet("state")).outgoing.find(
     (item) => item.account === account.address,
   );
@@ -724,8 +740,12 @@ try {
   }
   if (process.env.WALLET_SCREENSHOT_DIR) {
     await signPopup.getByTestId("thruput-sign").waitFor();
-    await saveScreenshot(signPopup, "approval-sign");
-    await signPopup.getByTestId("thruput-transaction-details-button").click();
+    const details = signPopup.getByTestId("thruput-transaction-details-button");
+    // After a simulation, the window is already on the details pane.
+    if (await details.isVisible()) {
+      await saveScreenshot(signPopup, "approval-sign");
+      await details.click();
+    }
     await saveScreenshot(signPopup, "approval-sign-details");
   }
   await signPopup.getByTestId("thruput-approval-confirm").click();
