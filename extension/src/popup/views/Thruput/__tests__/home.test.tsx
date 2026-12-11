@@ -20,6 +20,7 @@ import { ROUTES } from "popup/constants/routes";
 import { thruputRequest, ThruputRequestError } from "popup/helpers/thruput";
 import { Home } from "popup/views/Home";
 import { Thruput } from "popup/views/Thruput";
+import { displayAddress, shortAddress } from "popup/views/Thruput/helpers";
 import { ThruputModePill } from "popup/views/Thruput/ModePill";
 import { NetworkRoute } from "popup/views/Thruput/NetworkRoute";
 import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
@@ -54,6 +55,18 @@ const account = {
   name: "Account 1",
   nonce: "0",
 };
+const importedAccount = {
+  address: toBase58(bytes(0x13)),
+  publicKey: toBase58(bytes(0x35)),
+  stellarPublicKey: "GIMPORTED",
+  name: "Imported 1",
+  nonce: "0",
+};
+// Varial's Stellar wallets for the same keys.
+const stellarAccounts = [
+  { publicKey: "GTEST", name: "Account 1", imported: false },
+  { publicKey: "GIMPORTED", name: "Imported 1", imported: true },
+];
 const recipient = toBase58(bytes(0x56));
 const userToken = {
   address: toBase58(bytes(0x66)),
@@ -123,6 +136,8 @@ beforeEach(() => {
   ];
   jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+    publicKey: account.stellarPublicKey,
+    allAccounts: stellarAccounts,
   } as Awaited<ReturnType<typeof ApiInternal.loadAccount>>);
   jest
     .spyOn(ApiInternal, "loadSettings")
@@ -269,6 +284,63 @@ describe("Varial screens in Thruput mode", () => {
     expect(
       await screen.findByLabelText("Prototype recovery phrase"),
     ).toBeInTheDocument();
+  });
+
+  it("lists the accounts in Varial's Wallets sheet, and selects one", async () => {
+    walletState = { ...wallet, accounts: [account, importedAccount] };
+    mount();
+    fireEvent.click(await screen.findByTestId("account-chip"));
+
+    expect(
+      await screen.findByTestId("thruput-wallets-header-address"),
+    ).toHaveTextContent(shortAddress(account.address));
+    const rows = screen.getAllByTestId("thruput-wallet-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    expect(rows[0]).not.toHaveTextContent("Imported");
+    expect(rows[1]).toHaveTextContent(
+      `Imported 1${shortAddress(importedAccount.address)}•Imported`,
+    );
+
+    fireEvent.click(rows[1]);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.SELECT_ACCOUNT, {
+        account: importedAccount.address,
+      }),
+    );
+  });
+
+  it("copies the Z address from the Wallets sheet", async () => {
+    const writeText = jest.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    mount();
+    fireEvent.click(await screen.findByTestId("account-chip"));
+    fireEvent.click(await screen.findByTestId("wallets-header-copy"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(displayAddress(account.address)),
+    );
+  });
+
+  it("renames the wallet with Varial's rename form", async () => {
+    const rename = jest
+      .spyOn(ApiInternal, "updateAccountName")
+      .mockResolvedValue({ allAccounts: stellarAccounts } as Awaited<
+        ReturnType<typeof ApiInternal.updateAccountName>
+      >);
+    mount();
+    fireEvent.click(await screen.findByTestId("account-chip"));
+    fireEvent.click(await screen.findByTestId("wallets-header-edit-name"));
+    const input = await screen.findByTestId("rename-wallet-input");
+    fireEvent.change(input, { target: { value: "Savings" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountName: "Savings",
+          publicKey: account.stellarPublicKey,
+        }),
+      ),
+    );
   });
 
   it("lists and disconnects the Thruput connected apps", async () => {
