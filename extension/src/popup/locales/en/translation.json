@@ -273,6 +273,7 @@
   "Enter passphrase": "Enter passphrase",
   "Enter password": "Enter password",
   "Enter Soroban RPC URL": "Enter Soroban RPC URL",
+  "Enter token contract address": "Enter token contract address",
   "Enter your account password to authorize this transaction": "Enter your account password to authorize this transaction.",
   "Enter your account password to verify your account.": "Enter your account password to verify your account.",
   "Enter your mnemonic phrase to restore your wallet.": "Enter your mnemonic phrase to restore your wallet.",
@@ -840,7 +841,6 @@
   "Token": "Token",
   "Token address": "Token address",
   "Token Code": "Token Code",
-  "Token contract address": "Token contract address",
   "Token discovery is temporarily unavailable. You can still swap between tokens you already hold.": "Token discovery is temporarily unavailable. You can still swap between tokens you already hold.",
   "Token ID": "Token ID",
   "Token ID cannot contain spaces": "Token ID cannot contain spaces",
@@ -1016,6 +1016,5 @@
   "Your Stellar secret key": "Your Stellar secret key",
   "Your swap data could not be fetched at this time.": "Your swap data could not be fetched at this time.",
   "Your tokens": "Your tokens",
-  "Your wallets could not be fetched at this time.": "Your wallets could not be fetched at this time.",
-  "Z address": "Z address"
+  "Your wallets could not be fetched at this time.": "Your wallets could not be fetched at this time."
 }

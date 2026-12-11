@@ -273,6 +273,7 @@
   "Enter passphrase": "Inserir frase secreta",
   "Enter password": "Inserir senha",
   "Enter Soroban RPC URL": "Inserir Soroban RPC URL",
+  "Enter token contract address": "Digite o endereço do contrato do token",
   "Enter your account password to authorize this transaction": "Insira a senha da sua conta para autorizar esta transação.",
   "Enter your account password to verify your account.": "Digite a senha da sua conta para verificar sua conta.",
   "Enter your mnemonic phrase to restore your wallet.": "Insira sua frase mnemônica para restaurar sua carteira.",
@@ -840,7 +841,6 @@
   "Token": "Token",
   "Token address": "Endereço do token",
   "Token Code": "Código do token",
-  "Token contract address": "Endereço do contrato do token",
   "Token discovery is temporarily unavailable. You can still swap between tokens you already hold.": "A descoberta de tokens está temporariamente indisponível. Você ainda pode trocar entre tokens que já possui.",
   "Token ID": "ID do Token",
   "Token ID cannot contain spaces": "ID do token não pode conter espaços",
@@ -1016,6 +1016,5 @@
   "Your Stellar secret key": "Sua Stellar secret key",
   "Your swap data could not be fetched at this time.": "Seus dados de troca não puderam ser buscados neste momento.",
   "Your tokens": "Seus tokens",
-  "Your wallets could not be fetched at this time.": "Suas carteiras não puderam ser buscadas neste momento.",
-  "Z address": "Endereço Z"
+  "Your wallets could not be fetched at this time.": "Suas carteiras não puderam ser buscadas neste momento."
 }

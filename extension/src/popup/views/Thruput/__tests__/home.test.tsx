@@ -1217,6 +1217,86 @@ describe("Thruput Send", () => {
   });
 });
 
+describe("Thruput add token", () => {
+  const respondToLookup = (lookup: (token: string) => Promise<unknown>) => {
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) =>
+      action === ThruputUiAction.LOOKUP_TOKEN
+        ? lookup((input as { token: string }).token)
+        : respond(action, input),
+    );
+  };
+  const search = async (value: string) => {
+    fireEvent.change(await screen.findByTestId("thruput-token-search"), {
+      target: { value },
+    });
+  };
+  const calls = (action: ThruputUiAction) =>
+    request.mock.calls.filter(([name]) => name === action);
+
+  it("looks up the token and adds it after the user confirms", async () => {
+    respondToLookup(async (token) => ({
+      ...userToken,
+      address: token,
+      tracked: false,
+    }));
+    mount(ROUTES.thruputAddToken);
+    await search(addressToStrkey(bytes(0x66)));
+    const row = await screen.findByTestId("thruput-token-result");
+    expect(row).toHaveTextContent("MINE");
+    expect(row).toHaveTextContent(shortAddress(userToken.address));
+    expect(calls(ThruputUiAction.LOOKUP_TOKEN)[0][1]).toEqual({
+      account: account.address,
+      token: userToken.address,
+    });
+    expect(calls(ThruputUiAction.ADD_TOKEN)).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("thruput-token-add"));
+    const sheet = await screen.findByTestId("thruput-add-token-sheet");
+    expect(sheet).toHaveTextContent("Add Token");
+    expect(sheet).toHaveTextContent(
+      "Token names and symbols are supplied by the contract and are not verified.",
+    );
+    fireEvent.click(screen.getByTestId("thruput-token-confirm"));
+    await waitFor(() =>
+      expect(calls(ThruputUiAction.ADD_TOKEN)[0][1]).toEqual({
+        account: account.address,
+        token: userToken.address,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("thruput-token-add")).toBeNull(),
+    );
+  });
+
+  it("shows a tracked token without an Add button", async () => {
+    respondToLookup(async (token) => ({
+      ...HOG_TOKEN,
+      address: token,
+      tracked: true,
+    }));
+    mount(ROUTES.thruputAddToken);
+    await search(addressToStrkey(addressFromBase58(HOG_TOKEN.address)));
+    const row = await screen.findByTestId("thruput-token-result");
+    expect(row).toHaveTextContent("Native tokens");
+    expect(screen.queryByTestId("thruput-token-add")).toBeNull();
+  });
+
+  it("explains an invalid address and a missing token", async () => {
+    respondToLookup(async () => {
+      throw new ThruputRequestError(-32603, "Not a token");
+    });
+    mount(ROUTES.thruputAddToken);
+    await search("not an address");
+    expect(
+      screen.getByText("Enter a valid Thruput address."),
+    ).toBeInTheDocument();
+    await search(addressToStrkey(bytes(0x66)));
+    expect(await screen.findByText("Asset not found")).toBeInTheDocument();
+    expect(screen.queryByTestId("thruput-token-result")).toBeNull();
+  });
+});
+
 describe("Thruput custom networks", () => {
   it("asks for the RPC host, shows the network identity, then adds the network", async () => {
     const browser = jest.requireMock("webextension-polyfill");

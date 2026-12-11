@@ -1143,8 +1143,8 @@ describe("Thruput token lookup", () => {
   });
 
   it("marks tracked tokens", async () => {
-    expect(await lookup(HOG_TOKEN.address)).toMatchObject({
-      result: { tracked: true },
+    expect(await lookup(HOG_TOKEN.address)).toEqual({
+      result: { ...HOG_TOKEN, tracked: true },
     });
     await call(ThruputUiAction.ADD_TOKEN, {
       account: account.address,

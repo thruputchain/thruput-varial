@@ -36,12 +36,13 @@ export const lookupToken = async ({
   tokens,
 }: AccountRequest) => {
   const address = parseWalletIdentifier(message.token);
+  // A tracked token shows the metadata the wallet uses for it. The native
+  // token has no metadata calls.
+  const tracked = tokens.find((item) => item.address === address);
+  if (tracked) return { ...tracked, tracked: true };
   const token = await loadThruputToken(client, address);
   await assertCurrent(value.epoch);
-  return {
-    ...token,
-    tracked: tokens.some((item) => item.address === address),
-  };
+  return { ...token, tracked: false };
 };
 
 export const addToken = async ({ message, value, client }: AccountRequest) => {

@@ -366,7 +366,19 @@ try {
   );
   await wallet.getByText("Native tokens", { exact: true }).waitFor();
   await wallet.getByTestId("thruput-add-token").click();
-  await wallet.getByLabel("Token contract address", { exact: true }).waitFor();
+  // The lookup reads the token from its contract. The native token is
+  // already tracked, so it shows without an Add button.
+  await wallet
+    .getByTestId("thruput-token-search")
+    .fill(
+      addressToStrkey(addressFromBase58("11111111111111111111111111111112")),
+    );
+  await expect(wallet.getByTestId("thruput-token-result")).toContainText(
+    "Native tokens",
+    { timeout: 30000 },
+  );
+  assert.equal(await wallet.getByTestId("thruput-token-add").count(), 0);
+  await saveScreenshot(wallet, "add-token");
   assert.equal(await wallet.getByTestId("thruput-receive-qr").count(), 0);
   await openRoute("/");
   await wallet.locator("#thruput-nav-btn-receive").click();
