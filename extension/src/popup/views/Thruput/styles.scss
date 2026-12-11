@@ -156,20 +156,6 @@
   @extend %thruput-note;
 }
 
-.ThruputForm {
-  @extend %thruput-stack;
-  gap: pxToRem(16px);
-
-  &__actions {
-    @extend %thruput-stack;
-    gap: pxToRem(8px);
-  }
-
-  &__note {
-    @extend %thruput-note;
-  }
-}
-
 // Receive uses Varial's ViewPublicKey styles. This is the "T" in the network
 // chip, where Varial shows the Stellar logo. It matches the native token badge.
 .ThruputReceive__chip-badge {
@@ -239,50 +225,6 @@
 
 .TransactionDetailModal .ThruputSheet__note {
   padding: 0 pxToRem(16px);
-}
-
-// A list of labels and technical values, such as a network identity.
-.ThruputDetails {
-  display: grid;
-  gap: pxToRem(4px);
-  margin: pxToRem(12px) 0 0;
-
-  dt {
-    @extend %thruput-note;
-  }
-
-  dd {
-    @extend %thruput-mono;
-    margin: 0 0 pxToRem(8px);
-    font-size: pxToRem(12px);
-  }
-}
-
-// Settings → Network in Thruput mode. Varial's NetworkSettings styles give
-// the page its layout. These are the rows of the custom networks.
-.ThruputNetwork {
-  &__list {
-    @extend %thruput-stack;
-    padding: pxToRem(16px);
-    border-radius: pxToRem(16px);
-    background: var(--sds-clr-gray-02);
-  }
-
-  &__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: pxToRem(8px);
-  }
-
-  &__text {
-    min-width: 0;
-  }
-
-  &__url {
-    @extend %thruput-note;
-    @extend %thruput-mono;
-  }
 }
 
 // Discover uses Varial's ProtocolRow, which shows an icon image. The Thruput
@@ -357,4 +299,19 @@
       word-break: break-all;
     }
   }
+}
+
+// The network identity in the Add custom network confirmation.
+.ThruputNetworkForm__identity {
+  @extend %thruput-mono;
+  margin-top: pxToRem(8px);
+  font-size: pxToRem(12px);
+  overflow-wrap: anywhere;
+}
+
+// A removal that the wallet refused, under Remove.
+.ThruputNetworkForm__error {
+  color: var(--sds-clr-red-11);
+  font-size: pxToRem(14px);
+  text-align: center;
 }

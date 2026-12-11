@@ -146,6 +146,10 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Could not reach this RPC. Check that the node is running.");
     case "Network already added":
       return t("This network is already added.");
+    case "This RPC is a different network":
+      return t("This RPC is a different network. Add it as a new network.");
+    case "Network is in use":
+      return t("Please select a different network before removing it.");
     case "Network limit reached":
       return t("Remove a network before you add another.");
     case "Unsupported token precision":

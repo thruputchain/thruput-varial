@@ -425,38 +425,6 @@ describe("Varial screens in Thruput mode", () => {
     mount(ROUTES.networkSettings);
     expect(await screen.findByText("Stellar networks")).toBeInTheDocument();
   });
-
-  it("shows the Thruput networks on the network page", async () => {
-    const custom = {
-      id: "custom:1" as const,
-      name: "My node",
-      rpcUrl: "https://rpc.example.com",
-      networkHash: probedHash,
-    };
-    walletState = { ...wallet, customNetworks: [custom] };
-    mount(ROUTES.networkSettings);
-    expect(await screen.findByTestId("thruput-network-hash")).toHaveTextContent(
-      wallet.networkHash,
-    );
-    expect(screen.queryByText("Stellar networks")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Current Network"), {
-      target: { value: custom.id },
-    });
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(ThruputUiAction.NETWORK, {
-        network: custom.id,
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(ThruputUiAction.REMOVE_NETWORK, {
-        network: custom.id,
-      }),
-    );
-  });
 });
 
 describe("Thruput home", () => {
@@ -1454,24 +1422,170 @@ describe("Thruput add token", () => {
   });
 });
 
-describe("Thruput custom networks", () => {
+describe("Thruput network settings", () => {
+  const custom = {
+    id: "custom:6f1d0a55-2a7e-4c8e-9b1a-2f6f3c1d4e5a" as const,
+    name: "My node",
+    rpcUrl: "https://rpc.example.com",
+    networkHash: probedHash,
+  };
+  const browser = () => jest.requireMock("webextension-polyfill");
+  const openNetwork = async (name: string) => {
+    const rows = await screen.findAllByTestId("thruput-network-row");
+    fireEvent.click(rows.find((row) => row.textContent?.includes(name))!);
+    return screen.findByText("Network settings", {
+      selector: ".SubviewHeader *, .View__header *",
+    });
+  };
+  const respondTo = (
+    action: ThruputUiAction,
+    respond: (input: unknown) => Promise<unknown>,
+  ) => {
+    const fallback = request.getMockImplementation()!;
+    request.mockImplementation(async (next, input) =>
+      next === action ? respond(input) : fallback(next, input),
+    );
+  };
+
+  beforeEach(() => {
+    walletState = { ...wallet, customNetworks: [custom] };
+  });
+
+  it("lists the networks in Varial's layout and selects one", async () => {
+    mount(ROUTES.networkSettings);
+    const rows = await screen.findAllByTestId("thruput-network-row");
+    expect(rows[0]).toHaveTextContent("Thruput Futurenet");
+    expect(rows[rows.length - 1]).toHaveTextContent("My node");
+    expect(screen.getByText("Network settings")).toBeInTheDocument();
+    expect(screen.queryByText("Stellar networks")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Current Network"), {
+      target: { value: custom.id },
+    });
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.NETWORK, {
+        network: custom.id,
+      }),
+    );
+  });
+
+  it("shows a built-in network read-only, with its identity", async () => {
+    mount(ROUTES.networkSettings);
+    await openNetwork("Thruput Futurenet");
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Name")).toHaveValue("Thruput Futurenet");
+    expect(screen.getByLabelText("RPC URL")).toBeDisabled();
+    expect(screen.getByTestId("thruput-network-hash")).toHaveValue(
+      wallet.networkHash,
+    );
+    expect(screen.getByLabelText("Faucet URL")).toHaveValue(
+      "https://faucet.thruput.network",
+    );
+    expect(screen.queryByTestId("thruput-network-remove")).toBeNull();
+    expect(screen.queryByTestId("thruput-network-save")).toBeNull();
+  });
+
+  it("renames a custom network without asking for its RPC host", async () => {
+    mount(ROUTES.networkSettings);
+    await openNetwork("My node");
+    expect(screen.getByTestId("thruput-network-hash")).toHaveValue(probedHash);
+    expect(screen.getByTestId("thruput-network-save")).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Dev node" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-network-save"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.EDIT_NETWORK, {
+        network: custom.id,
+        name: "Dev node",
+        rpcUrl: custom.rpcUrl,
+      }),
+    );
+    expect(browser().permissions.request).not.toHaveBeenCalled();
+    expect(
+      await screen.findAllByTestId("thruput-network-row"),
+    ).not.toHaveLength(0);
+  });
+
+  it("asks for a new RPC host, and explains an RPC of another network", async () => {
+    respondTo(ThruputUiAction.EDIT_NETWORK, async () => {
+      throw new ThruputRequestError(4901, "This RPC is a different network");
+    });
+    mount(ROUTES.networkSettings);
+    await openNetwork("My node");
+    fireEvent.change(screen.getByLabelText("RPC URL"), {
+      target: { value: "https://other.example.com" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-network-save"));
+    expect(
+      await screen.findByText(
+        "This RPC is a different network. Add it as a new network.",
+      ),
+    ).toBeInTheDocument();
+    expect(browser().permissions.request).toHaveBeenCalledWith({
+      origins: ["https://other.example.com/*"],
+    });
+  });
+
+  it("does not remove the network in use", async () => {
+    walletState = {
+      ...wallet,
+      network: custom.id,
+      networkHash: probedHash,
+      customNetworks: [custom],
+    };
+    mount(ROUTES.networkSettings);
+    await openNetwork("My node");
+    fireEvent.click(screen.getByTestId("thruput-network-remove"));
+    expect(await screen.findByText("Network is in use")).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.REMOVE_NETWORK,
+      expect.anything(),
+    );
+  });
+
+  it("removes a custom network after the user confirms", async () => {
+    mount(ROUTES.networkSettings);
+    await openNetwork("My node");
+    fireEvent.click(screen.getByTestId("thruput-network-remove"));
+    expect(
+      await screen.findByText("Confirm removing Network"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("thruput-network-remove-confirm"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(ThruputUiAction.REMOVE_NETWORK, {
+        network: custom.id,
+      }),
+    );
+    expect(
+      await screen.findAllByTestId("thruput-network-row"),
+    ).not.toHaveLength(0);
+  });
+
   it("asks for the RPC host, shows the network identity, then adds the network", async () => {
-    const browser = jest.requireMock("webextension-polyfill");
     mount(ROUTES.networkSettings);
     fireEvent.click(
       await screen.findByRole("button", { name: "Add custom network" }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Use a local node" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByTestId("thruput-network-add")).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Localnet" },
+    });
+    fireEvent.change(screen.getByLabelText("RPC URL"), {
+      target: { value: "http://127.0.0.1:9545" },
+    });
+    fireEvent.click(screen.getByLabelText("Switch to this network"));
+    fireEvent.click(screen.getByTestId("thruput-network-add"));
     expect(await screen.findByTestId("thruput-probed-hash")).toHaveTextContent(
       probedHash,
     );
-    expect(browser.permissions.request).toHaveBeenCalledWith({
+    expect(browser().permissions.request).toHaveBeenCalledWith({
       origins: ["http://127.0.0.1/*"],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add network" }));
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.ADD_NETWORK,
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByTestId("thruput-network-identity-confirm"));
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(ThruputUiAction.ADD_NETWORK, {
         name: "Localnet",
@@ -1480,5 +1594,24 @@ describe("Thruput custom networks", () => {
         select: true,
       }),
     );
+    expect(
+      await screen.findAllByTestId("thruput-network-row"),
+    ).not.toHaveLength(0);
+  });
+
+  it("shows Varial's connection error when the RPC cannot be reached", async () => {
+    respondTo(ThruputUiAction.PROBE_NETWORK, async () => {
+      throw new ThruputRequestError(4900, "Could not reach this RPC");
+    });
+    mount(ROUTES.addNetwork);
+    fireEvent.change(await screen.findByLabelText("Name"), {
+      target: { value: "Down" },
+    });
+    fireEvent.change(screen.getByLabelText("RPC URL"), {
+      target: { value: "https://down.example.com" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-network-add"));
+    expect(await screen.findByText("CONNECTION ERROR")).toBeInTheDocument();
+    expect(screen.getByText("https://down.example.com")).toBeInTheDocument();
   });
 });

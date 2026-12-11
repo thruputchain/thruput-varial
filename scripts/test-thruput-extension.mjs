@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { chromium, expect } from "@playwright/test";
 import {
   createThruputClient,
@@ -101,6 +101,28 @@ const site = createServer((_, response) => {
     "<!doctype html><title>Thruput wallet acceptance</title><h1>Local wallet fixture</h1>",
   );
 });
+// Two more addresses of the local node, for a custom network that the test
+// adds and then moves to another RPC of the same network.
+const relays = [0, 1].map(() =>
+  createServer((incoming, outgoing) => {
+    const forward = httpRequest(
+      {
+        host: "127.0.0.1",
+        port: localPort,
+        path: incoming.url,
+        method: incoming.method,
+        headers: incoming.headers,
+      },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      },
+    );
+    forward.on("error", () => outgoing.destroy());
+    incoming.pipe(forward);
+  }),
+);
+const relayUrl = (relay) => `http://127.0.0.1:${relay.address().port}`;
 const delay = (ms) => new Promise((accept) => setTimeout(accept, ms));
 // With WALLET_SCREENSHOT_DIR set, saves a screenshot of a wallet window.
 const saveScreenshot = async (target, name) => {
@@ -280,10 +302,62 @@ try {
   );
   await networkSelect.selectOption(hosted ? "futurenet" : "localnet");
   await expect(networkSelect).toBeEnabled();
-  assert.equal(
-    await wallet.getByTestId("thruput-network-hash").textContent(),
+  await saveScreenshot(wallet, "network-settings");
+  // Each network opens Varial's network details, with its identity.
+  await wallet
+    .getByTestId("thruput-network-row")
+    .filter({ hasText: hosted ? "Thruput Futurenet" : "Thruput Localnet" })
+    .click();
+  await expect(wallet.getByTestId("thruput-network-hash")).toHaveValue(
     state.networkHash,
   );
+  await expect(wallet.getByLabel("Name", { exact: true })).toBeDisabled();
+  await saveScreenshot(wallet, "network-details");
+  if (!hosted) {
+    // A custom network: added with the identity the user confirms, renamed,
+    // moved to another RPC of the same network, and removed.
+    for (const relay of relays)
+      await new Promise((accept) => relay.listen(0, "127.0.0.1", accept));
+    await openRoute("/manage-network/network-settings");
+    await wallet.getByText("Add custom network", { exact: true }).click();
+    await wallet.getByLabel("Name", { exact: true }).fill("Relay node");
+    await wallet
+      .getByLabel("RPC URL", { exact: true })
+      .fill(relayUrl(relays[0]));
+    await saveScreenshot(wallet, "network-add");
+    await wallet.getByTestId("thruput-network-add").click();
+    await expect(wallet.getByTestId("thruput-probed-hash")).toHaveText(
+      state.networkHash,
+    );
+    await saveScreenshot(wallet, "network-add-identity");
+    await wallet.getByTestId("thruput-network-identity-confirm").click();
+    const relayRow = wallet
+      .getByTestId("thruput-network-row")
+      .filter({ hasText: "Relay node" });
+    await relayRow.click();
+    // Not selected: Thruput adds without switching unless the user asks.
+    await expect(wallet.getByTestId("thruput-network-hash")).toHaveValue(
+      state.networkHash,
+    );
+    await wallet.getByLabel("Name", { exact: true }).fill("Moved node");
+    await wallet
+      .getByLabel("RPC URL", { exact: true })
+      .fill(relayUrl(relays[1]));
+    await saveScreenshot(wallet, "network-edit");
+    await wallet.getByTestId("thruput-network-save").click();
+    const movedRow = wallet
+      .getByTestId("thruput-network-row")
+      .filter({ hasText: "Moved node" });
+    await movedRow.click();
+    await expect(wallet.getByLabel("RPC URL", { exact: true })).toHaveValue(
+      relayUrl(relays[1]),
+    );
+    await wallet.getByTestId("thruput-network-remove").click();
+    await saveScreenshot(wallet, "network-remove");
+    await wallet.getByTestId("thruput-network-remove-confirm").click();
+    await wallet.getByTestId("thruput-network-select").waitFor();
+    await expect(movedRow).toHaveCount(0);
+  }
   // Add wallet in the Wallets sheet offers the Thruput prototype import.
   await openRoute("/");
   await wallet.getByTestId("account-chip").click();
@@ -994,6 +1068,8 @@ try {
 } finally {
   await context?.close();
   await new Promise((accept) => site.close(accept));
+  for (const relay of relays)
+    if (relay.listening) await new Promise((accept) => relay.close(accept));
   if (node) {
     node.kill("SIGINT");
     await Promise.race([
