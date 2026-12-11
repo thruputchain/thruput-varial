@@ -28,6 +28,7 @@ import type { AccountRequest, SessionRequest, UiRequest } from "./types";
 import {
   addNetwork,
   changeNetwork,
+  editNetwork,
   getMode,
   getState,
   importAccount,
@@ -69,6 +70,7 @@ const UNLOCKED: Partial<
   [ThruputUiAction.NETWORK]: changeNetwork,
   [ThruputUiAction.PROBE_NETWORK]: probeNetwork,
   [ThruputUiAction.ADD_NETWORK]: addNetwork,
+  [ThruputUiAction.EDIT_NETWORK]: editNetwork,
   [ThruputUiAction.REMOVE_NETWORK]: removeNetwork,
   [ThruputUiAction.OBSERVE]: observe,
   [ThruputUiAction.ACKNOWLEDGE]: acknowledge,

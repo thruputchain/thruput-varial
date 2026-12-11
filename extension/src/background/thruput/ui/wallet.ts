@@ -75,7 +75,6 @@ export const selectAccount = async ({ message, value }: SessionRequest) => {
     next.selectedAccounts[value.data.networkHash] = address;
     next.approvals = [];
   });
-  await publish();
   return null;
 };
 
@@ -219,26 +218,49 @@ export const probeNetwork = async ({ message }: SessionRequest) => {
   }
 };
 
+const requireNetworkName = (input: unknown) => {
+  const name = requestText(input, MAX_CUSTOM_NETWORK_NAME).trim();
+  if (!name) throw new WalletProviderError(-32602, "Enter a network name");
+  return name;
+};
+
+/** Each RPC is one network: a built-in or one custom network. */
+const assertNewRpcUrl = (
+  rpcUrl: string,
+  networks: ThruputCustomNetwork[],
+  except?: string,
+) => {
+  if (
+    networks.some((item) => item.id !== except && item.rpcUrl === rpcUrl) ||
+    Object.values(THRUPUT_NETWORKS).some((item) => item.rpcUrl === rpcUrl)
+  )
+    throw new WalletProviderError(-32602, "Network already added");
+};
+
+const requireCustomNetwork = (data: ThruputStorage, input: unknown) => {
+  const id = requestText(input);
+  const network = data.customNetworks?.find((item) => item.id === id);
+  if (!network) throw new WalletProviderError(-32602, "Unsupported network");
+  return network;
+};
+
 /**
- * Adds a network with the hash that the user confirmed, and selects it. The
- * RPC must still report that hash.
+ * Adds a network with the hash that the user confirmed. The RPC must still
+ * report that hash. The network is selected when the user asked for it.
  */
 export const addNetwork = async ({
   message,
   value,
 }: SessionRequest): Promise<ThruputCustomNetwork> => {
-  const name = requestText(message.name, MAX_CUSTOM_NETWORK_NAME).trim();
-  if (!name) throw new WalletProviderError(-32602, "Enter a network name");
+  const name = requireNetworkName(message.name);
   const rpcUrl = requireRpcUrl(message.rpcUrl);
   const confirmed = parseWalletNetworkHash(message.networkHash);
+  if (typeof message.select !== "boolean")
+    throw new WalletProviderError(-32602, "Invalid network selection");
   const existing = value.data.customNetworks ?? [];
   if (existing.length >= MAX_CUSTOM_NETWORKS)
     throw new WalletProviderError(-32602, "Network limit reached");
-  if (
-    existing.some((item) => item.rpcUrl === rpcUrl) ||
-    Object.values(THRUPUT_NETWORKS).some((item) => item.rpcUrl === rpcUrl)
-  )
-    throw new WalletProviderError(-32602, "Network already added");
+  assertNewRpcUrl(rpcUrl, existing);
   if ((await readThruputNetworkHash(rpcUrl)) !== confirmed)
     throw new WalletProviderError(4901, "Thruput network identity changed");
   await assertCurrent(value.epoch);
@@ -248,17 +270,65 @@ export const addNetwork = async ({
     rpcUrl,
     networkHash: confirmed,
   };
-  await selectNetwork(network.id, network.networkHash, (next) => {
+  const add = (next: ThruputStorage) => {
     next.customNetworks = [...(next.customNetworks ?? []), network];
-  });
+  };
+  if (message.select) {
+    await selectNetwork(network.id, network.networkHash, add);
+  } else {
+    await store.update(add);
+  }
   return network;
 };
 
-/** Removes a custom network. If it is selected, Futurenet is selected. */
+/**
+ * Renames a custom network or moves it to another RPC. The network keeps its
+ * identity: a new RPC must report the pinned hash, so the wallet learns
+ * nothing new. An RPC of another network is refused; the user adds it as a
+ * network of its own.
+ */
+export const editNetwork = async ({ message, value }: SessionRequest) => {
+  const network = requireCustomNetwork(value.data, message.network);
+  const name = requireNetworkName(message.name);
+  const rpcUrl = requireRpcUrl(message.rpcUrl);
+  const isMoving = rpcUrl !== network.rpcUrl;
+  if (isMoving) {
+    assertNewRpcUrl(rpcUrl, value.data.customNetworks ?? [], network.id);
+    let networkHash: string;
+    try {
+      networkHash = await readThruputNetworkHash(rpcUrl);
+    } catch (error) {
+      if (error instanceof WalletProviderError) throw error;
+      throw new WalletProviderError(4900, "Could not reach this RPC");
+    }
+    if (networkHash !== network.networkHash)
+      throw new WalletProviderError(4901, "This RPC is a different network");
+  }
+  await assertCurrent(value.epoch);
+  const edit = (next: ThruputStorage) => {
+    const item = next.customNetworks?.find((entry) => entry.id === network.id);
+    if (!item) throw new WalletProviderError(-32602, "Unsupported network");
+    item.name = name;
+    item.rpcUrl = rpcUrl;
+  };
+  // Work on the selected network used the old RPC. It ends, as for any
+  // network change.
+  if (isMoving && value.data.network === network.id) {
+    await selectNetwork(network.id, value.data.networkHash, edit);
+  } else {
+    await store.update(edit);
+  }
+  return null;
+};
+
+/**
+ * Removes a custom network. The selected network is in use: the user selects
+ * another one first, as in Varial.
+ */
 export const removeNetwork = async ({ message, value }: SessionRequest) => {
-  const id = requestText(message.network);
-  if (!value.data.customNetworks?.some((item) => item.id === id))
-    throw new WalletProviderError(-32602, "Unsupported network");
+  const { id } = requireCustomNetwork(value.data, message.network);
+  if (value.data.network === id)
+    throw new WalletProviderError(-32002, "Network is in use");
   // Only this network's RPC can resolve its unresolved transfers.
   if (
     value.data.outgoing.some(
@@ -269,17 +339,8 @@ export const removeNetwork = async ({ message, value }: SessionRequest) => {
       -32002,
       "Check the unresolved transfers on this network first",
     );
-  const remove = (next: ThruputStorage) => {
+  await store.update((next) => {
     next.customNetworks = next.customNetworks?.filter((item) => item.id !== id);
-  };
-  if (value.data.network === id) {
-    await selectNetwork(
-      ThruputNetwork.FUTURENET,
-      trustedFuturenetHash(value.data),
-      remove,
-    );
-  } else {
-    await store.update(remove);
-  }
+  });
   return null;
 };

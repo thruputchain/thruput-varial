@@ -103,7 +103,10 @@ export const AddNetworkSheet = ({
   const add = () =>
     run(async (isCurrent) => {
       if (!probe) return;
-      await thruputRequest(ThruputUiAction.ADD_NETWORK, probe);
+      await thruputRequest(ThruputUiAction.ADD_NETWORK, {
+        ...probe,
+        select: true,
+      });
       await onAdded();
       if (isCurrent()) onClose();
     });

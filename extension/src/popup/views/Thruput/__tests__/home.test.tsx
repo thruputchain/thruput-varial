@@ -1477,6 +1477,7 @@ describe("Thruput custom networks", () => {
         name: "Localnet",
         rpcUrl: "http://127.0.0.1:9545",
         networkHash: probedHash,
+        select: true,
       }),
     );
   });

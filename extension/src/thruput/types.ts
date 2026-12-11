@@ -108,6 +108,7 @@ export enum ThruputUiAction {
   RESET_NETWORK = "resetNetwork",
   PROBE_NETWORK = "probeNetwork",
   ADD_NETWORK = "addNetwork",
+  EDIT_NETWORK = "editNetwork",
   REMOVE_NETWORK = "removeNetwork",
   PORTFOLIO = "portfolio",
   LOOKUP_TOKEN = "lookupToken",
@@ -179,8 +180,17 @@ export interface ThruputUiRequests {
     result: { rpcUrl: string; networkHash: string };
   };
   [ThruputUiAction.ADD_NETWORK]: {
-    input: { name: string; rpcUrl: string; networkHash: string };
+    input: {
+      name: string;
+      rpcUrl: string;
+      networkHash: string;
+      select: boolean;
+    };
     result: ThruputCustomNetwork;
+  };
+  [ThruputUiAction.EDIT_NETWORK]: {
+    input: { network: string; name: string; rpcUrl: string };
+    result: null;
   };
   [ThruputUiAction.REMOVE_NETWORK]: {
     input: { network: string };
