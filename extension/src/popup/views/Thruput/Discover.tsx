@@ -10,7 +10,7 @@ import type { ThruputAccount } from "thruput/accounts";
 import { ThruputNetwork } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
 
-import { errorText } from "./helpers";
+import { activateOnKey, errorText } from "./helpers";
 
 import "popup/views/Discover/components/DiscoverHome/styles.scss";
 import "popup/views/Discover/components/DiscoverSection/styles.scss";
@@ -98,9 +98,13 @@ export const ThruputDiscover = ({
       data-testid="thruput-discover-row"
       role="button"
       aria-disabled={isDisabled || undefined}
+      tabIndex={isDisabled ? undefined : 0}
       onClick={() => {
         if (!isDisabled) onClick();
       }}
+      onKeyDown={activateOnKey(() => {
+        if (!isDisabled) onClick();
+      })}
     >
       <span className="ProtocolRow__icon ThruputDiscover__icon">{icon}</span>
       <div className="ProtocolRow__label">

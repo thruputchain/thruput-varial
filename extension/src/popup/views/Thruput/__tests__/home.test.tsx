@@ -5,6 +5,7 @@ import {
   toBase58,
 } from "@thruputchain/client";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -310,7 +311,8 @@ describe("Varial screens in Thruput mode", () => {
       `Imported 1${shortAddress(importedAccount.address)}•Imported`,
     );
 
-    fireEvent.click(rows[1]);
+    expect(rows[1]).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(rows[1], { key: "Enter" });
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(ThruputUiAction.SELECT_ACCOUNT, {
         account: importedAccount.address,
@@ -1006,11 +1008,21 @@ describe("Thruput Send", () => {
       attachedContracts: [],
     },
   };
-  const respondToSend = (send: () => Promise<unknown>) => {
+  const respondToSend = (
+    send: () => Promise<unknown>,
+    {
+      prepare = async (): Promise<unknown> => preparedTransfer,
+      observe = async (): Promise<unknown> => ({
+        committed: true,
+        success: true,
+      }),
+    } = {},
+  ) => {
     const respond = request.getMockImplementation()!;
     request.mockImplementation(async (action, input) => {
-      if (action === ThruputUiAction.PREPARE_TRANSFER) return preparedTransfer;
+      if (action === ThruputUiAction.PREPARE_TRANSFER) return prepare();
       if (action === ThruputUiAction.SEND) return send();
+      if (action === ThruputUiAction.OBSERVE) return observe();
       return respond(action, input);
     });
   };
@@ -1144,10 +1156,89 @@ describe("Thruput Send", () => {
     ]);
     resolveSend({ hash: "transfer-hash" });
     expect(await screen.findByText("Sent!")).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(ThruputUiAction.OBSERVE, {
+      hash: "transfer-hash",
+      networkHash: wallet.networkHash,
+    });
     expect(screen.getByTestId("thruput-sending")).toHaveTextContent(
       "1.5 Native tokens",
     );
     expect(screen.getByTestId("thruput-send-done")).toBeInTheDocument();
+  });
+
+  it("does not show Sent! for a transfer that fails on the network", async () => {
+    respondToSend(async () => ({ hash: "transfer-hash" }), {
+      observe: async () => ({ committed: true, success: false }),
+    });
+    mount(ROUTES.thruputSend);
+    await reviewSend();
+    fireEvent.click(screen.getByTestId("thruput-send-confirm"));
+    expect(await screen.findByTestId("thruput-send-failed")).toHaveTextContent(
+      "The transfer failed on the network.",
+    );
+    expect(screen.queryByText("Sent!")).toBeNull();
+  });
+
+  it("shows the recipient of the prepared transfer in the review", async () => {
+    const decoded = toBase58(bytes(0x57));
+    respondToSend(async () => ({ hash: "transfer-hash" }), {
+      prepare: async () => ({
+        ...preparedTransfer,
+        review: {
+          ...preparedTransfer.review,
+          calls: [
+            {
+              ...preparedTransfer.review.calls[0],
+              transfer: {
+                ...preparedTransfer.review.calls[0].transfer,
+                recipient: decoded,
+              },
+            },
+          ],
+        },
+      }),
+    });
+    mount(ROUTES.thruputSend);
+    const sheet = await reviewSend();
+    expect(sheet).toHaveTextContent(shortAddress(decoded));
+    expect(sheet).not.toHaveTextContent(shortAddress(recipient));
+  });
+
+  it("drops a review of a transfer that the user changed meanwhile", async () => {
+    let resolvePrepare!: (value: unknown) => void;
+    respondToSend(async () => ({ hash: "transfer-hash" }), {
+      prepare: () =>
+        new Promise((resolve) => {
+          resolvePrepare = resolve;
+        }),
+    });
+    mount(ROUTES.thruputSend);
+    await chooseNativeToken();
+    enterRecipient(addressToStrkey(bytes(0x56)));
+    fireEvent.click(screen.getByTestId("thruput-send-to-continue"));
+    fireEvent.change(screen.getByTestId("thruput-send-amount"), {
+      target: { value: "1.5" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-send-review-button"));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        ThruputUiAction.PREPARE_TRANSFER,
+        expect.anything(),
+      ),
+    );
+    fireEvent.change(screen.getByTestId("thruput-send-amount"), {
+      target: { value: "2" },
+    });
+    await act(async () => resolvePrepare(preparedTransfer));
+    expect(screen.queryByTestId("thruput-send-review")).toBeNull();
+    expect(screen.getByTestId("thruput-send-review-button")).toBeEnabled();
+  });
+
+  it("chooses a token with the keyboard", async () => {
+    mount(ROUTES.thruputSend);
+    const rows = await screen.findAllByTestId("thruput-send-token");
+    fireEvent.keyDown(rows[0], { key: "Enter" });
+    expect(screen.getByText("Send to")).toBeInTheDocument();
   });
 
   it("does not send when the user cancels the review", async () => {
@@ -1240,6 +1331,31 @@ describe("Thruput token details", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("1");
     expect(detail).not.toHaveTextContent("MINE");
+  });
+
+  it("keeps a send that the history has not found yet", async () => {
+    respondWithHistory();
+    walletState = {
+      ...wallet,
+      outgoing: [
+        {
+          hash: toBase58(bytes(0x81)),
+          networkHash: wallet.networkHash,
+          network: ThruputNetwork.FUTURENET,
+          signedTransaction: "0x00",
+          account: account.address,
+          createdAt: Date.UTC(2026, 10, 3),
+          outcome: "unknown",
+        },
+      ],
+    } as ThruputState;
+    mount();
+    const detail = await openToken("MINE");
+    await waitFor(() =>
+      expect(
+        within(detail).getAllByTestId("thruput-history-item"),
+      ).toHaveLength(2),
+    );
   });
 
   it("opens from the token_detail parameter that Send returns with", async () => {
@@ -1405,6 +1521,19 @@ describe("Thruput add token", () => {
     const row = await screen.findByTestId("thruput-token-result");
     expect(row).toHaveTextContent("Native tokens");
     expect(screen.queryByTestId("thruput-token-add")).toBeNull();
+  });
+
+  it("stops the spinner when the search is cleared during a lookup", async () => {
+    respondToLookup(() => new Promise(() => {}));
+    mount(ROUTES.thruputAddToken);
+    await search(addressToStrkey(bytes(0x66)));
+    await waitFor(
+      () =>
+        expect(document.querySelector(".SearchResults__loader")).not.toBeNull(),
+      { timeout: 3000 },
+    );
+    await search("");
+    expect(document.querySelector(".SearchResults__loader")).toBeNull();
   });
 
   it("explains an invalid address and a missing token", async () => {

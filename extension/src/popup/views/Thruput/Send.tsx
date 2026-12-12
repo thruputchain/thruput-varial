@@ -53,6 +53,7 @@ import {
   tokenAmount,
   tokenBadge,
   tokenLabel,
+  activateOnKey,
 } from "./helpers";
 import {
   reviewedTransfer,
@@ -78,6 +79,11 @@ type Animation = "from-bottom" | "from-right" | "from-left";
 
 /** The provider code for a broadcast whose outcome is not known. */
 const UNKNOWN_OUTCOME_CODE = 4900;
+// After the node accepts a transfer, Send waits this long for its receipt.
+const OBSERVE_INTERVAL_MS = 1500;
+const OBSERVE_LIMIT_MS = 60_000;
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const TokenBadge = ({ token }: { token: ThruputBalance }) => (
   <span
@@ -162,7 +168,17 @@ export const ThruputSend = ({
   const [isPreparing, setIsPreparing] = useState(false);
   const [prepareError, setPrepareError] = useState("");
   // What the review showed, kept for the Sending screen.
-  const [sentLabel, setSentLabel] = useState("");
+  const [sent, setSent] = useState({ label: "", recipient: "" });
+  // Each change to the transfer starts a new review. The answer to an older
+  // one is dropped, so the review never shows a transfer the user changed.
+  const reviewAttempt = useRef(0);
+  const isOpen = useRef(true);
+  useEffect(
+    () => () => {
+      isOpen.current = false;
+    },
+    [],
+  );
   const [result, setResult] = useState<{
     status: "sending" | "sent" | "failed";
     hash?: string;
@@ -222,28 +238,35 @@ export const ThruputSend = ({
   const ownAccounts = wallet.accounts.filter(
     (item) => item.address !== account.address,
   );
-  const recipientAccount = wallet.accounts.find(
+  const partyFor = (address: string) => {
+    const own = wallet.accounts.find((item) => item.address === address);
+    return {
+      // Own accounts keep the identicon that they have everywhere else.
+      recipientIcon: (
+        <IdenticonImg
+          publicKey={
+            own?.stellarPublicKey ?? (address ? displayAddress(address) : "")
+          }
+        />
+      ),
+      recipientLabel: own ? own.name : address ? shortAddress(address) : "",
+    };
+  };
+  const { recipientIcon, recipientLabel } = partyFor(recipient);
+  const isOwnRecipient = wallet.accounts.some(
     (item) => item.address === recipient,
   );
-  // Own accounts keep the identicon that they have everywhere else.
-  const recipientIcon = (
-    <IdenticonImg
-      publicKey={
-        recipientAccount?.stellarPublicKey ??
-        (recipient ? displayAddress(recipient) : "")
-      }
-    />
-  );
-  const recipientLabel = recipientAccount
-    ? recipientAccount.name
-    : recipient
-      ? shortAddress(recipient)
-      : "";
+  /** The recipient that the background decoded from the prepared transfer. */
+  const reviewedRecipient = (transfer: ThruputPreparedTransfer) =>
+    transfer.review.calls[0]?.transfer?.recipient ?? "";
   const typedRecipient = parseUserAddress(destinationInput);
 
   const clearReview = () => {
+    reviewAttempt.current += 1;
     setPrepared(undefined);
     setPrepareError("");
+    setIsReviewing(false);
+    setIsPreparing(false);
   };
 
   const chooseRecipient = (address: string) => {
@@ -255,6 +278,13 @@ export const ThruputSend = ({
   const changeAmount = (next: string) => {
     setAmount(next);
     clearReview();
+  };
+
+  const chooseToken = (address: string) => {
+    if (address !== tokenAddress) changeAmount("");
+    setTokenAddress(address);
+    if (hasAmountStep) openAmount("from-bottom");
+    else goToStep(Step.DESTINATION, "from-right");
   };
 
   const selectPercentage = (percentage: number) => {
@@ -271,29 +301,60 @@ export const ThruputSend = ({
 
   const review = async () => {
     if (!recipient || amountRaw === null) return;
+    reviewAttempt.current += 1;
+    const attempt = reviewAttempt.current;
+    const isCurrent = () => reviewAttempt.current === attempt;
     setIsPreparing(true);
     setPrepareError("");
     try {
-      setPrepared(
-        await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
-          account: account.address,
-          token: token.address,
-          recipient,
-          amount: cleanAmount(amount),
-        }),
-      );
+      const next = await thruputRequest(ThruputUiAction.PREPARE_TRANSFER, {
+        account: account.address,
+        token: token.address,
+        recipient,
+        amount: cleanAmount(amount),
+      });
+      if (!isCurrent()) return;
+      setPrepared(next);
       setIsReviewing(true);
     } catch (cause) {
-      setPrepareError(errorText(t, cause));
+      if (isCurrent()) setPrepareError(errorText(t, cause));
     } finally {
-      setIsPreparing(false);
+      if (isCurrent()) setIsPreparing(false);
     }
+  };
+
+  /**
+   * Waits for the receipt of a transfer that the node accepted. Returns
+   * whether it succeeded, or undefined when no receipt came in time.
+   */
+  const observeOutcome = async (hash: string, networkHash: string) => {
+    const deadline = Date.now() + OBSERVE_LIMIT_MS;
+    while (isOpen.current && Date.now() < deadline) {
+      try {
+        const observed = await thruputRequest(ThruputUiAction.OBSERVE, {
+          hash,
+          networkHash,
+        });
+        if (typeof observed?.success === "boolean") return observed.success;
+      } catch {
+        // The receipt may not be ready. Activity keeps the transfer anyway.
+      }
+      await wait(OBSERVE_INTERVAL_MS);
+    }
+    return undefined;
+  };
+  const openActivity = async () => {
+    await dispatch(loadThruputWallet());
+    navigateTo(ROUTES.thruputActivity, navigate);
   };
 
   const confirm = async () => {
     if (!prepared) return;
     setIsReviewing(false);
-    setSentLabel(reviewedTransfer(t, prepared));
+    setSent({
+      label: reviewedTransfer(t, prepared),
+      recipient: reviewedRecipient(prepared),
+    });
     setResult({ status: "sending" });
     goToStep(Step.SUBMIT, "from-bottom");
     try {
@@ -302,7 +363,23 @@ export const ThruputSend = ({
         account: account.address,
         id: prepared.id,
       });
-      setResult({ status: "sent", hash });
+      // The node accepted the transfer. It is sent only when its receipt
+      // says so: an accepted transfer can still fail.
+      const succeeded = await observeOutcome(hash, prepared.networkHash);
+      if (!isOpen.current) return;
+      if (succeeded === undefined) {
+        await openActivity();
+        return;
+      }
+      setResult(
+        succeeded
+          ? { status: "sent", hash }
+          : {
+              status: "failed",
+              hash,
+              error: t("The transfer failed on the network."),
+            },
+      );
     } catch (cause) {
       if (
         cause instanceof ThruputRequestError &&
@@ -310,8 +387,7 @@ export const ThruputSend = ({
       ) {
         // The transfer may be on the network. Activity observes it; nothing
         // here sends it again.
-        await dispatch(loadThruputWallet());
-        navigateTo(ROUTES.thruputActivity, navigate);
+        await openActivity();
         return;
       }
       setResult({ status: "failed", error: errorText(t, cause) });
@@ -361,12 +437,8 @@ export const ThruputSend = ({
                   data-testid="thruput-send-token"
                   role="button"
                   tabIndex={0}
-                  onClick={() => {
-                    if (item.address !== tokenAddress) changeAmount("");
-                    setTokenAddress(item.address);
-                    if (hasAmountStep) openAmount("from-bottom");
-                    else goToStep(Step.DESTINATION, "from-right");
-                  }}
+                  onClick={() => chooseToken(item.address)}
+                  onKeyDown={activateOnKey(() => chooseToken(item.address))}
                 >
                   <div className="TokenList__AssetRow__Body">
                     <TokenBadge token={item} />
@@ -554,7 +626,7 @@ export const ThruputSend = ({
                   hasIconFrame={false}
                   primaryText={recipientLabel}
                   secondaryText={
-                    recipientAccount ? shortAddress(recipient) : undefined
+                    isOwnRecipient ? shortAddress(recipient) : undefined
                   }
                   title={recipient ? displayAddress(recipient) : undefined}
                   onClick={() => goToStep(Step.DESTINATION, "from-left")}
@@ -663,8 +735,7 @@ export const ThruputSend = ({
           <ThruputReviewSend
             prepared={prepared}
             tokenIcon={<TokenBadge token={token} />}
-            recipientIcon={recipientIcon}
-            recipientLabel={recipientLabel}
+            {...partyFor(reviewedRecipient(prepared))}
             onCancel={() => setIsReviewing(false)}
             onConfirm={confirm}
           />
@@ -684,10 +755,9 @@ export const ThruputSend = ({
       : null;
     return (
       <ThruputSending
-        amountLabel={sentLabel}
+        amountLabel={sent.label}
         tokenIcon={<TokenBadge token={token} />}
-        recipientIcon={recipientIcon}
-        recipientLabel={recipientLabel}
+        {...partyFor(sent.recipient)}
         isSent={result.status === "sent"}
         explorer={explorer}
         onViewTransaction={() => explorer && openTab(explorer)}

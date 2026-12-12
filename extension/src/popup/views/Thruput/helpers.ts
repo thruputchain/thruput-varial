@@ -176,3 +176,15 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Wallet request failed");
   }
 };
+
+/**
+ * Enter and Space activate a row that has Varial's markup with
+ * role="button", as they do for a native button.
+ */
+export const activateOnKey =
+  (activate: () => void) =>
+  (event: { key: string; preventDefault(): void }) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    activate();
+  };

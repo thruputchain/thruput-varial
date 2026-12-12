@@ -777,6 +777,7 @@
   "The token you're sending was flagged as suspicious by Blockaid.": "The token you're sending was flagged as suspicious by Blockaid.",
   "The token you’re trying to add is on": "The token you’re trying to add is on",
   "The transaction you’re trying to sign is on": "The transaction you’re trying to sign is on",
+  "The transfer failed on the network.": "The transfer failed on the network.",
   "The Varial logo": "The Varial logo",
   "The website <1>{url}</1> does not use an SSL certificate.": "The website <1>{url}</1> does not use an SSL certificate.",
   "There was an error fetching protocols. Please refresh and try again.": "There was an error fetching protocols. Please refresh and try again.",

@@ -28,6 +28,7 @@ import {
   errorText,
   explorerLink,
   shortAddress,
+  activateOnKey,
 } from "./helpers";
 
 import "popup/components/account/AccountSheet/styles.scss";
@@ -289,7 +290,9 @@ export const AccountSheet = ({
                   key={item.address}
                   className="WalletRow"
                   onClick={() => select(item.address)}
+                  onKeyDown={activateOnKey(() => select(item.address))}
                   role="button"
+                  tabIndex={0}
                   aria-current={isSelected ? true : undefined}
                   data-testid="thruput-wallet-row"
                 >

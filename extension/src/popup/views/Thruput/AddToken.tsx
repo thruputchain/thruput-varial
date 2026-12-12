@@ -60,6 +60,8 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
   useEffect(() => {
     setResult(undefined);
     setIsNotFound(false);
+    // An older lookup no longer reports back, so it cannot stop the spinner.
+    setIsSearching(false);
     if (!address) return undefined;
     let isCurrent = true;
     const timer = setTimeout(async () => {

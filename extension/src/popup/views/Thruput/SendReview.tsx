@@ -285,7 +285,10 @@ export const ThruputSending = ({
   );
 };
 
-/** Varial's failed-send screen, for a send that was not broadcast. */
+/**
+ * Varial's failed-send screen: the send was not broadcast, or it failed on the
+ * network.
+ */
 export const ThruputSendFailed = ({
   error,
   onDone,

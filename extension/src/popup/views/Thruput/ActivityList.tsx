@@ -112,8 +112,12 @@ export const ThruputActivityList = ({
       wallet.outgoing.filter((record) => record.account === account.address),
       wallet.networkHash,
     );
+    // A send that the history has not found yet has no token here. It stays
+    // in every token's list, so an unresolved transfer is never hidden.
     return tokenAddress
-      ? all.filter((item) => item.token?.address === tokenAddress)
+      ? all.filter(
+          (item) => item.isUnindexed || item.token?.address === tokenAddress,
+        )
       : all;
   }, [
     history,
