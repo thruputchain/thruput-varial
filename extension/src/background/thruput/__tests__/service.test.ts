@@ -877,7 +877,17 @@ describe("Thruput provider boundaries", () => {
     await connect();
     await sign();
     expect(disk.approvals).toHaveLength(1);
+    const { tabs } = jest.requireMock("webextension-polyfill");
+    tabs.sendMessage.mockClear();
     await call(ThruputUiAction.SELECT_ACCOUNT, { account: account.address });
+    // The connected page learns at once that its connection ended.
+    expect(tabs.sendMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        change: expect.objectContaining({ accounts: [] }),
+      }),
+      expect.anything(),
+    );
     await call(ThruputUiAction.STATE);
     expect(disk.selectedAccounts?.[disk.networkHash]).toBe(account.address);
     expect(disk.approvals).toHaveLength(0);

@@ -75,6 +75,8 @@ export const selectAccount = async ({ message, value }: SessionRequest) => {
     next.selectedAccounts[value.data.networkHash] = address;
     next.approvals = [];
   });
+  // Connected pages learn that the selection ended their connection.
+  await publish();
   return null;
 };
 
