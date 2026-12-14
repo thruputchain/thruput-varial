@@ -47,16 +47,14 @@ export const login = async ({
     timeout: 20000,
   });
 
-  await page.goto(`chrome-extension://${extensionId}/index.html#/`);
-  await expect(page.getByTestId("account-chip")).toBeVisible({
-    timeout: 10000,
-  });
-  // Register the balances-response listener BEFORE the network-selection
-  // clicks: clicking "Test Net" starts the request, and a context-routed v2
-  // stub can respond before a later-registered waitForEvent exists, leaving
-  // this helper blocked forever. Matches both the v1 GET (/account-balances/)
-  // and the v2 POST (/accounts/balances); v2 is fetched from the background
-  // service worker, whose responses only surface on the context, not the page.
+  // Register the balances-response listener BEFORE Home opens: a
+  // context-routed v2 stub can respond before a later-registered waitForEvent
+  // exists, leaving this helper blocked forever. Thruput Varial starts on
+  // Testnet, so Home requests the Testnet balances as soon as it opens, and
+  // switching to Testnet below does not request them again. Matches both the
+  // v1 GET (/account-balances/) and the v2 POST (/accounts/balances); v2 is
+  // fetched from the background service worker, whose responses only surface
+  // on the context, not the page.
   const balancesPromise = page
     .context()
     .waitForEvent(
@@ -66,6 +64,11 @@ export const login = async ({
           response.url().includes("/accounts/balances")) &&
         response.url().includes("network=TESTNET"),
     );
+
+  await page.goto(`chrome-extension://${extensionId}/index.html#/`);
+  await expect(page.getByTestId("account-chip")).toBeVisible({
+    timeout: 10000,
+  });
 
   await switchNetwork(page, "Testnet");
 
