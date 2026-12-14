@@ -52,7 +52,9 @@ if (window === window.top && ["http:", "https:"].includes(location.protocol)) {
       name: "Thruput Varial",
       version: "2.0.0" as const,
     }),
-    supportedMethods: Object.freeze(["getCapabilities"]),
+    // tokenAuthorization: the review shows each auth-token grant and token
+    // reference. It refuses a transaction if it cannot show all grants.
+    supportedMethods: Object.freeze(["getCapabilities", "tokenAuthorization"]),
     request(request: ProviderRequest): Promise<unknown> {
       if (pending.size >= 16)
         return Promise.reject(

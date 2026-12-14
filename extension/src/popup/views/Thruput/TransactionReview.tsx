@@ -1,9 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Icon } from "@stellar/design-system";
+import type { TFunction } from "i18next";
+import { Button, Icon, Notification } from "@stellar/design-system";
 
 import type {
   ThruputCallReview,
+  ThruputGrantReview,
+  ThruputTokenReview,
   ThruputTransactionReview,
 } from "thruput/transactions";
 import { HOG_TOKEN } from "thruput/networks";
@@ -26,6 +29,34 @@ export const transferUnit = (
   call.target === HOG_TOKEN.address
     ? t("Native tokens")
     : (call.transfer?.symbol ?? "");
+
+/** An auth token that a call gets, such as "Grant 1" or "Token 1 from call 2". */
+const authTokenLabel = (t: TFunction, token: ThruputTokenReview) =>
+  token.kind === "minted"
+    ? t("Grant {{number}}", { number: token.grant })
+    : t("Token {{index}} from call {{call}}", {
+        index: token.index,
+        call: token.call,
+      });
+
+const tokenLabels = (t: TFunction, call: ThruputCallReview) =>
+  call.tokens.map((token) => authTokenLabel(t, token)).join(", ");
+
+const getsReturnedToken = (call: ThruputCallReview) =>
+  call.tokens.some((token) => token.kind === "returned");
+
+/**
+ * Every grant with its number: "1" for the first grant, "1.2" for the second
+ * grant that grant 1 passes on.
+ */
+export const numberedGrants = (
+  grants: ThruputGrantReview[],
+  prefix = "",
+): { number: string; grant: ThruputGrantReview }[] =>
+  grants.flatMap((grant, index) => {
+    const number = `${prefix}${index + 1}`;
+    return [{ number, grant }, ...numberedGrants(grant.children, `${number}.`)];
+  });
 
 const MetadataRow = ({
   icon,
@@ -66,8 +97,42 @@ export const TransactionCalls = ({
   review: ThruputTransactionReview;
 }) => {
   const { t } = useTranslation();
+  const grants = numberedGrants(review.grants);
   return (
     <>
+      {grants.length ? (
+        <>
+          <Notification
+            variant="warning"
+            title={t(
+              "This transaction gives authority in your account's name to the contracts below, and to the contracts they pass grants on to. Each can use its grant once, in this transaction, for what the grant's data allows, such as moving your tokens. Only approve if you trust this site.",
+            )}
+          />
+          <div
+            className="SignTransaction__Metadata"
+            data-testid="thruput-review-grants"
+          >
+            {grants.map(({ number, grant }) => (
+              <MetadataRow
+                key={number}
+                icon={<Icon.Key01 />}
+                label={t("Grant {{number}}", { number })}
+                value={
+                  grant.consumer === null
+                    ? t("Unreadable")
+                    : shortAddress(grant.consumer)
+                }
+                title={
+                  grant.consumer === null
+                    ? undefined
+                    : displayAddress(grant.consumer)
+                }
+                testId="thruput-review-grant"
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
       {review.deployment ? (
         <div
           className="SignTransaction__Metadata"
@@ -141,6 +206,19 @@ export const TransactionCalls = ({
               />
             </>
           )}
+          {call.tokens.length ? (
+            <MetadataRow
+              icon={<Icon.Key01 />}
+              label={t("Auth tokens")}
+              value={tokenLabels(t, call)}
+              testId="thruput-review-tokens"
+            />
+          ) : null}
+          {getsReturnedToken(call) ? (
+            <p className="ThruputReview__note">
+              {t("A token from an earlier call can carry a grant above.")}
+            </p>
+          ) : null}
         </div>
       ))}
     </>
@@ -209,6 +287,7 @@ export const TransactionDetails = ({
   onSimulate: () => void;
 }) => {
   const { t } = useTranslation();
+  const grants = numberedGrants(review.grants);
   return (
     <div
       className="SignTransaction__TransactionDetails"
@@ -259,6 +338,42 @@ export const TransactionDetails = ({
             </div>
           </div>
         ) : null}
+        {grants.map(({ number, grant }) => (
+          <div
+            className="Operations--wrapper"
+            key={`grant-${number}`}
+            data-testid="thruput-details-grant"
+          >
+            <div className="Operations--header">
+              <Icon.Key01 />
+              <span className="OpType">
+                {t("Grant {{number}}", { number })}
+              </span>
+            </div>
+            <div className="Operations--item">
+              {grant.consumer === null ? (
+                <p className="ThruputReview__note ThruputReview__note--warning">
+                  {t(
+                    "The wallet cannot read this grant. Its raw data is below.",
+                  )}
+                </p>
+              ) : (
+                <Pair
+                  label={t("For contract")}
+                  value={displayAddress(grant.consumer)}
+                  isLong
+                />
+              )}
+              <Pair
+                label={
+                  grant.consumer === null ? t("Raw data") : t("Grant data")
+                }
+                value={grant.payload}
+                isLong
+              />
+            </div>
+          </div>
+        ))}
         {review.calls.map((call, index) => (
           <div className="Operations--wrapper" key={index}>
             <div className="Operations--header">
@@ -294,6 +409,18 @@ export const TransactionDetails = ({
                     value={call.transfer.rawAmount}
                   />
                 </>
+              ) : null}
+              {call.tokens.length ? (
+                <Pair
+                  label={t("Auth tokens")}
+                  value={tokenLabels(t, call)}
+                  isLong
+                />
+              ) : null}
+              {getsReturnedToken(call) ? (
+                <p className="ThruputReview__note">
+                  {t("A token from an earlier call can carry a grant above.")}
+                </p>
               ) : null}
               <Pair label={t("Raw call data")} value={call.calldata} isLong />
             </div>
