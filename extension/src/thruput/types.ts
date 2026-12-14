@@ -41,6 +41,8 @@ export interface ThruputState extends ThruputNetworkSelection {
   locked: boolean;
   selectedAccount?: string;
   customNetworks: ThruputCustomNetwork[];
+  /** The Futurenet identity that the wallet trusts, also after a reset. */
+  futurenetHash: string;
 }
 
 export enum ThruputHistoryKind {
@@ -108,8 +110,10 @@ export enum ThruputUiAction {
   RESET_NETWORK = "resetNetwork",
   PROBE_NETWORK = "probeNetwork",
   ADD_NETWORK = "addNetwork",
+  EDIT_NETWORK = "editNetwork",
   REMOVE_NETWORK = "removeNetwork",
   PORTFOLIO = "portfolio",
+  LOOKUP_TOKEN = "lookupToken",
   ADD_TOKEN = "addToken",
   REMOVE_TOKEN = "removeToken",
   AIRDROP = "airdrop",
@@ -133,8 +137,12 @@ export type ThruputImportInput = { password: string } & (
   | { kind: "thruput-seed-v1"; seed: string }
 );
 
+/**
+ * A transfer that the background built and keeps. The Send screen shows the
+ * review, and confirms the transfer by its ID.
+ */
 export interface ThruputPreparedTransfer {
-  transaction: string;
+  id: string;
   networkHash: string;
   review: ThruputTransactionReview;
 }
@@ -174,8 +182,17 @@ export interface ThruputUiRequests {
     result: { rpcUrl: string; networkHash: string };
   };
   [ThruputUiAction.ADD_NETWORK]: {
-    input: { name: string; rpcUrl: string; networkHash: string };
+    input: {
+      name: string;
+      rpcUrl: string;
+      networkHash: string;
+      select: boolean;
+    };
     result: ThruputCustomNetwork;
+  };
+  [ThruputUiAction.EDIT_NETWORK]: {
+    input: { network: string; name: string; rpcUrl: string };
+    result: null;
   };
   [ThruputUiAction.REMOVE_NETWORK]: {
     input: { network: string };
@@ -194,6 +211,11 @@ export interface ThruputUiRequests {
     input: AccountInput;
     result: ThruputBalance[];
   };
+  [ThruputUiAction.LOOKUP_TOKEN]: {
+    input: AccountInput & { token: string };
+    /** `tracked`: the token is in the wallet's list for this network. */
+    result: ThruputToken & { tracked: boolean };
+  };
   [ThruputUiAction.ADD_TOKEN]: {
     input: AccountInput & { token: string };
     result: ThruputToken;
@@ -208,7 +230,7 @@ export interface ThruputUiRequests {
     result: ThruputPreparedTransfer;
   };
   [ThruputUiAction.SEND]: {
-    input: AccountInput & { transaction: string; networkHash: string };
+    input: AccountInput & { id: string };
     result: { hash: string };
   };
   [ThruputUiAction.HISTORY]: {

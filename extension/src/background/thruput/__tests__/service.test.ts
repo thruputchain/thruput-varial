@@ -31,7 +31,7 @@ import {
   ThruputUiAction,
   type ThruputState,
 } from "thruput/types";
-import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
+import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import {
   THRUPUT_STORAGE_KEY,
   defaultThruputStorage,
@@ -173,6 +173,15 @@ beforeEach(() => {
     readThruputNetworkHash: jest.fn(
       async () => "NewFuturenetHash1111111111111111",
     ),
+  }));
+  jest.doMock("../portfolio", () => ({
+    ...jest.requireActual("../portfolio"),
+    prepareThruputTransfer: jest.fn(async () => unsignedTransaction()),
+    loadThruputToken: jest.fn(async (_client, address: string) => ({
+      address,
+      symbol: "MINE",
+      decimals: 6,
+    })),
   }));
   browser = require("webextension-polyfill");
   handle = require("../service").handleThruputMessage;
@@ -316,11 +325,6 @@ describe("Thruput network reset", () => {
       expect.objectContaining({ networkHash }),
     );
     expect(disk.networkHash).toBe(networkHash);
-    disk.network = id;
-    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
-      { result: null },
-    );
-    expect(disk.networkHash).toBe(networkHash);
   });
 
   it("keeps a Futurenet reset that was confirmed before futurenetHash existed", async () => {
@@ -375,6 +379,7 @@ describe("Thruput custom networks", () => {
       name: "Localnet",
       rpcUrl,
       networkHash: localHash,
+      select: true,
     })) as { result: { id: string } };
     expect(added.result.id).toMatch(/^custom:/);
     expect(disk.customNetworks).toEqual([
@@ -388,6 +393,22 @@ describe("Thruput custom networks", () => {
     ).toHaveLength(1);
   });
 
+  it("reports an RPC that stopped answering after the probe", async () => {
+    const { readThruputNetworkHash } = require("../network");
+    (readThruputNetworkHash as jest.Mock).mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    expect(
+      await call(ThruputUiAction.ADD_NETWORK, {
+        name: "Localnet",
+        rpcUrl,
+        networkHash: localHash,
+        select: true,
+      }),
+    ).toEqual({ error: { code: 4900, message: "Could not reach this RPC" } });
+    expect(disk.customNetworks).toBeUndefined();
+  });
+
   it("does not add a network whose identity changed after the user saw it", async () => {
     mockHash(toBase58(new Uint8Array(32).fill(6)));
     expect(
@@ -395,6 +416,7 @@ describe("Thruput custom networks", () => {
         name: "Localnet",
         rpcUrl,
         networkHash: localHash,
+        select: true,
       }),
     ).toMatchObject({ error: { code: 4901 } });
     expect(disk.customNetworks).toBeUndefined();
@@ -496,19 +518,160 @@ describe("Thruput custom networks", () => {
     expect(disk.customNetworks).toEqual([]);
   });
 
-  it("selects Futurenet when the selected custom network is removed", async () => {
+  it("keeps the selected network, which is in use", async () => {
     const id = `custom:${randomUUID()}` as `custom:${string}`;
     disk.customNetworks = [
       { id, name: "Local", rpcUrl, networkHash: localHash },
     ];
     disk.network = id;
     disk.networkHash = localHash;
-    expect(await call(ThruputUiAction.REMOVE_NETWORK, { network: id })).toEqual(
-      { result: null },
-    );
-    expect(disk.customNetworks).toEqual([]);
-    expect(disk.network).toBe(ThruputNetwork.FUTURENET);
-    expect(disk.networkHash).toBe(THRUPUT_NETWORKS.futurenet.networkHash);
+    expect(
+      await call(ThruputUiAction.REMOVE_NETWORK, { network: id }),
+    ).toMatchObject({ error: { code: -32002, message: "Network is in use" } });
+    expect(disk.customNetworks).toHaveLength(1);
+    expect(disk.network).toBe(id);
+  });
+
+  it("adds a network without selecting it when the user does not ask to", async () => {
+    mockHash(localHash);
+    const before = { network: disk.network, networkHash: disk.networkHash };
+    await connect();
+    const approvals = structuredClone(disk.approvals);
+    const added = (await call(ThruputUiAction.ADD_NETWORK, {
+      name: "Localnet",
+      rpcUrl,
+      networkHash: localHash,
+      select: false,
+    })) as { result: { id: string } };
+    expect(disk.customNetworks).toEqual([
+      { id: added.result.id, name: "Localnet", rpcUrl, networkHash: localHash },
+    ]);
+    expect(disk).toMatchObject(before);
+    expect(disk.approvals).toEqual(approvals);
+  });
+
+  it("requires the add request to say whether to select the network", async () => {
+    mockHash(localHash);
+    expect(
+      await call(ThruputUiAction.ADD_NETWORK, {
+        name: "Localnet",
+        rpcUrl,
+        networkHash: localHash,
+      }),
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(disk.customNetworks).toBeUndefined();
+  });
+
+  it("refuses an RPC that is already added", async () => {
+    mockHash(localHash);
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    disk.customNetworks = [
+      { id, name: "Local", rpcUrl, networkHash: localHash },
+    ];
+    expect(
+      await call(ThruputUiAction.ADD_NETWORK, {
+        name: "Again",
+        rpcUrl,
+        networkHash: localHash,
+        select: false,
+      }),
+    ).toMatchObject({ error: { message: "Network already added" } });
+  });
+
+  describe("editing", () => {
+    const id = `custom:${randomUUID()}` as `custom:${string}`;
+    const movedUrl = "http://127.0.0.1:19546";
+    const network = () => ({
+      id,
+      name: "Local",
+      rpcUrl,
+      networkHash: localHash,
+    });
+
+    it("renames a network without reading its RPC", async () => {
+      disk.customNetworks = [network()];
+      const { readThruputNetworkHash } = require("../network");
+      (readThruputNetworkHash as jest.Mock).mockClear();
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: id,
+          name: "  Dev node ",
+          rpcUrl,
+        }),
+      ).toEqual({ result: null });
+      expect(disk.customNetworks).toEqual([{ ...network(), name: "Dev node" }]);
+      expect(readThruputNetworkHash).not.toHaveBeenCalled();
+    });
+
+    it("moves a network to an RPC that reports its identity", async () => {
+      disk.customNetworks = [network()];
+      mockHash(localHash);
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: id,
+          name: "Local",
+          rpcUrl: `${movedUrl}/`,
+        }),
+      ).toEqual({ result: null });
+      expect(disk.customNetworks).toEqual([{ ...network(), rpcUrl: movedUrl }]);
+    });
+
+    it("refuses an RPC of another network, and keeps the network", async () => {
+      disk.customNetworks = [network()];
+      mockHash(toBase58(new Uint8Array(32).fill(6)));
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: id,
+          name: "Local",
+          rpcUrl: movedUrl,
+        }),
+      ).toMatchObject({
+        error: { code: 4901, message: "This RPC is a different network" },
+      });
+      expect(disk.customNetworks).toEqual([network()]);
+    });
+
+    it("ends work on the selected network when it moves to another RPC", async () => {
+      disk.customNetworks = [network()];
+      disk.network = id;
+      disk.networkHash = localHash;
+      await connect();
+      await sign();
+      expect(disk.approvals).toHaveLength(1);
+      mockHash(localHash);
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: id,
+          name: "Local",
+          rpcUrl: movedUrl,
+        }),
+      ).toEqual({ result: null });
+      expect(disk.approvals).toEqual([]);
+      expect(disk.network).toBe(id);
+      expect(disk.networkHash).toBe(localHash);
+    });
+
+    it("refuses an RPC that another network uses, and unknown networks", async () => {
+      const other = `custom:${randomUUID()}` as `custom:${string}`;
+      disk.customNetworks = [
+        network(),
+        { id: other, name: "Other", rpcUrl: movedUrl, networkHash: localHash },
+      ];
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: id,
+          name: "Local",
+          rpcUrl: movedUrl,
+        }),
+      ).toMatchObject({ error: { message: "Network already added" } });
+      expect(
+        await call(ThruputUiAction.EDIT_NETWORK, {
+          network: ThruputNetwork.FUTURENET,
+          name: "Mine",
+          rpcUrl,
+        }),
+      ).toMatchObject({ error: { message: "Unsupported network" } });
+    });
   });
 });
 
@@ -730,7 +893,17 @@ describe("Thruput provider boundaries", () => {
     await connect();
     await sign();
     expect(disk.approvals).toHaveLength(1);
+    const { tabs } = jest.requireMock("webextension-polyfill");
+    tabs.sendMessage.mockClear();
     await call(ThruputUiAction.SELECT_ACCOUNT, { account: account.address });
+    // The connected page learns at once that its connection ended.
+    expect(tabs.sendMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        change: expect.objectContaining({ accounts: [] }),
+      }),
+      expect.anything(),
+    );
     await call(ThruputUiAction.STATE);
     expect(disk.selectedAccounts?.[disk.networkHash]).toBe(account.address);
     expect(disk.approvals).toHaveLength(0);
@@ -1036,5 +1209,117 @@ describe("Thruput provider boundaries", () => {
     ).toMatchObject({ error: { code: 4100 } });
     expect(disk.approvals).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("Thruput wallet sends", () => {
+  const prepare = async () => {
+    const response = (await call(ThruputUiAction.PREPARE_TRANSFER, {
+      account: account.address,
+      token: HOG_TOKEN.address,
+      recipient: account.address,
+      amount: "1",
+    })) as { result: { id: string; networkHash: string } };
+    expect(response.result).toMatchObject({ networkHash: disk.networkHash });
+    return response.result.id;
+  };
+  const sendPrepared = (id: unknown) =>
+    call(ThruputUiAction.SEND, { account: account.address, id });
+
+  it("signs and submits a prepared transfer once without opening a window", async () => {
+    const id = await prepare();
+    expect(signer).not.toHaveBeenCalled();
+    expect(await sendPrepared(id)).toHaveProperty("result");
+    expect(browser.windows.create).not.toHaveBeenCalled();
+    expect(signer).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(disk.outgoing).toHaveLength(1);
+    expect(disk.approvals).toHaveLength(0);
+    expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    expect(signer).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets prepared transfers when the session changes", async () => {
+    const id = await prepare();
+    await call(ThruputUiAction.SELECT_ACCOUNT, { account: account.address });
+    await call(ThruputUiAction.STATE);
+    expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    expect(signer).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("rejects a prepared transfer after its review expires", async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const id = await prepare();
+      clock.mockReturnValue(now + 120_000);
+      expect(await sendPrepared(id)).toMatchObject({ error: { code: 4100 } });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(signer).not.toHaveBeenCalled();
+  });
+
+  it("does not sign transaction bytes that the wallet did not prepare", async () => {
+    expect(
+      await call(ThruputUiAction.SEND, {
+        account: account.address,
+        networkHash: disk.networkHash,
+        transaction: unsignedTransaction(),
+      }),
+    ).toMatchObject({ error: {} });
+    expect(await sendPrepared(randomUUID())).toMatchObject({
+      error: { code: 4100 },
+    });
+    expect(signer).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not send from a web page", async () => {
+    const id = await prepare();
+    expect(
+      await call(
+        ThruputUiAction.SEND,
+        { account: account.address, id },
+        pageSender,
+      ),
+    ).toMatchObject({ error: {} });
+    expect(signer).not.toHaveBeenCalled();
+  });
+});
+
+describe("Thruput token lookup", () => {
+  const token = toBase58(new Uint8Array(32).fill(0x66));
+  const lookup = (address: string, sender = uiSender) =>
+    call(
+      ThruputUiAction.LOOKUP_TOKEN,
+      { account: account.address, token: address },
+      sender,
+    );
+
+  it("reads a token without saving it", async () => {
+    expect(await lookup(token)).toEqual({
+      result: { address: token, symbol: "MINE", decimals: 6, tracked: false },
+    });
+    expect(disk.tokens[disk.networkHash] ?? []).toHaveLength(0);
+  });
+
+  it("marks tracked tokens", async () => {
+    expect(await lookup(HOG_TOKEN.address)).toEqual({
+      result: { ...HOG_TOKEN, tracked: true },
+    });
+    await call(ThruputUiAction.ADD_TOKEN, {
+      account: account.address,
+      token,
+    });
+    expect(await lookup(token)).toMatchObject({ result: { tracked: true } });
+  });
+
+  it("rejects an invalid address and web pages", async () => {
+    expect(await lookup("not an address")).toMatchObject({ error: {} });
+    expect(await lookup(token, pageSender)).toMatchObject({ error: {} });
+    expect(disk.tokens[disk.networkHash] ?? []).toHaveLength(0);
   });
 });

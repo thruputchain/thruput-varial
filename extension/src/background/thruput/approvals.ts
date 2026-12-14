@@ -13,6 +13,7 @@ import {
   type ApprovalRequest,
   approvalScope,
   ownOrigin,
+  type SigningRequest,
   store,
 } from "./context";
 import { connectThruput } from "./network";
@@ -197,18 +198,26 @@ const grantConnection = async (
   item.resolve(sessionFor(item.origin, value));
 };
 
-const signApproved = async (
-  item: Pending & { request: { method: "signTransaction" } },
+/**
+ * Signs a transaction that the user approved, saves the signed bytes, and
+ * makes them eligible for one submission by `origin`. `check` throws when the
+ * approval can no longer have effect; `isLive` says the same without waiting,
+ * inside the storage update.
+ */
+export const signApprovedTransaction = async (
+  origin: string,
+  params: SigningRequest["params"],
   value: Snapshot,
+  check: () => Promise<unknown>,
+  isLive: () => boolean,
 ) => {
-  const { params } = item.request;
-  assertGrant(item.origin, params.account, value);
+  assertGrant(origin, params.account, value);
   const { transaction } = inspectThruputTransaction(
     params.transaction,
     accountFor(value, params.account),
   );
   const client = await connectThruput(value.data);
-  await guard(item);
+  await check();
   if (
     transaction.uniquifier.block_expiry_height <=
     (await client.getChainTip({})).blockHeight
@@ -221,16 +230,15 @@ const signApproved = async (
     fixedFromBase58(value.data.networkHash, 32),
     value.vault.sessionKey,
   );
-  await guard(item);
+  await check();
   const approval: ThruputApproval = {
-    origin: item.origin,
+    origin,
     account: params.account,
     networkHash: params.networkHash,
     ...signed,
   };
   await store.update((next) => {
-    if (!pending.has(item.id) || currentEpoch() !== item.epoch)
-      throw new WalletProviderError(4001, "Approval expired");
+    if (!isLive()) throw new WalletProviderError(4001, "Approval expired");
     next.approvals = next.approvals.filter(
       (existing) => approvalScope(existing) !== approvalScope(approval),
     );
@@ -243,10 +251,25 @@ const signApproved = async (
       throw new WalletProviderError(-32002, "Wallet approval capacity reached");
     }
   });
-  await guard(item);
-  assertGrant(item.origin, params.account, await snapshot());
+  await check();
+  assertGrant(origin, params.account, await snapshot());
   eligible.set(approvalScope(approval), signed.hash);
-  item.resolve(signed);
+  return signed;
+};
+
+const signApproved = async (
+  item: Pending & { request: { method: "signTransaction" } },
+  value: Snapshot,
+) => {
+  item.resolve(
+    await signApprovedTransaction(
+      item.origin,
+      item.request.params,
+      value,
+      () => guard(item),
+      () => pending.has(item.id) && currentEpoch() === item.epoch,
+    ),
+  );
 };
 
 /** Applies the user's decision for an approval. */

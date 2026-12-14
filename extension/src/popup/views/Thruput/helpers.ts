@@ -132,6 +132,8 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Amount is out of range");
     case "Observe the unresolved transfer before sending again":
       return t("Observe the unresolved transfer before sending again");
+    case "Review the transfer again":
+      return t("Review the transfer again");
     case "Check the unresolved transfers on this network first":
       return t(
         "Check the unresolved transfers on this network in Activity before you remove it.",
@@ -144,6 +146,10 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Could not reach this RPC. Check that the node is running.");
     case "Network already added":
       return t("This network is already added.");
+    case "This RPC is a different network":
+      return t("This RPC is a different network. Add it as a new network.");
+    case "Network is in use":
+      return t("Please select a different network before removing it.");
     case "Network limit reached":
       return t("Remove a network before you add another.");
     case "Unsupported token precision":
@@ -170,3 +176,15 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Wallet request failed");
   }
 };
+
+/**
+ * Enter and Space activate a row that has Varial's markup with
+ * role="button", as they do for a native button.
+ */
+export const activateOnKey =
+  (activate: () => void) =>
+  (event: { key: string; preventDefault(): void }) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    activate();
+  };

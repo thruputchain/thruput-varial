@@ -1,5 +1,5 @@
 import { ActionStatus } from "@shared/api/types";
-import { ThruputNetwork } from "thruput/networks";
+import { THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import type { ThruputState } from "thruput/types";
 
 import { loadThruputBalances, loadThruputWallet, reducer } from "../thruput";
@@ -15,6 +15,7 @@ const wallet = (selectedAccount: string): ThruputState => ({
   sites: [],
   outgoing: [],
   customNetworks: [],
+  futurenetHash: THRUPUT_NETWORKS.futurenet.networkHash,
   locked: false,
   selectedAccount,
 });

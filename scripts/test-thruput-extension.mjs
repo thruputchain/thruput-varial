@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { chromium, expect } from "@playwright/test";
 import {
   createThruputClient,
@@ -101,7 +101,43 @@ const site = createServer((_, response) => {
     "<!doctype html><title>Thruput wallet acceptance</title><h1>Local wallet fixture</h1>",
   );
 });
+// Two more addresses of the local node, for a custom network that the test
+// adds and then moves to another RPC of the same network.
+const relays = [0, 1].map(() =>
+  createServer((incoming, outgoing) => {
+    const forward = httpRequest(
+      {
+        host: "127.0.0.1",
+        port: localPort,
+        path: incoming.url,
+        method: incoming.method,
+        headers: incoming.headers,
+      },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      },
+    );
+    forward.on("error", () => outgoing.destroy());
+    incoming.pipe(forward);
+  }),
+);
+const relayUrl = (relay) => `http://127.0.0.1:${relay.address().port}`;
 const delay = (ms) => new Promise((accept) => setTimeout(accept, ms));
+// With WALLET_SCREENSHOT_DIR set, saves a screenshot of a wallet window.
+const saveScreenshot = async (target, name) => {
+  if (!process.env.WALLET_SCREENSHOT_DIR) return;
+  await mkdir(process.env.WALLET_SCREENSHOT_DIR, { recursive: true });
+  await target.waitForTimeout(800);
+  await target.screenshot({
+    path: join(process.env.WALLET_SCREENSHOT_DIR, `${name}.png`),
+  });
+};
+// The short Z address that the wallet shows for a base58 account address.
+const shortZ = (address) => {
+  const z = addressToStrkey(addressFromBase58(address));
+  return `${z.slice(0, 4)}…${z.slice(-4)}`;
+};
 try {
   for (let attempt = 0; ; attempt++) {
     if (node && node.exitCode !== null)
@@ -266,10 +302,62 @@ try {
   );
   await networkSelect.selectOption(hosted ? "futurenet" : "localnet");
   await expect(networkSelect).toBeEnabled();
-  assert.equal(
-    await wallet.getByTestId("thruput-network-hash").textContent(),
+  await saveScreenshot(wallet, "network-settings");
+  // Each network opens Varial's network details, with its identity.
+  await wallet
+    .getByTestId("thruput-network-row")
+    .filter({ hasText: hosted ? "Thruput Futurenet" : "Thruput Localnet" })
+    .click();
+  await expect(wallet.getByTestId("thruput-network-hash")).toHaveValue(
     state.networkHash,
   );
+  await expect(wallet.getByLabel("Name", { exact: true })).toBeDisabled();
+  await saveScreenshot(wallet, "network-details");
+  if (!hosted) {
+    // A custom network: added with the identity the user confirms, renamed,
+    // moved to another RPC of the same network, and removed.
+    for (const relay of relays)
+      await new Promise((accept) => relay.listen(0, "127.0.0.1", accept));
+    await openRoute("/manage-network/network-settings");
+    await wallet.getByText("Add custom network", { exact: true }).click();
+    await wallet.getByLabel("Name", { exact: true }).fill("Relay node");
+    await wallet
+      .getByLabel("RPC URL", { exact: true })
+      .fill(relayUrl(relays[0]));
+    await saveScreenshot(wallet, "network-add");
+    await wallet.getByTestId("thruput-network-add").click();
+    await expect(wallet.getByTestId("thruput-probed-hash")).toHaveText(
+      state.networkHash,
+    );
+    await saveScreenshot(wallet, "network-add-identity");
+    await wallet.getByTestId("thruput-network-identity-confirm").click();
+    const relayRow = wallet
+      .getByTestId("thruput-network-row")
+      .filter({ hasText: "Relay node" });
+    await relayRow.click();
+    // Not selected: Thruput adds without switching unless the user asks.
+    await expect(wallet.getByTestId("thruput-network-hash")).toHaveValue(
+      state.networkHash,
+    );
+    await wallet.getByLabel("Name", { exact: true }).fill("Moved node");
+    await wallet
+      .getByLabel("RPC URL", { exact: true })
+      .fill(relayUrl(relays[1]));
+    await saveScreenshot(wallet, "network-edit");
+    await wallet.getByTestId("thruput-network-save").click();
+    const movedRow = wallet
+      .getByTestId("thruput-network-row")
+      .filter({ hasText: "Moved node" });
+    await movedRow.click();
+    await expect(wallet.getByLabel("RPC URL", { exact: true })).toHaveValue(
+      relayUrl(relays[1]),
+    );
+    await wallet.getByTestId("thruput-network-remove").click();
+    await saveScreenshot(wallet, "network-remove");
+    await wallet.getByTestId("thruput-network-remove-confirm").click();
+    await wallet.getByTestId("thruput-network-select").waitFor();
+    await expect(movedRow).toHaveCount(0);
+  }
   // Add wallet in the Wallets sheet offers the Thruput prototype import.
   await openRoute("/");
   await wallet.getByTestId("account-chip").click();
@@ -285,15 +373,17 @@ try {
   await wallet
     .getByLabel("Wallet password", { exact: true })
     .fill("disposable-fixture-password");
-  await wallet
-    .getByRole("button", { name: "Import account", exact: true })
-    .click();
-  await wallet
-    .getByText("Account imported. Select it from the account list.", {
-      exact: true,
-    })
-    .waitFor();
-  const imported = (await callWallet("state")).accounts.find(
+  // As in Varial, Import needs the acknowledgement, then opens Home on the
+  // imported account.
+  const importButton = wallet.getByTestId("thruput-import-button");
+  await expect(importButton).toBeDisabled();
+  // The design system draws the box over the input, so click the label.
+  await wallet.locator('label[for="thruput-import-authorization"]').click();
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+  await wallet.getByTestId("thruput-home").waitFor();
+  const afterImport = await callWallet("state");
+  const imported = afterImport.accounts.find(
     (item) =>
       item.address ===
       toBase58(
@@ -312,6 +402,18 @@ try {
     true,
     "prototype import preserves the primary backup",
   );
+  assert.equal(afterImport.selectedAccount, imported.address);
+  // Back to the first account in the Wallets sheet.
+  await wallet.getByTestId("account-chip").click();
+  const rows = wallet.getByTestId("thruput-wallet-row");
+  await expect(rows).toHaveCount(afterImport.accounts.length);
+  await expect(
+    rows.filter({ hasText: shortZ(imported.address) }),
+  ).toContainText("Imported");
+  await rows.filter({ hasText: shortZ(account.address) }).click();
+  await expect
+    .poll(async () => (await callWallet("state")).selectedAccount)
+    .toBe(account.address);
   await openRoute("/");
   // A new account has no HOG, so Home shows the funding card, not Swap.
   assert.equal(
@@ -338,16 +440,44 @@ try {
   );
   await wallet.getByText("Native tokens", { exact: true }).waitFor();
   await wallet.getByTestId("thruput-add-token").click();
-  await wallet.getByLabel("Token contract address", { exact: true }).waitFor();
+  // The lookup reads the token from its contract. The native token is
+  // already tracked, so it shows without an Add button.
+  await wallet
+    .getByTestId("thruput-token-search")
+    .fill(
+      addressToStrkey(addressFromBase58("11111111111111111111111111111112")),
+    );
+  await expect(wallet.getByTestId("thruput-token-result")).toContainText(
+    "Native tokens",
+    { timeout: 30000 },
+  );
+  assert.equal(await wallet.getByTestId("thruput-token-add").count(), 0);
+  await saveScreenshot(wallet, "add-token");
   assert.equal(await wallet.getByTestId("thruput-receive-qr").count(), 0);
   await openRoute("/");
   await wallet.locator("#thruput-nav-btn-receive").click();
   await wallet.getByTestId("thruput-receive-qr").waitFor();
   const zAddress = addressToStrkey(addressFromBase58(account.address));
   assert.equal(
-    await wallet.getByTestId("thruput-address").innerText(),
+    await wallet.getByTestId("thruput-receive-address").innerText(),
+    `${zAddress.slice(0, 4)}…${zAddress.slice(-4)}`,
+    "receive shows the short Z address, as Varial shows a Stellar address",
+  );
+  // The screen shows only the short address. Check the full address that
+  // the copy button writes. The page records it, so the test does not need
+  // clipboard permission.
+  await wallet.evaluate(() => {
+    window.__copiedAddress = undefined;
+    navigator.clipboard.writeText = async (text) => {
+      window.__copiedAddress = text;
+    };
+  });
+  await wallet.getByTestId("thruput-receive-copy").click();
+  await wallet.waitForFunction(() => window.__copiedAddress !== undefined);
+  assert.equal(
+    await wallet.evaluate(() => window.__copiedAddress),
     zAddress,
-    "receive shows the Z address",
+    "receive copies the Z address",
   );
   assert.equal(
     await wallet.getByText(account.stellarPublicKey, { exact: true }).count(),
@@ -367,25 +497,41 @@ try {
   }
   await openRoute("/");
   await wallet.getByTestId("thruput-send").click();
-  await wallet
-    .getByLabel("Recipient Thruput address", { exact: true })
-    .waitFor();
   const recipientBefore = (
     await client.getBalance({ address: addressFromBase58(imported.address) })
   ).rawBalance;
+  const pagesBefore = context.pages().length;
+  // Varial's steps: token, recipient, amount, then the review sheet.
+  await wallet.getByTestId("thruput-send-token").first().waitFor();
+  await saveScreenshot(wallet, "send-asset");
+  await wallet.getByTestId("thruput-send-token").first().click();
   await wallet
-    .getByLabel("Recipient Thruput address", { exact: true })
+    .getByTestId("thruput-send-to-input")
     .fill(addressToStrkey(addressFromBase58(imported.address)));
-  await wallet.getByLabel("Amount", { exact: true }).fill("1");
-  const transferPage = context.waitForEvent("page");
-  await wallet
-    .getByRole("button", { name: "Review transfer", exact: true })
-    .click();
-  const transferPopup = await transferPage;
-  await transferPopup
-    .getByRole("button", { name: "Approve signature", exact: true })
-    .click();
-  // Send opens Activity, which lists the record this wallet saved.
+  await wallet.getByTestId("thruput-send-to-suggestion").waitFor();
+  await saveScreenshot(wallet, "send-to");
+  await wallet.getByTestId("thruput-send-to-continue").click();
+  await wallet.getByTestId("thruput-send-amount").fill("1");
+  await saveScreenshot(wallet, "send-amount");
+  await wallet.getByTestId("thruput-send-review-button").click();
+  // The wallet's own send is confirmed in the popup, not in a new window.
+  await wallet.getByTestId("thruput-send-review").waitFor();
+  assert.equal(
+    await wallet.getByTestId("thruput-review-amount").innerText(),
+    "1 Native tokens",
+    "the review shows the decoded amount",
+  );
+  await saveScreenshot(wallet, "send-review");
+  await wallet.getByTestId("thruput-send-confirm").click();
+  await wallet.getByTestId("thruput-send-done").waitFor({ timeout: 60000 });
+  assert.match(
+    await wallet.getByTestId("thruput-sending").innerText(),
+    /1 Native tokens\s+was sent to/,
+  );
+  await saveScreenshot(wallet, "send-sent");
+  assert.equal(context.pages().length, pagesBefore, "Send opens no window");
+  // Activity lists the record that this wallet saved.
+  await openRoute("/thruput/activity");
   await wallet.getByTestId("thruput-history-item").first().waitFor();
   const transfer = (await callWallet("state")).outgoing.find(
     (item) => item.account === account.address,
@@ -426,6 +572,36 @@ try {
   });
   await openRoute("/");
   await wallet.getByTestId("thruput-home").waitFor();
+  // Token details list the native token's transfers, the send included.
+  await wallet
+    .getByTestId("thruput-token-row")
+    .filter({ hasText: "Native tokens" })
+    .click();
+  const tokenDetail = wallet.getByTestId("thruput-token-detail");
+  await tokenDetail
+    .getByTestId("thruput-history-item")
+    .first()
+    .waitFor({ timeout: 30000 });
+  // The details sheet slides in after it renders.
+  if (process.env.WALLET_SCREENSHOT_DIR) await wallet.waitForTimeout(1500);
+  await saveScreenshot(wallet, "token-detail");
+  await wallet.getByTestId("thruput-token-options").click();
+  await wallet.getByText("Copy address", { exact: true }).waitFor();
+  assert.equal(await wallet.getByTestId("thruput-token-remove").count(), 0);
+  await saveScreenshot(wallet, "token-detail-menu");
+  await wallet.keyboard.press("Escape");
+  // Send from the details starts at Send to, and closing it returns to them.
+  await wallet.getByTestId("thruput-token-send").click();
+  await wallet.getByTestId("thruput-send-to-input").waitFor();
+  assert.equal(await wallet.getByTestId("thruput-send-token").count(), 0);
+  await saveScreenshot(wallet, "token-detail-send");
+  await wallet
+    .locator(".Send__step:not(.Send__step--hidden)")
+    .getByTestId("BackButton")
+    .click();
+  await wallet.getByTestId("thruput-token-detail").waitFor();
+  await openRoute("/");
+  await wallet.getByTestId("thruput-home").waitFor();
   assert.deepEqual(
     stellarBalanceRequests,
     [],
@@ -450,7 +626,7 @@ try {
   }
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "pt"));
   await wallet.reload();
-  await expect(wallet.getByTestId("thruput-receive")).toHaveText("Receber");
+  await expect(wallet.getByTestId("thruput-receive")).toHaveText("Adicionar");
   await wallet.evaluate(() => localStorage.setItem("i18nextLng", "en"));
   await wallet.reload();
   await wallet.getByTestId("thruput-home").waitFor();
@@ -492,6 +668,8 @@ try {
   await connectPopup
     .getByRole("button", { name: "Unlock", exact: true })
     .click();
+  await connectPopup.getByTestId("thruput-connect").waitFor();
+  await saveScreenshot(connectPopup, "approval-connect");
   await connectPopup
     .getByRole("button", { name: "Connect", exact: true })
     .click();
@@ -586,9 +764,7 @@ try {
     });
     void pending.catch(() => {});
     const popup = await opened;
-    await popup
-      .getByRole("button", { name: "Approve signature", exact: true })
-      .click();
+    await popup.getByTestId("thruput-approval-confirm").click();
     const signed = await pending;
     await verifySignTransactionResult(
       signed,
@@ -638,6 +814,7 @@ try {
   void signing.catch(() => {});
   const signPopup = await signingPage;
   if (process.env.REQUIRE_THRUPUT_SIMULATION === "1") {
+    await signPopup.getByTestId("thruput-transaction-details-button").click();
     await signPopup
       .getByRole("button", { name: "Simulate invocation" })
       .click();
@@ -677,7 +854,17 @@ try {
         assert.match(topic, /^0x(?:[0-9a-f]{2})*$/);
     }
   }
-  await signPopup.getByRole("button", { name: "Approve signature" }).click();
+  if (process.env.WALLET_SCREENSHOT_DIR) {
+    await signPopup.getByTestId("thruput-sign").waitFor();
+    const details = signPopup.getByTestId("thruput-transaction-details-button");
+    // After a simulation, the window is already on the details pane.
+    if (await details.isVisible()) {
+      await saveScreenshot(signPopup, "approval-sign");
+      await details.click();
+    }
+    await saveScreenshot(signPopup, "approval-sign-details");
+  }
+  await signPopup.getByTestId("thruput-approval-confirm").click();
   const signed = await signing;
   await verifySignTransactionResult(
     signed,
@@ -881,6 +1068,8 @@ try {
 } finally {
   await context?.close();
   await new Promise((accept) => site.close(accept));
+  for (const relay of relays)
+    if (relay.listening) await new Promise((accept) => relay.close(accept));
   if (node) {
     node.kill("SIGINT");
     await Promise.race([

@@ -1,18 +1,48 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@stellar/design-system";
-import { thruputRequest } from "popup/helpers/thruput";
-import { ThruputUiAction, type ThruputPendingReview } from "thruput/types";
-import { TransactionReview } from "./TransactionReview";
-import { displayAddress, errorText } from "./helpers";
+import { Button, Checkbox, Icon, Notification } from "@stellar/design-system";
 
-export const Approval = ({ id }: { id: string }) => {
+import { View } from "popup/basics/layout/View";
+import { Loading } from "popup/components/Loading";
+import { DomainScanModalInfo } from "popup/components/ModalInfo";
+import { SheetHeader, SheetHeaderLayout } from "popup/components/SheetHeader";
+import { SheetLayout } from "popup/components/SheetLayout";
+import { MultiPaneSlider } from "popup/components/SlidingPaneSwitcher";
+import { SlideupModal } from "popup/components/SlideupModal";
+import { getSiteFavicon } from "popup/helpers/getSiteFavicon";
+import { thruputRequest } from "popup/helpers/thruput";
+import {
+  ThruputUiAction,
+  type ThruputPendingReview,
+  type ThruputState,
+} from "thruput/types";
+
+import { ThruputAccountKey } from "./AccountKey";
+import { TransactionCalls, TransactionDetails } from "./TransactionReview";
+import { errorText, networkLabel, siteHost } from "./helpers";
+
+import "popup/components/PunycodedDomain/styles.scss";
+import "popup/views/GrantAccess/styles.scss";
+
+interface ApprovalProps {
+  id: string;
+  wallet: ThruputState;
+}
+
+/**
+ * The window for a connect or sign request from an app. It has the layout of
+ * Varial's request windows. Closing the sheet rejects the request.
+ */
+export const Approval = ({ id, wallet }: ApprovalProps) => {
   const { t } = useTranslation();
   const [review, setReview] = useState<ThruputPendingReview>();
   const [accounts, setAccounts] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [simulation, setSimulation] = useState<string>();
+  const [isSimulating, setIsSimulating] = useState(false);
+  // 0: the summary. 1: the transaction details.
+  const [pane, setPane] = useState(0);
   useEffect(() => {
     let live = true;
     void thruputRequest(ThruputUiAction.APPROVAL, { id })
@@ -33,6 +63,7 @@ export const Approval = ({ id }: { id: string }) => {
     setBusy(true);
     setError("");
     try {
+      // The background closes this window when the request ends.
       await thruputRequest(ThruputUiAction.DECIDE, { id, accepted, accounts });
     } catch (cause) {
       setError(errorText(t, cause));
@@ -41,7 +72,7 @@ export const Approval = ({ id }: { id: string }) => {
     }
   };
   const simulate = async (account: string) => {
-    setBusy(true);
+    setIsSimulating(true);
     setError("");
     try {
       const result = await thruputRequest(ThruputUiAction.SIMULATE, {
@@ -51,110 +82,287 @@ export const Approval = ({ id }: { id: string }) => {
       setSimulation(JSON.stringify(result, null, 2));
     } catch (cause) {
       setError(errorText(t, cause));
+      // The error shows on the first pane.
+      setPane(0);
     } finally {
-      setBusy(false);
+      setIsSimulating(false);
     }
   };
+
+  const errorNotice = error ? (
+    <div role="alert">
+      <Notification variant="error" title={error} />
+    </div>
+  ) : null;
+
+  if (!review) {
+    return error ? <View.Content>{errorNotice}</View.Content> : <Loading />;
+  }
+
+  if (!review.transaction) {
+    const domain = siteHost(review.origin);
+    const isSingle = review.accounts.length === 1;
+    return (
+      <SlideupModal
+        isModalOpen
+        setIsModalOpen={() => {
+          if (!busy) void decide(false);
+        }}
+        ariaLabel={t("Connection Request")}
+      >
+        <SheetLayout
+          data-testid="thruput-connect"
+          footer={
+            <div className="GrantAccess__Footer">
+              <span className="GrantAccess__Warning">
+                {t("Only confirm if you trust this site")}
+              </span>
+              <div className="GrantAccess__ButtonsContainer">
+                <Button
+                  size="lg"
+                  isFullWidth
+                  isRounded
+                  variant="tertiary"
+                  disabled={busy}
+                  onClick={() => decide(false)}
+                  data-testid="thruput-approval-cancel"
+                >
+                  <span className="GrantAccess__CancelBtn">{t("Cancel")}</span>
+                </Button>
+                <Button
+                  size="lg"
+                  isFullWidth
+                  isRounded
+                  variant="secondary"
+                  isLoading={busy}
+                  disabled={busy || !accounts.length}
+                  onClick={() => decide(true)}
+                  data-testid="thruput-approval-confirm"
+                >
+                  {t("Connect")}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          {errorNotice}
+          {/* Thruput has no site scan, so the scan banner never shows. */}
+          <DomainScanModalInfo
+            domain={domain}
+            isMalicious={false}
+            onClick={() => {}}
+            subject={t(
+              "Allow {{domain}} to view your wallet address, balance, activity and request approval for transactions",
+              { domain },
+            )}
+          >
+            <div className="GrantAccess__SigningWith">
+              <div className="GrantAccess__Detail">
+                <div className="GrantAccess__Detail__Label">
+                  <Icon.Wallet01 />
+                  <span>{t("Wallet")}</span>
+                </div>
+                {isSingle ? (
+                  <div className="GrantAccess__Detail__Value">
+                    <ThruputAccountKey account={review.accounts[0]} />
+                  </div>
+                ) : null}
+              </div>
+              {/* Varial connects one wallet. Thruput lets the user choose
+                  which accounts the site sees. */}
+              {isSingle
+                ? null
+                : review.accounts.map((account) => (
+                    <div
+                      className="GrantAccess__Detail ThruputApproval__account"
+                      key={account.address}
+                      data-testid="thruput-connect-account"
+                    >
+                      <Checkbox
+                        id={`thruput-connect-${account.address}`}
+                        fieldSize="md"
+                        label={account.name}
+                        checked={accounts.includes(account.address)}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setAccounts(
+                            event.target.checked
+                              ? [...accounts, account.address]
+                              : accounts.filter((a) => a !== account.address),
+                          )
+                        }
+                      />
+                      <div className="GrantAccess__Detail__Value">
+                        <ThruputAccountKey account={account} />
+                      </div>
+                    </div>
+                  ))}
+              <div className="GrantAccess__Detail">
+                <div className="GrantAccess__Detail__Label">
+                  <Icon.Globe02 />
+                  <span>{t("Network")}</span>
+                </div>
+                <div className="GrantAccess__Detail__Value">
+                  <span>
+                    {networkLabel(t, wallet.network, wallet.customNetworks)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </DomainScanModalInfo>
+        </SheetLayout>
+      </SlideupModal>
+    );
+  }
+
+  const domain = siteHost(review.origin);
+  const signer = review.accounts.find(
+    (item) => item.address === review.account,
+  );
   return (
-    <div className="Thruput">
-      <h1>
-        {review?.transaction
-          ? t("Review Thruput transaction")
-          : t("Connect to Thruput")}
-      </h1>
-      {error ? (
-        <p role="alert" className="Thruput__notice">
-          {error}
-        </p>
-      ) : null}
-      {review ? (
-        <>
-          <p className="Thruput__address">{review.origin}</p>
-          <details>
-            <summary>{t("Network identity")}</summary>
-            <p className="Thruput__address">{review.networkHash}</p>
-          </details>
-          {review.transaction ? (
-            <>
-              <TransactionReview review={review.transaction} />
+    <SlideupModal
+      isModalOpen
+      setIsModalOpen={() => {
+        if (!busy) void decide(false);
+      }}
+      ariaLabel={t("Confirm Transaction")}
+    >
+      <SheetLayout
+        data-testid="thruput-sign"
+        header={
+          pane === 1 ? (
+            <SheetHeader
+              layout={SheetHeaderLayout.Centered}
+              title={t("Transaction Details")}
+              onClose={() => setPane(0)}
+            />
+          ) : undefined
+        }
+        footer={
+          <div className="SignTransaction__Actions">
+            <div className="SignTransaction__Actions__BtnRow">
               <Button
-                type="button"
-                size="md"
+                size="lg"
+                isFullWidth
+                isRounded
                 variant="tertiary"
-                disabled={busy || !review.account}
-                onClick={() => {
+                disabled={busy}
+                onClick={() => decide(false)}
+                data-testid="thruput-approval-cancel"
+              >
+                <span className="SignTransaction__CancelBtn">
+                  {t("Cancel")}
+                </span>
+              </Button>
+              <Button
+                size="lg"
+                isFullWidth
+                isRounded
+                variant="secondary"
+                isLoading={busy}
+                disabled={busy}
+                onClick={() => decide(true)}
+                data-testid="thruput-approval-confirm"
+              >
+                {t("Confirm")}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="SignTransaction">
+          <MultiPaneSlider
+            activeIndex={pane}
+            panes={[
+              <div className="SignTransaction__Body" key="summary">
+                <div className="SignTransaction__Body__Wrapper">
+                  <div className="SignTransaction__TitleRow">
+                    <img
+                      className="PunycodedDomain__favicon"
+                      src={getSiteFavicon(domain)}
+                      alt={t("Site favicon")}
+                    />
+                    <div className="SignTransaction__TitleRow__Detail">
+                      <span className="SignTransaction__TitleRow__Title">
+                        {t("Confirm Transaction")}
+                      </span>
+                      <span
+                        className="SignTransaction__TitleRow__Domain"
+                        data-testid="thruput-sign-domain"
+                      >
+                        {domain}
+                      </span>
+                    </div>
+                  </div>
+                  {errorNotice}
+                  <Notification
+                    variant="warning"
+                    title={t(
+                      "Decoded calls are not verified effects. Only approve contracts you trust.",
+                    )}
+                  />
+                  <TransactionCalls review={review.transaction} />
+                  <div className="SignTransaction__Metadata">
+                    <div className="SignTransaction__Metadata__Row">
+                      <div className="SignTransaction__Metadata__Label">
+                        <Icon.Wallet01 />
+                        <span>{t("Wallet")}</span>
+                      </div>
+                      <div className="SignTransaction__Metadata__Value">
+                        {signer ? <ThruputAccountKey account={signer} /> : null}
+                      </div>
+                    </div>
+                    <div className="SignTransaction__Metadata__Row">
+                      <div className="SignTransaction__Metadata__Label">
+                        <Icon.Globe02 />
+                        <span>{t("Network")}</span>
+                      </div>
+                      <div className="SignTransaction__Metadata__Value">
+                        {networkLabel(t, wallet.network, wallet.customNetworks)}
+                      </div>
+                    </div>
+                    {/* Thruput has no transaction fee. */}
+                    <div className="SignTransaction__Metadata__Row">
+                      <div className="SignTransaction__Metadata__Label">
+                        <Icon.Route />
+                        <span>{t("Fee")}</span>
+                      </div>
+                      <div className="SignTransaction__Metadata__Value">
+                        {t("None")}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    className="SignTransaction__TransactionDetailsBtn"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setPane(1)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ")
+                        setPane(1);
+                    }}
+                    data-testid="thruput-transaction-details-button"
+                  >
+                    <Icon.List />
+                    <span>{t("Transaction details")}</span>
+                  </div>
+                </div>
+              </div>,
+              <TransactionDetails
+                key="details"
+                review={review.transaction}
+                networkHash={review.networkHash}
+                canSimulate={!!review.account && !busy}
+                isSimulating={isSimulating}
+                simulation={simulation}
+                onSimulate={() => {
                   if (review.account) void simulate(review.account);
                 }}
-              >
-                {t("Simulate invocation")}
-              </Button>
-              {simulation ? (
-                <details open>
-                  <summary>{t("Simulation result")}</summary>
-                  <p>
-                    {t(
-                      "Simulation uses a snapshot. It does not guarantee submission or execution.",
-                    )}
-                  </p>
-                  <pre>{simulation}</pre>
-                </details>
-              ) : null}
-            </>
-          ) : (
-            <fieldset>
-              <legend>{t("Accounts to share")}</legend>
-              {review.accounts.map((account) => (
-                <label
-                  className="Thruput__account-choice"
-                  key={account.address}
-                >
-                  <input
-                    type="checkbox"
-                    name="accounts"
-                    value={account.address}
-                    checked={accounts.includes(account.address)}
-                    onChange={(event) =>
-                      setAccounts(
-                        event.target.checked
-                          ? [...accounts, account.address]
-                          : accounts.filter((a) => a !== account.address),
-                      )
-                    }
-                  />
-                  <span>
-                    {account.name}
-                    <span className="Thruput__address">
-                      {displayAddress(account.address)}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <div className="Thruput__actions">
-            <Button
-              type="button"
-              size="md"
-              variant="tertiary"
-              disabled={busy}
-              onClick={() => decide(false)}
-            >
-              {t("Reject")}
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              variant="secondary"
-              disabled={busy || (!review.transaction && !accounts.length)}
-              onClick={() => decide(true)}
-            >
-              {review.transaction ? t("Approve signature") : t("Connect")}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <p role="status">{t("Loading request…")}</p>
-      )}
-    </div>
+              />,
+            ]}
+          />
+        </div>
+      </SheetLayout>
+    </SlideupModal>
   );
 };

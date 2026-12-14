@@ -28,6 +28,23 @@ export const portfolio = async ({
   }));
 };
 
+/** Reads a token's metadata from its contract. Saves nothing. */
+export const lookupToken = async ({
+  message,
+  value,
+  client,
+  tokens,
+}: AccountRequest) => {
+  const address = parseWalletIdentifier(message.token);
+  // A tracked token shows the metadata the wallet uses for it. The native
+  // token has no metadata calls.
+  const tracked = tokens.find((item) => item.address === address);
+  if (tracked) return { ...tracked, tracked: true };
+  const token = await loadThruputToken(client, address);
+  await assertCurrent(value.epoch);
+  return { ...token, tracked: false };
+};
+
 export const addToken = async ({ message, value, client }: AccountRequest) => {
   const { networkHash } = value.data;
   const token = await loadThruputToken(

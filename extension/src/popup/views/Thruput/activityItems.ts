@@ -24,6 +24,8 @@ export interface ThruputActivityItem {
   time?: number;
   height?: string;
   token?: ThruputToken;
+  /** A saved send that the history has not found yet. Its token is not known. */
+  isUnindexed?: boolean;
   rawAmount?: string;
   counterparty?: string;
   /** Success needs evidence: a receipt, a resolved record or an event. */
@@ -110,6 +112,7 @@ export const buildActivityItems = (
       height: record.blockHeight,
       status: statusOf(undefined, record),
       record,
+      isUnindexed: true,
     });
   }
   return items.sort((a, b) => (b.time ?? Infinity) - (a.time ?? Infinity));

@@ -152,71 +152,24 @@
   }
 }
 
-.ThruputSheet {
-  @extend %thruput-stack;
-
-  &__row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: pxToRem(12px);
-    color: var(--sds-clr-gray-12);
-
-    > span:first-child {
-      color: var(--sds-clr-gray-11);
-    }
-  }
-
-  &__note {
-    @extend %thruput-note;
-  }
+.ThruputSheet__note {
+  @extend %thruput-note;
 }
 
-.ThruputForm {
-  @extend %thruput-stack;
-  gap: pxToRem(16px);
-
-  &__actions {
-    @extend %thruput-stack;
-    gap: pxToRem(8px);
-  }
-
-  &__note {
-    @extend %thruput-note;
-  }
-}
-
-.ThruputReceive {
-  @extend %thruput-stack;
+// Receive uses Varial's ViewPublicKey styles. This is the "T" in the network
+// chip, where Varial shows the Stellar logo. It matches the native token badge.
+.ThruputReceive__chip-badge {
+  display: flex;
   align-items: center;
-  text-align: center;
-
-  &__name {
-    @extend %thruput-title;
-    font-size: pxToRem(18px);
-  }
-
-  &__network {
-    @extend %thruput-note;
-  }
-
-  &__qr {
-    padding: pxToRem(12px);
-    border-radius: pxToRem(16px);
-    // QR codes need a light background in both themes.
-    background: var(--sds-clr-base-00);
-    line-height: 0;
-  }
-
-  &__address {
-    @extend %thruput-mono;
-    color: var(--sds-clr-gray-12);
-    font-size: pxToRem(14px);
-  }
-
-  &__note {
-    @extend %thruput-note;
-  }
+  justify-content: center;
+  width: pxToRem(14px);
+  height: pxToRem(14px);
+  border-radius: 50%;
+  background: var(--sds-clr-lilac-09);
+  color: var(--sds-clr-base-00);
+  font-size: pxToRem(9px);
+  line-height: 1;
+  font-weight: var(--sds-fw-semi-bold);
 }
 
 // Activity uses Varial's AccountHistory, HistoryItem and TransactionDetail
@@ -224,6 +177,12 @@
 .ThruputActivity {
   &__note {
     @extend %thruput-note;
+  }
+
+  &__loader {
+    display: flex;
+    justify-content: center;
+    padding: pxToRem(8px) 0 pxToRem(16px);
   }
 
   &__remove {
@@ -246,6 +205,14 @@
 }
 
 // Varial's history icon slot already has its size and spacing.
+// The token icon in token details, at the size of Varial's asset icon.
+.ThruputTokenDetail__badge {
+  width: pxToRem(40px);
+  height: pxToRem(40px);
+  margin-right: 0;
+  font-size: pxToRem(18px);
+}
+
 .HistoryItem__icon .ThruputTokenRow__badge,
 .TransactionDetailModal__icon .ThruputTokenRow__badge {
   margin-right: 0;
@@ -260,212 +227,91 @@
   padding: 0 pxToRem(16px);
 }
 
-// A list of labels and technical values, such as a network identity.
-.ThruputDetails {
-  display: grid;
-  gap: pxToRem(4px);
-  margin: pxToRem(12px) 0 0;
+// Discover uses Varial's ProtocolRow, which shows an icon image. The Thruput
+// apps have a design-system icon in a tile of the same size instead.
+.ThruputDiscover__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sds-clr-lilac-03);
 
-  dt {
-    @extend %thruput-note;
-  }
-
-  dd {
-    @extend %thruput-mono;
-    margin: 0 0 pxToRem(8px);
-    font-size: pxToRem(12px);
+  svg {
+    width: pxToRem(16px);
+    height: pxToRem(16px);
+    stroke: var(--sds-clr-lilac-11);
   }
 }
 
-// Settings → Network in Thruput mode. Varial's NetworkSettings styles give
-// the page its layout. These are the rows of the custom networks.
-.ThruputNetwork {
-  &__list {
-    @extend %thruput-stack;
-    padding: pxToRem(16px);
-    border-radius: pxToRem(16px);
-    background: var(--sds-clr-gray-02);
-  }
+// The faucet row while it funds the account.
+.ThruputDiscover__row[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
 
-  &__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: pxToRem(8px);
-  }
-
-  &__text {
-    min-width: 0;
-  }
-
-  &__url {
-    @extend %thruput-note;
-    @extend %thruput-mono;
+  .ProtocolRow__open-button {
+    cursor: default;
   }
 }
 
-.ThruputDiscover {
-  @extend %thruput-stack;
-  padding-top: pxToRem(8px);
+// The connect window uses Varial's GrantAccess styles. With more than one
+// account, each account is a row with a checkbox.
+.ThruputApproval__account {
+  align-items: center;
 
-  &__app {
-    display: flex;
-    align-items: center;
-    gap: pxToRem(12px);
-    width: 100%;
-    padding: pxToRem(16px);
-    border: 0;
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.6;
-    }
-    border-radius: pxToRem(16px);
-    background: var(--sds-clr-gray-02);
-    color: var(--sds-clr-gray-12);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-      background: var(--sds-clr-gray-03);
-    }
-
-    > svg {
-      width: pxToRem(16px);
-      height: pxToRem(16px);
-      stroke: var(--sds-clr-gray-09);
-    }
+  // The account name at the size of the other rows.
+  .Checkbox {
+    --Checkbox-font-size: 1rem;
+    --Checkbox-line-height: 1.5rem;
   }
+}
 
-  &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: pxToRem(40px);
-    height: pxToRem(40px);
-    flex-shrink: 0;
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-lilac-03);
-
-    svg {
-      width: pxToRem(20px);
-      height: pxToRem(20px);
-      stroke: var(--sds-clr-lilac-11);
-    }
-  }
-
-  &__text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  &__name {
-    font-weight: var(--sds-fw-semi-bold);
-  }
-
-  &__description,
+// The sign window uses Varial's SignTransaction, Summary and Operations
+// styles. Thruput values are long addresses and hex, so they wrap.
+.ThruputReview {
   &__note {
-    @extend %thruput-note;
-  }
-}
-
-// Approval windows: connect and sign requests from apps.
-.Thruput {
-  @extend %thruput-stack;
-  gap: pxToRem(16px);
-  color: var(--sds-clr-gray-12);
-
-  h1 {
     margin: 0;
-    font-size: pxToRem(20px);
-    font-weight: var(--sds-fw-semi-bold);
-  }
-
-  p {
-    margin: 0;
-  }
-
-  fieldset {
-    @extend %thruput-stack;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  legend {
-    @extend %thruput-title;
-    padding-bottom: pxToRem(8px);
-  }
-
-  summary {
     color: var(--sds-clr-gray-11);
-    cursor: pointer;
   }
 
-  pre {
+  &__simulation {
     @extend %thruput-mono;
     max-height: pxToRem(240px);
+    margin: 0;
     overflow: auto;
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
     font-size: pxToRem(12px);
     white-space: pre-wrap;
   }
+}
 
-  &__address {
-    @extend %thruput-mono;
-    color: var(--sds-clr-gray-11);
-    font-size: pxToRem(12px);
-  }
+.Operations--item > .Operations__pair.ThruputReview__pair--long {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: pxToRem(4px);
 
-  &__notice {
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
-  }
+  > .Operations__pair--value {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
 
-  &__review,
-  &__call {
-    @extend %thruput-stack;
-    padding: pxToRem(12px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-02);
-
-    dl {
-      display: grid;
-      gap: pxToRem(4px);
-      margin: 0;
-    }
-
-    dt {
-      @extend %thruput-note;
-    }
-
-    dd {
+    .Operations__pair--value-text {
       @extend %thruput-mono;
-      margin: 0 0 pxToRem(8px);
+      overflow: visible;
+      white-space: normal;
+      word-break: break-all;
     }
   }
+}
 
-  &__account-choice {
-    display: flex;
-    gap: pxToRem(8px);
-    align-items: flex-start;
+// The network identity in the Add custom network confirmation.
+.ThruputNetworkForm__identity {
+  @extend %thruput-mono;
+  margin-top: pxToRem(8px);
+  font-size: pxToRem(12px);
+  overflow-wrap: anywhere;
+}
 
-    > span {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-  }
-
-  &__actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: pxToRem(8px);
-  }
+// A removal that the wallet refused, under Remove.
+.ThruputNetworkForm__error {
+  color: var(--sds-clr-red-11);
+  font-size: pxToRem(14px);
+  text-align: center;
 }

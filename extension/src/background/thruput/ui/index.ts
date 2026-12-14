@@ -10,7 +10,13 @@ import { requireThruputUi, type ThruputSender } from "../policy";
 import { accountFor, assertCurrent, snapshot } from "../session";
 import { trackedThruputTokens } from "../tokens";
 import { decideApproval, getApproval, simulate } from "./approvals";
-import { addToken, airdrop, portfolio, removeToken } from "./tokens";
+import {
+  addToken,
+  airdrop,
+  lookupToken,
+  portfolio,
+  removeToken,
+} from "./tokens";
 import {
   acknowledge,
   history,
@@ -22,6 +28,7 @@ import type { AccountRequest, SessionRequest, UiRequest } from "./types";
 import {
   addNetwork,
   changeNetwork,
+  editNetwork,
   getMode,
   getState,
   importAccount,
@@ -63,6 +70,7 @@ const UNLOCKED: Partial<
   [ThruputUiAction.NETWORK]: changeNetwork,
   [ThruputUiAction.PROBE_NETWORK]: probeNetwork,
   [ThruputUiAction.ADD_NETWORK]: addNetwork,
+  [ThruputUiAction.EDIT_NETWORK]: editNetwork,
   [ThruputUiAction.REMOVE_NETWORK]: removeNetwork,
   [ThruputUiAction.OBSERVE]: observe,
   [ThruputUiAction.ACKNOWLEDGE]: acknowledge,
@@ -73,6 +81,7 @@ const ACCOUNT: Partial<
   Record<ThruputUiAction, (request: AccountRequest) => unknown>
 > = {
   [ThruputUiAction.PORTFOLIO]: portfolio,
+  [ThruputUiAction.LOOKUP_TOKEN]: lookupToken,
   [ThruputUiAction.ADD_TOKEN]: addToken,
   [ThruputUiAction.REMOVE_TOKEN]: removeToken,
   [ThruputUiAction.AIRDROP]: airdrop,
