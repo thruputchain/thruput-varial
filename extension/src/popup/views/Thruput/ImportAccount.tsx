@@ -1,4 +1,4 @@
-import React, { useRef, useState, type FormEvent } from "react";
+import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -44,6 +44,10 @@ export const ThruputImportAccount = () => {
   const [error, setError] = useState("");
 
   const checkReady = () => setIsReady(!!form.current?.checkValidity());
+  // A format has its own fields. Check them after React shows them.
+  useEffect(() => {
+    setIsReady(!!form.current?.checkValidity());
+  }, [format]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,8 +62,9 @@ export const ThruputImportAccount = () => {
     setIsReady(false);
     setIsBusy(true);
     setError("");
+    let publicKey: string;
     try {
-      const { publicKey } = await thruputRequest(
+      ({ publicKey } = await thruputRequest(
         ThruputUiAction.IMPORT,
         format === ImportFormat.PROTOTYPE
           ? {
@@ -69,8 +74,19 @@ export const ThruputImportAccount = () => {
               index,
             }
           : { kind: format, password, seed: material },
+      ));
+    } catch {
+      setError(
+        t(
+          "Import failed. Check the recovery material, account index, and wallet password.",
+        ),
       );
-      // As in Varial, Home opens on the imported account.
+      setIsBusy(false);
+      return;
+    }
+    // The account is imported. As in Varial, Home opens on it. If it cannot
+    // be selected, Home opens on the selected account, and the list has it.
+    try {
       const state = await dispatch(loadThruputWallet()).unwrap();
       const imported = state.accounts.find(
         (item) => item.stellarPublicKey === publicKey,
@@ -78,18 +94,12 @@ export const ThruputImportAccount = () => {
       if (imported)
         await thruputRequest(ThruputUiAction.SELECT_ACCOUNT, {
           account: imported.address,
-        }).catch(() => {});
-      await dispatch(loadThruputWallet());
-      navigateTo(ROUTES.account, navigate);
+        });
     } catch {
-      setError(
-        t(
-          "Import failed. Check the recovery material, account index, and wallet password.",
-        ),
-      );
-    } finally {
-      setIsBusy(false);
+      // Home loads the wallet again.
     }
+    await dispatch(loadThruputWallet());
+    navigateTo(ROUTES.account, navigate);
   };
 
   const materialLabel =

@@ -82,6 +82,9 @@ const UNKNOWN_OUTCOME_CODE = 4900;
 // After the node accepts a transfer, Send waits this long for its receipt.
 const OBSERVE_INTERVAL_MS = 1500;
 const OBSERVE_LIMIT_MS = 60_000;
+// Chrome stops an idle service worker after 30 seconds, and the prepared
+// transfer is kept only in its memory. A message resets that timer.
+const KEEP_PREPARED_MS = 20_000;
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -209,6 +212,16 @@ export const ThruputSend = ({
   useEffect(() => {
     if (mirrorRef.current) setInputWidth(mirrorRef.current.offsetWidth + 2);
   }, [amount, activeStep]);
+
+  // While the user reads the review, keep the background awake, so that the
+  // transfer it prepared is still there when the user confirms.
+  useEffect(() => {
+    if (!isReviewing) return undefined;
+    const timer = setInterval(() => {
+      thruputRequest(ThruputUiAction.MODE).catch(() => {});
+    }, KEEP_PREPARED_MS);
+    return () => clearInterval(timer);
+  }, [isReviewing]);
 
   const goToStep = (next: Step, animation: Animation) => {
     setEnterAnimation(animation);

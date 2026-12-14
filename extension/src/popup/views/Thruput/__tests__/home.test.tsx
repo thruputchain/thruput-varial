@@ -90,6 +90,7 @@ const wallet: ThruputState = {
   outgoing: [],
   locked: false,
   customNetworks: [],
+  futurenetHash: THRUPUT_NETWORKS.futurenet.networkHash,
 };
 
 let thruputMode: boolean;
@@ -97,16 +98,18 @@ let walletState: ThruputState;
 let portfolio: () => Promise<unknown>;
 const request = jest.mocked(thruputRequest);
 const probedHash = toBase58(bytes(0x77));
+const resetFuturenetHash = toBase58(bytes(0x78));
 
 const createStore = () =>
   configureStore({
     reducer: { auth, settings, thruput, transactionSubmission },
   });
 
-const mount = (path = "/", store = createStore()) =>
+/** Opens `path`. An array is a history: its last entry opens. */
+const mount = (path: string | string[] = "/", store = createStore()) =>
   render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={Array.isArray(path) ? path : [path]}>
         <View>
           <Routes>
             <Route path="/" element={<Home />} />
@@ -392,6 +395,72 @@ describe("Varial screens in Thruput mode", () => {
       index: 0,
     });
     expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
+  });
+
+  it("checks the fields of the new format after the user changes it", async () => {
+    mount(ROUTES.thruputImport);
+    const importButton = await screen.findByTestId("thruput-import-button");
+    fireEvent.input(screen.getByLabelText("Prototype recovery phrase"), {
+      target: { value: "00".repeat(32) },
+    });
+    fireEvent.input(screen.getByLabelText("Wallet password"), {
+      target: { value: "My-password123" },
+    });
+    fireEvent.click(
+      screen.getByLabelText(
+        "I’m aware Varial can’t recover the imported account",
+      ),
+    );
+    // The account index is not part of the seed format.
+    fireEvent.input(
+      screen.getByLabelText("Prototype account index (starts at zero)"),
+      { target: { value: "" } },
+    );
+    expect(importButton).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Recovery format"), {
+      target: { value: "thruput-seed-v1" },
+    });
+    await waitFor(() => expect(importButton).toBeEnabled());
+  });
+
+  it("opens Home after an import, also when the reload after it fails", async () => {
+    const base = request.getMockImplementation()!;
+    let isImported = false;
+    let isReloadFailing = false;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.IMPORT) {
+        isImported = true;
+        isReloadFailing = true;
+        walletState = { ...wallet, accounts: [account, importedAccount] };
+        return { publicKey: importedAccount.stellarPublicKey };
+      }
+      if (action === ThruputUiAction.STATE && isImported && isReloadFailing) {
+        isReloadFailing = false;
+        throw new ThruputRequestError(-32603, "Wallet request failed");
+      }
+      return base(action, input);
+    });
+    mount(ROUTES.thruputImport);
+    const importButton = await screen.findByTestId("thruput-import-button");
+    fireEvent.input(screen.getByLabelText("Prototype recovery phrase"), {
+      target: { value: "one two three" },
+    });
+    fireEvent.input(screen.getByLabelText("Wallet password"), {
+      target: { value: "My-password123" },
+    });
+    fireEvent.click(
+      screen.getByLabelText(
+        "I’m aware Varial can’t recover the imported account",
+      ),
+    );
+    await waitFor(() => expect(importButton).toBeEnabled());
+    fireEvent.click(importButton);
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Import failed. Check the recovery material, account index, and wallet password.",
+      ),
+    ).toBeNull();
   });
 
   it("lists and disconnects the Thruput connected apps", async () => {
@@ -1241,6 +1310,34 @@ describe("Thruput Send", () => {
     expect(screen.getByText("Send to")).toBeInTheDocument();
   });
 
+  it("keeps the background awake while the review is open", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      respondToSend(async () => ({ hash: "transfer-hash" }));
+      mount(ROUTES.thruputSend);
+      await reviewSend();
+      const modeCalls = () =>
+        request.mock.calls.filter(([action]) => action === ThruputUiAction.MODE)
+          .length;
+      const before = modeCalls();
+      await act(async () => {
+        jest.advanceTimersByTime(20_000);
+      });
+      expect(modeCalls()).toBe(before + 1);
+      fireEvent.click(screen.getByTestId("thruput-send-cancel"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("thruput-send-review")).toBeNull(),
+      );
+      const closed = modeCalls();
+      await act(async () => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(modeCalls()).toBe(closed);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("does not send when the user cancels the review", async () => {
     respondToSend(async () => ({ hash: "transfer-hash" }));
     mount(ROUTES.thruputSend);
@@ -1536,6 +1633,20 @@ describe("Thruput add token", () => {
     expect(document.querySelector(".SearchResults__loader")).toBeNull();
   });
 
+  it("explains a wallet problem instead of a missing token", async () => {
+    respondToLookup(async () => {
+      throw new ThruputRequestError(4901, "Thruput network identity changed");
+    });
+    mount(ROUTES.thruputAddToken);
+    await search(addressToStrkey(bytes(0x66)));
+    expect(
+      await screen.findByTestId("thruput-token-lookup-error"),
+    ).toHaveTextContent(
+      "The Thruput network changed. Check the network and try again.",
+    );
+    expect(screen.queryByText("Asset not found")).toBeNull();
+  });
+
   it("explains an invalid address and a missing token", async () => {
     respondToLookup(async () => {
       throw new ThruputRequestError(-32603, "Not a token");
@@ -1653,6 +1764,52 @@ describe("Thruput network settings", () => {
     expect(browser().permissions.request).toHaveBeenCalledWith({
       origins: ["https://other.example.com/*"],
     });
+  });
+
+  it("returns to Settings with Back after the user saves a network", async () => {
+    mount([ROUTES.settings, ROUTES.networkSettings]);
+    await openNetwork("My node");
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Dev node" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-network-save"));
+    expect(
+      await screen.findAllByTestId("thruput-network-row"),
+    ).not.toHaveLength(0);
+    fireEvent.click(screen.getByTestId("BackButton"));
+    expect(await screen.findByText("Varial settings")).toBeInTheDocument();
+  });
+
+  it("shows the Futurenet identity that the user confirmed in a reset", async () => {
+    walletState = {
+      ...wallet,
+      network: custom.id,
+      networkHash: probedHash,
+      customNetworks: [custom],
+      futurenetHash: resetFuturenetHash,
+    };
+    mount(ROUTES.networkSettings);
+    await openNetwork("Thruput Futurenet");
+    expect(screen.getByTestId("thruput-network-hash")).toHaveValue(
+      resetFuturenetHash,
+    );
+  });
+
+  it("explains a denied RPC host when the user moves a network", async () => {
+    browser().permissions.request.mockResolvedValueOnce(false);
+    mount(ROUTES.networkSettings);
+    await openNetwork("My node");
+    fireEvent.change(screen.getByLabelText("RPC URL"), {
+      target: { value: "https://other.example.com" },
+    });
+    fireEvent.click(screen.getByTestId("thruput-network-save"));
+    expect(
+      await screen.findByText("Allow access to this RPC to save the network."),
+    ).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.EDIT_NETWORK,
+      expect.anything(),
+    );
   });
 
   it("does not remove the network in use", async () => {

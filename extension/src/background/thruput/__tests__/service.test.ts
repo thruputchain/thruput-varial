@@ -393,6 +393,22 @@ describe("Thruput custom networks", () => {
     ).toHaveLength(1);
   });
 
+  it("reports an RPC that stopped answering after the probe", async () => {
+    const { readThruputNetworkHash } = require("../network");
+    (readThruputNetworkHash as jest.Mock).mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    expect(
+      await call(ThruputUiAction.ADD_NETWORK, {
+        name: "Localnet",
+        rpcUrl,
+        networkHash: localHash,
+        select: true,
+      }),
+    ).toEqual({ error: { code: 4900, message: "Could not reach this RPC" } });
+    expect(disk.customNetworks).toBeUndefined();
+  });
+
   it("does not add a network whose identity changed after the user saw it", async () => {
     mockHash(toBase58(new Uint8Array(32).fill(6)));
     expect(

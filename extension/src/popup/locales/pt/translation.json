@@ -70,6 +70,7 @@
   "All apps disconnected": "Todos os apps desconectados",
   "Allow {{domain}} to view your wallet address, balance, activity and request approval for transactions": "Permitir que {{domain}} veja o endereço, o saldo e a atividade da sua carteira e solicite aprovação para transações",
   "Allow access to this RPC to add the network.": "Permita o acesso a este RPC para adicionar a rede.",
+  "Allow access to this RPC to save the network.": "Permita o acesso a este RPC para salvar a rede.",
   "Allow connecting to non-HTTPS networks": "Permitir conexão com redes não-HTTPS",
   "Allow token to be displayed and used with this wallet address": "Permitir que o token seja exibido e usado com este endereço de carteira",
   "Allow Varial to connect to domains that do not have an SSL certificate on Mainnet.": "Permitir que o Varial se conecte a domínios que não possuem um certificado SSL na Mainnet.",

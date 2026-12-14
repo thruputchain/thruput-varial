@@ -64,6 +64,7 @@ export const getState = ({ value }: SessionRequest): ThruputState => ({
   locked: !value.vault.sessionKey,
   selectedAccount: value.data.selectedAccounts?.[value.data.networkHash],
   customNetworks: value.data.customNetworks ?? [],
+  futurenetHash: trustedFuturenetHash(value.data),
 });
 
 export const selectAccount = async ({ message, value }: SessionRequest) => {
@@ -206,18 +207,23 @@ const requireRpcUrl = (input: unknown) => {
   return rpcUrl;
 };
 
+/** Reads the network hash of an RPC. A transport failure is code 4900. */
+const readRpcNetworkHash = async (rpcUrl: string) => {
+  try {
+    return await readThruputNetworkHash(rpcUrl);
+  } catch (error) {
+    if (error instanceof WalletProviderError) throw error;
+    throw new WalletProviderError(4900, "Could not reach this RPC");
+  }
+};
+
 /**
  * Reads the network hash of an RPC, so the user can confirm it. The popup
  * gets the host permission first.
  */
 export const probeNetwork = async ({ message }: SessionRequest) => {
   const rpcUrl = requireRpcUrl(message.rpcUrl);
-  try {
-    return { rpcUrl, networkHash: await readThruputNetworkHash(rpcUrl) };
-  } catch (error) {
-    if (error instanceof WalletProviderError) throw error;
-    throw new WalletProviderError(4900, "Could not reach this RPC");
-  }
+  return { rpcUrl, networkHash: await readRpcNetworkHash(rpcUrl) };
 };
 
 const requireNetworkName = (input: unknown) => {
@@ -263,7 +269,7 @@ export const addNetwork = async ({
   if (existing.length >= MAX_CUSTOM_NETWORKS)
     throw new WalletProviderError(-32602, "Network limit reached");
   assertNewRpcUrl(rpcUrl, existing);
-  if ((await readThruputNetworkHash(rpcUrl)) !== confirmed)
+  if ((await readRpcNetworkHash(rpcUrl)) !== confirmed)
     throw new WalletProviderError(4901, "Thruput network identity changed");
   await assertCurrent(value.epoch);
   const network: ThruputCustomNetwork = {
@@ -296,14 +302,7 @@ export const editNetwork = async ({ message, value }: SessionRequest) => {
   const isMoving = rpcUrl !== network.rpcUrl;
   if (isMoving) {
     assertNewRpcUrl(rpcUrl, value.data.customNetworks ?? [], network.id);
-    let networkHash: string;
-    try {
-      networkHash = await readThruputNetworkHash(rpcUrl);
-    } catch (error) {
-      if (error instanceof WalletProviderError) throw error;
-      throw new WalletProviderError(4900, "Could not reach this RPC");
-    }
-    if (networkHash !== network.networkHash)
+    if ((await readRpcNetworkHash(rpcUrl)) !== network.networkHash)
       throw new WalletProviderError(4901, "This RPC is a different network");
   }
   await assertCurrent(value.epoch);

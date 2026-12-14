@@ -12,7 +12,6 @@ import { SubviewHeader } from "popup/components/SubviewHeader";
 import { NetworkModal } from "popup/components/manageNetwork/NetworkModal";
 import { ROUTES } from "popup/constants/routes";
 import { loadThruputWallet } from "popup/ducks/thruput";
-import { navigateTo } from "popup/helpers/navigate";
 import { ThruputRequestError, thruputRequest } from "popup/helpers/thruput";
 import {
   isCustomNetworkId,
@@ -22,6 +21,7 @@ import {
   parseThruputRpcUrl,
   rpcHostPermission,
   THRUPUT_NETWORKS,
+  ThruputNetwork,
   thruputNetworkInfo,
   type ThruputNetworkId,
 } from "thruput/networks";
@@ -95,22 +95,28 @@ export const ThruputNetworkForm = ({
     [],
   );
 
-  if (isEditing && !info) return <Navigate to={ROUTES.networkSettings} />;
+  if (isEditing && !info)
+    return <Navigate to={ROUTES.networkSettings} replace />;
 
   const parsedUrl = parseThruputRpcUrl(rpcUrl);
   const hasUrlError = rpcUrl.trim() !== "" && !parsedUrl;
   const isDirty = name.trim() !== initialName || parsedUrl !== initialUrl;
   const isValid = name.trim() !== "" && parsedUrl !== null;
-  // The selected network shows the identity the wallet pinned for it.
+  // Each network shows the identity that the wallet pinned for it. After a
+  // reset, Futurenet's is the hash that the user confirmed.
   const networkHash =
     id === wallet.network
       ? wallet.networkHash
-      : (wallet.customNetworks.find((item) => item.id === id)?.networkHash ??
-        (id in THRUPUT_NETWORKS
-          ? THRUPUT_NETWORKS[id as keyof typeof THRUPUT_NETWORKS].networkHash
-          : ""));
+      : id === ThruputNetwork.FUTURENET
+        ? wallet.futurenetHash
+        : (wallet.customNetworks.find((item) => item.id === id)?.networkHash ??
+          (id in THRUPUT_NETWORKS
+            ? THRUPUT_NETWORKS[id as keyof typeof THRUPUT_NETWORKS].networkHash
+            : ""));
 
-  const close = () => navigateTo(ROUTES.networkSettings, navigate);
+  // The form opens from the Network page. As Varial's form does, it closes
+  // by going back, so Back on the Network page then returns to Settings.
+  const close = () => navigate(-1);
 
   const run = async (
     action: () => Promise<void>,
@@ -154,7 +160,9 @@ export const ThruputNetworkForm = ({
       if (permission && !(await permission)) {
         if (isOpen.current)
           setError({
-            text: t("Allow access to this RPC to add the network."),
+            text: isEditing
+              ? t("Allow access to this RPC to save the network.")
+              : t("Allow access to this RPC to add the network."),
             at: "form",
           });
         return;

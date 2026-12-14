@@ -41,6 +41,8 @@ export interface ThruputState extends ThruputNetworkSelection {
   locked: boolean;
   selectedAccount?: string;
   customNetworks: ThruputCustomNetwork[];
+  /** The Futurenet identity that the wallet trusts, also after a reset. */
+  futurenetHash: string;
 }
 
 export enum ThruputHistoryKind {

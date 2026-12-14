@@ -15,7 +15,7 @@ import {
 } from "popup/components/manageAssets/AssetResults";
 import { ManageAssetRowButton } from "popup/components/manageAssets/ManageAssetRowButton";
 import { loadThruputBalances } from "popup/ducks/thruput";
-import { thruputRequest } from "popup/helpers/thruput";
+import { ThruputRequestError, thruputRequest } from "popup/helpers/thruput";
 import type { ThruputAccount } from "thruput/accounts";
 import { HOG_TOKEN, type ThruputToken } from "thruput/networks";
 import { ThruputUiAction } from "thruput/types";
@@ -40,6 +40,15 @@ const LOOKUP_DELAY_MS = 500;
 type LookupResult = ThruputToken & { tracked: boolean };
 
 /**
+ * A lookup that reached the contract but could not read it as a token. Other
+ * failures, such as a locked wallet or a changed network, have their own text.
+ */
+const isNotAToken = (cause: unknown) =>
+  cause instanceof ThruputRequestError &&
+  cause.code === -32603 &&
+  cause.message !== "Unsupported token precision";
+
+/**
  * Varial's "Add by address" screen for Thruput: the wallet reads the token
  * from its contract and shows it, and the user adds it from a confirm sheet.
  */
@@ -50,6 +59,7 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
   const [result, setResult] = useState<LookupResult>();
   const [isSearching, setIsSearching] = useState(false);
   const [isNotFound, setIsNotFound] = useState(false);
+  const [lookupError, setLookupError] = useState("");
   const [isConfirming, setIsConfirming] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [addError, setAddError] = useState("");
@@ -60,6 +70,7 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
   useEffect(() => {
     setResult(undefined);
     setIsNotFound(false);
+    setLookupError("");
     // An older lookup no longer reports back, so it cannot stop the spinner.
     setIsSearching(false);
     if (!address) return undefined;
@@ -72,8 +83,10 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
           token: address,
         });
         if (isCurrent) setResult(token);
-      } catch {
-        if (isCurrent) setIsNotFound(true);
+      } catch (cause) {
+        if (!isCurrent) return;
+        if (isNotAToken(cause)) setIsNotFound(true);
+        else setLookupError(errorText(t, cause));
       } finally {
         if (isCurrent) setIsSearching(false);
       }
@@ -82,7 +95,7 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [address, account.address]);
+  }, [address, account.address, t]);
 
   const add = async () => {
     if (!result) return;
@@ -205,6 +218,13 @@ export const ThruputAddToken = ({ account }: { account: ThruputAccount }) => {
               </div>
             ) : isNotFound && !isSearching ? (
               <div className="AddAsset__not-found">{t("Asset not found")}</div>
+            ) : lookupError && !isSearching ? (
+              <div
+                className="AddAsset__not-found"
+                data-testid="thruput-token-lookup-error"
+              >
+                {lookupError}
+              </div>
             ) : null}
           </SearchResults>
         </FormRows>
