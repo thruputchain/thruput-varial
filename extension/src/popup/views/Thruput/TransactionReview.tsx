@@ -42,6 +42,9 @@ const authTokenLabel = (t: TFunction, token: ThruputTokenReview) =>
 const tokenLabels = (t: TFunction, call: ThruputCallReview) =>
   call.tokens.map((token) => authTokenLabel(t, token)).join(", ");
 
+const getsReturnedToken = (call: ThruputCallReview) =>
+  call.tokens.some((token) => token.kind === "returned");
+
 /**
  * Every grant with its number: "1" for the first grant, "1.2" for the second
  * grant that grant 1 passes on.
@@ -102,7 +105,7 @@ export const TransactionCalls = ({
           <Notification
             variant="warning"
             title={t(
-              "This transaction gives the contracts below authority in your account's name. Each contract can use its grant once, in this transaction, for what the grant's data allows, such as moving your tokens. A contract can pass a grant on. Only approve if you trust this site.",
+              "This transaction gives authority in your account's name to the contracts below, and to the contracts they pass grants on to. Each can use its grant once, in this transaction, for what the grant's data allows, such as moving your tokens. Only approve if you trust this site.",
             )}
           />
           <div
@@ -210,6 +213,11 @@ export const TransactionCalls = ({
               value={tokenLabels(t, call)}
               testId="thruput-review-tokens"
             />
+          ) : null}
+          {getsReturnedToken(call) ? (
+            <p className="ThruputReview__note">
+              {t("A token from an earlier call can carry a grant above.")}
+            </p>
           ) : null}
         </div>
       ))}
@@ -408,6 +416,11 @@ export const TransactionDetails = ({
                   value={tokenLabels(t, call)}
                   isLong
                 />
+              ) : null}
+              {getsReturnedToken(call) ? (
+                <p className="ThruputReview__note">
+                  {t("A token from an earlier call can carry a grant above.")}
+                </p>
               ) : null}
               <Pair label={t("Raw call data")} value={call.calldata} isLong />
             </div>

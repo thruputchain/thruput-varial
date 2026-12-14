@@ -22,6 +22,7 @@ import {
 } from "@thruputchain/protocol";
 import { thruputAccount } from "../accounts";
 import {
+  describeThruputAmounts,
   inspectThruputTransaction,
   MAX_REVIEW_GRANTS,
   type ThruputGrantReview,
@@ -190,6 +191,10 @@ describe("Thruput transaction review", () => {
         [{ kind: "minted", grant: "1" }],
         [],
       ]);
+      // Adding token amounts keeps the grants and tokens.
+      const described = describeThruputAmounts(result, []);
+      expect(described.grants).toEqual(result.grants);
+      expect(described.calls[0].tokens).toEqual(result.calls[0].tokens);
     });
 
     it("shows the grants that a grant passes on", () => {

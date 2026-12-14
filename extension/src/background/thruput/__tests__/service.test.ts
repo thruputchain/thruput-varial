@@ -14,12 +14,16 @@ import {
   toBase58,
   deserializeSignedTransaction,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
 import {
+  authTokenPayload,
   blockHeight,
+  codec,
   gasAmount,
   networkHash,
+  serialize,
   sha256Hash,
+  type AuthTokenNode,
 } from "@thruputchain/protocol";
 import {
   EXTERNAL_SERVICE_TYPES,
@@ -835,6 +839,63 @@ describe("Thruput provider boundaries", () => {
     expect(await pending.response).toMatchObject({ error: { code: 4001 } });
     expect(browser.windows.create).not.toHaveBeenCalled();
   });
+  it("refuses a transaction with more grants than it shows, before opening an approval", async () => {
+    await connect();
+    const grant = (children: AuthTokenNode[] = []): AuthTokenNode => ({
+      consumer_address: signingAccount.address,
+      payload: authTokenPayload(new Uint8Array([1])),
+      child_nodes: children as AuthTokenNode["child_nodes"],
+    });
+    const grantWithChildren = (count: number) =>
+      serialize(
+        grant(Array.from({ length: count }, () => grant())),
+        codec.AuthTokenNode,
+      );
+    const transfer = ERC20.v0_1.transfer.invocation(
+      signingAccount.address,
+      gasAmount(500000n),
+      { receiver: signingAccount.address, amount: 1n },
+    );
+    const transaction = toHex0x(
+      serializeTransaction(
+        createTransaction({
+          invocation: DefaultWallet.v0_1.execute.invocation(
+            signingAccount.address,
+            gasAmount(1000000n),
+            {
+              // 11 grants that each pass on 2: 33 grants in all.
+              mints: Array.from({ length: 11 }, () => grantWithChildren(2)),
+              calls: [
+                {
+                  target: transfer.invoked_address,
+                  entrypoint: transfer.entrypoint,
+                  gas_limit: transfer.gas_limit,
+                  calldata: transfer.calldata,
+                  tokens: [],
+                },
+              ],
+            },
+          ),
+          uniquifier: { nonce: 1n, block_expiry_height: blockHeight(100n) },
+          auth_claim: signingAccount.authClaim,
+          contracts_to_deploy: [],
+        }),
+      ),
+    );
+    const response = await request({
+      method: "signTransaction",
+      params: {
+        account: account.address,
+        networkHash: disk.networkHash,
+        transaction,
+      },
+    }).response;
+    expect(response).toMatchObject({
+      error: { code: -32602, message: expect.stringContaining("at most 32") },
+    });
+    expect(browser.windows.create).not.toHaveBeenCalled();
+  });
+
   it("rejects a wrong signing network before opening an approval", async () => {
     await connect();
     const response = await request({

@@ -1008,6 +1008,30 @@ describe("Thruput approval windows", () => {
     );
   });
 
+  it("numbers each grant after the grant that passes it on", () => {
+    const consumer = HOG_TOKEN.address;
+    expect(
+      numberedGrants(
+        // A grant that passes on two, the second of which passes on one.
+        [
+          {
+            consumer,
+            payload: "0x",
+            children: [
+              { consumer, payload: "0x", children: [] },
+              {
+                consumer,
+                payload: "0x",
+                children: [{ consumer, payload: "0x", children: [] }],
+              },
+            ],
+          },
+          { consumer: null, payload: "0x", children: [] },
+        ],
+      ).map(({ number }) => number),
+    ).toEqual(["1", "1.1", "1.2", "1.2.1", "2"]);
+  });
+
   it("shows every grant and the auth tokens that each call gets", async () => {
     const consumer = HOG_TOKEN.address;
     const review = signReview();
@@ -1048,26 +1072,9 @@ describe("Thruput approval windows", () => {
       "Grant {{number}}, Token {{index}} from call {{call}}",
     );
 
-    expect(
-      numberedGrants(
-        // A grant that passes on two, the second of which passes on one.
-        [
-          {
-            consumer,
-            payload: "0x",
-            children: [
-              { consumer, payload: "0x", children: [] },
-              {
-                consumer,
-                payload: "0x",
-                children: [{ consumer, payload: "0x", children: [] }],
-              },
-            ],
-          },
-          { consumer: null, payload: "0x", children: [] },
-        ],
-      ).map(({ number }) => number),
-    ).toEqual(["1", "1.1", "1.2", "1.2.1", "2"]);
+    expect(sheet).toHaveTextContent(
+      "A token from an earlier call can carry a grant above.",
+    );
 
     fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
     const details = screen.getAllByTestId("thruput-details-grant");

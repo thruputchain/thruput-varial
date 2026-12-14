@@ -52,8 +52,8 @@ if (window === window.top && ["http:", "https:"].includes(location.protocol)) {
       name: "Thruput Varial",
       version: "2.0.0" as const,
     }),
-    // "tokenAuthorization": the review shows every auth-token grant and
-    // token reference, and refuses a transaction whose grants it cannot show.
+    // tokenAuthorization: the review shows each auth-token grant and token
+    // reference. It refuses a transaction if it cannot show all grants.
     supportedMethods: Object.freeze(["getCapabilities", "tokenAuthorization"]),
     request(request: ProviderRequest): Promise<unknown> {
       if (pending.size >= 16)

@@ -141,19 +141,15 @@ const tokenReview = (token: WalletTokenRef): ThruputTokenReview =>
       };
 
 const callReview = (
-  call: {
-    target: Uint8Array;
-    entrypoint: Uint8Array;
-    gas_limit: bigint;
-    calldata: Uint8Array;
-  },
+  target: Uint8Array,
+  call: { entrypoint: Uint8Array; gas_limit: bigint; calldata: Uint8Array },
   tokens: readonly WalletTokenRef[] = [],
 ): ThruputCallReview => {
   const transfer = sameBytes(call.entrypoint, ERC20.v0_1.transfer.entrypoint)
     ? ERC20.v0_1.transfer.decodeArgs(call.calldata)
     : undefined;
   return {
-    target: toBase58(call.target),
+    target: toBase58(target),
     entrypoint: toHex0x(call.entrypoint),
     gasLimit: call.gas_limit.toString(),
     calldata: toHex0x(call.calldata),
@@ -187,6 +183,7 @@ export const inspectThruputTransaction = (
     ),
   };
   if (sameBytes(root.entrypoint, DefaultWallet.v0_1.execute.entrypoint)) {
+    // Not null: the entrypoint is DefaultWallet's execute.
     const { mints, calls } = describeDefaultWalletRequests(root)!;
     if (!calls.length || calls.length > 16) {
       throw new WalletProviderError(-32602, "Expected 1 to 16 wallet calls");
@@ -204,10 +201,7 @@ export const inspectThruputTransaction = (
         method: "execute",
         grants: mints.map(mintReview),
         calls: calls.map(({ invocation, tokens }) =>
-          callReview(
-            { ...invocation, target: invocation.invoked_address },
-            tokens,
-          ),
+          callReview(invocation.invoked_address, invocation, tokens),
         ),
       },
     };
@@ -227,14 +221,14 @@ export const inspectThruputTransaction = (
         },
         calls: deployment.initializer
           ? [
-              callReview({
-                ...deployment.initializer,
-                target: deriveContractAddress(
+              callReview(
+                deriveContractAddress(
                   root.invoked_address,
                   sha256Hash(deployment.nonce),
                   sha256Hash(deployment.contractHash),
                 ),
-              }),
+                deployment.initializer,
+              ),
             ]
           : [],
       },

@@ -243,6 +243,8 @@ const describeTransaction = async (
     if (
       review.method === "execute" &&
       review.calls.length === 1 &&
+      !review.grants.length &&
+      !call.tokens.length &&
       call.transfer &&
       token
     )
