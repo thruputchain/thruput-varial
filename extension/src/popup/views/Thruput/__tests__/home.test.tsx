@@ -30,7 +30,6 @@ import { thruputRequest, ThruputRequestError } from "popup/helpers/thruput";
 import { Home } from "popup/views/Home";
 import { Thruput } from "popup/views/Thruput";
 import { displayAddress, shortAddress } from "popup/views/Thruput/helpers";
-import { ThruputModePill } from "popup/views/Thruput/ModePill";
 import { NetworkRoute } from "popup/views/Thruput/NetworkRoute";
 import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
@@ -128,7 +127,6 @@ const mount = (path: string | string[] = "/", store = createStore()) =>
               path={`${ROUTES.manageNetwork}/*`}
               element={<NetworkRoute />}
             />
-            <Route path="/pill" element={<ThruputModePill />} />
           </Routes>
         </View>
       </MemoryRouter>
@@ -189,7 +187,7 @@ describe("Thruput mode", () => {
     expect(await screen.findByText("Stellar home")).toBeInTheDocument();
     thruputMode = true;
     fireEvent.focus(window);
-    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
   });
 
   it("refreshes the mode on focus without a pending thunk", async () => {
@@ -204,7 +202,7 @@ describe("Thruput mode", () => {
       middleware: (getDefault) => getDefault().concat(record),
     });
     mount("/", store);
-    expect(await screen.findByTestId("thruput-mode-pill")).toBeInTheDocument();
+    expect(await screen.findByTestId("thruput-home")).toBeInTheDocument();
     actions.length = 0;
     fireEvent.focus(window);
     await waitFor(() =>
@@ -223,9 +221,12 @@ describe("Thruput mode", () => {
     ).toEqual([]);
   });
 
-  it("returns to Stellar from the Thruput mode pill", async () => {
+  it("can return to Stellar without a software account", async () => {
+    walletState = { ...wallet, accounts: [] };
     mount();
-    fireEvent.click(await screen.findByTestId("thruput-mode-pill"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Switch to Stellar" }),
+    );
     expect(await screen.findByText("Stellar home")).toBeInTheDocument();
     expect(request).toHaveBeenCalledWith(ThruputUiAction.SET_MODE, {
       enabled: false,
@@ -233,42 +234,51 @@ describe("Thruput mode", () => {
   });
 });
 
-describe("Thruput mode pill", () => {
-  it("is off in Stellar mode, and switches to Thruput", async () => {
-    thruputMode = false;
-    mount("/pill");
-    const pill = screen.getByTestId("thruput-mode-pill");
-    expect(pill).toHaveAttribute("aria-pressed", "false");
-    expect(pill).toHaveAccessibleName("Switch to Thruput");
-    fireEvent.click(pill);
-    // The pill goes to the home screen, which is now the Thruput home.
-    const home = await screen.findByTestId("thruput-home");
-    expect(home).toBeInTheDocument();
-    expect(request).toHaveBeenCalledWith(ThruputUiAction.SET_MODE, {
-      enabled: true,
+describe("Network chain selector", () => {
+  it("switches chains in place without changing the saved network", async () => {
+    mount(ROUTES.networkSettings);
+    const active = await screen.findByRole("button", {
+      name: "Thruput",
+      pressed: true,
     });
-    expect(screen.getByTestId("thruput-mode-pill")).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    fireEvent.click(active);
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.SET_MODE,
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Stellar" }));
+    expect(await screen.findByText("Stellar networks")).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith(
+      ThruputUiAction.NETWORK,
+      expect.anything(),
     );
   });
 
+  it("offers a way back to Stellar if the Thruput wallet fails to load", async () => {
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (action, input) => {
+      if (action === ThruputUiAction.STATE) throw new Error("unavailable");
+      return base(action, input);
+    });
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Switch to Stellar" }),
+    );
+    expect(await screen.findByText("Stellar home")).toBeInTheDocument();
+  });
+
   it("keeps the mode when the wallet cannot save it", async () => {
-    thruputMode = false;
     const base = request.getMockImplementation()!;
     request.mockImplementation(async (action, input) => {
       if (action === ThruputUiAction.SET_MODE) throw new Error("no storage");
       return base(action, input);
     });
-    mount("/pill");
-    fireEvent.click(screen.getByTestId("thruput-mode-pill"));
-    await waitFor(() =>
-      expect(screen.getByTestId("thruput-mode-pill")).toBeEnabled(),
-    );
-    expect(screen.getByTestId("thruput-mode-pill")).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    mount(ROUTES.networkSettings);
+    fireEvent.click(await screen.findByRole("button", { name: "Stellar" }));
+    expect(await screen.findByText("Could not switch chains.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Thruput", pressed: true }),
+    ).toBeEnabled();
   });
 });
 
@@ -904,7 +914,7 @@ describe("Thruput approval windows", () => {
     expect(screen.getByTestId("thruput-account-key")).toHaveTextContent(
       shortAddress(account.address),
     );
-    expect(sheet).toHaveTextContent("Thruput Futurenet");
+    expect(sheet).toHaveTextContent("Thruput · Futurenet");
 
     fireEvent.click(screen.getByTestId("thruput-approval-confirm"));
     await waitFor(() =>
@@ -977,7 +987,7 @@ describe("Thruput approval windows", () => {
     expect(screen.getByTestId("thruput-account-key")).toHaveTextContent(
       shortAddress(account.address),
     );
-    expect(sheet).toHaveTextContent("Thruput Futurenet");
+    expect(sheet).toHaveTextContent("Thruput · Futurenet");
     expect(sheet).toHaveTextContent("FeeNone");
 
     fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
@@ -1199,6 +1209,9 @@ describe("Thruput Send", () => {
       shortAddress(recipient),
     );
     expect(screen.getByTestId("thruput-review-fee")).toHaveTextContent("None");
+    expect(screen.getByTestId("thruput-send-review")).toHaveTextContent(
+      "Thruput · Futurenet",
+    );
     fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
     expect(screen.getByTestId("thruput-transaction-details")).toHaveTextContent(
       "0xabcdef",
@@ -1711,6 +1724,7 @@ describe("Thruput network settings", () => {
   it("shows a built-in network read-only, with its identity", async () => {
     mount(ROUTES.networkSettings);
     await openNetwork("Thruput Futurenet");
+    expect(screen.queryByRole("group", { name: "Chain" })).toBeNull();
     expect(screen.getByLabelText("Name")).toBeDisabled();
     expect(screen.getByLabelText("Name")).toHaveValue("Thruput Futurenet");
     expect(screen.getByLabelText("RPC URL")).toBeDisabled();

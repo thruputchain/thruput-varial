@@ -1,0 +1,19 @@
+@use "../../styles/utils.scss" as *;
+
+.ListNavLink a:has(.NetworkSummary) {
+  min-width: 0;
+
+  .NetworkSummary {
+    margin-left: auto;
+    padding: 0 pxToRem(8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sds-clr-gray-11);
+    font-size: pxToRem(12px);
+  }
+
+  .ListNavLink__arrow {
+    flex-shrink: 0;
+  }
+}

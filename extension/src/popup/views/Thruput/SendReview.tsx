@@ -38,6 +38,7 @@ export const reviewedTransfer = (
 /** Varial's "Review send" sheet, for a transfer that the wallet prepared. */
 export const ThruputReviewSend = ({
   prepared,
+  networkName,
   tokenIcon,
   recipientIcon,
   recipientLabel,
@@ -45,6 +46,7 @@ export const ThruputReviewSend = ({
   onConfirm,
 }: SendParties & {
   prepared: ThruputPreparedTransfer;
+  networkName: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) => {
@@ -145,6 +147,15 @@ export const ThruputReviewSend = ({
               </div>
             </div>
             <div className="ReviewTx__Details">
+              <div className="ReviewTx__Details__Row">
+                <div className="ReviewTx__Details__Row__Title">
+                  <Icon.Globe02 />
+                  {t("Network")}
+                </div>
+                <div className="ReviewTx__Details__Row__Value">
+                  {networkName}
+                </div>
+              </div>
               <div className="ReviewTx__Details__Row">
                 <div className="ReviewTx__Details__Row__Title">
                   <Icon.Route />

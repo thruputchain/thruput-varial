@@ -31,7 +31,6 @@ import { ThruputUiAction, type ThruputState } from "thruput/types";
 
 import { AccountSheet } from "./AccountSheet";
 import { ConnectedAppsSheet } from "./ConnectedAppsSheet";
-import { ThruputModePill } from "./ModePill";
 import { NetworkResetNotice } from "./NetworkResetNotice";
 import { ThruputTokenRow } from "./TokenRow";
 import { ThruputTokenDetail } from "./TokenDetail";
@@ -134,7 +133,6 @@ export const ThruputHome = ({ wallet, account }: HomeProps) => {
         }
         rightContent={
           <div className="AccountHeader__icon-btns">
-            <ThruputModePill />
             <NavButton
               title={t("Account details")}
               id="thruput-nav-btn-receive"

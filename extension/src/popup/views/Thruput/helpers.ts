@@ -8,6 +8,7 @@ import {
 } from "@thruputchain/client";
 
 import { ThruputRequestError } from "popup/helpers/thruput";
+import type { ThruputState } from "thruput/types";
 import {
   HOG_TOKEN,
   ThruputNetwork,
@@ -88,6 +89,17 @@ export const networkLabel = (
   return (
     thruputNetworkInfo(network, customNetworks)?.name ?? t("Removed network")
   );
+};
+
+export const chainNetworkLabel = (t: TFunction, wallet: ThruputState) => {
+  const { network, customNetworks } = wallet;
+  const name =
+    network === ThruputNetwork.FUTURENET
+      ? t("Futurenet")
+      : network === ThruputNetwork.LOCALNET
+        ? t("Localnet")
+        : networkLabel(t, network, customNetworks);
+  return `${t("Thruput")} · ${name}`;
 };
 
 export const explorerLink = (

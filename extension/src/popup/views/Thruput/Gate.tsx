@@ -13,7 +13,7 @@ import { navigateTo } from "popup/helpers/navigate";
 import type { ThruputAccount } from "thruput/accounts";
 import type { ThruputState } from "thruput/types";
 
-import { ThruputModePill } from "./ModePill";
+import { SwitchToStellar } from "./ChainSelector";
 import { useThruputWallet } from "./useThruputWallet";
 
 interface GateProps {
@@ -68,10 +68,7 @@ export const ThruputGate = ({ children }: GateProps) => {
   if (walletStatus === ActionStatus.ERROR || hasBootstrapError) {
     return (
       <>
-        <View.AppHeader
-          pageTitle={t("Thruput")}
-          rightContent={<ThruputModePill />}
-        />
+        <View.AppHeader pageTitle={t("Thruput")} />
         <View.Content>
           <Notification
             variant="error"
@@ -81,6 +78,7 @@ export const ThruputGate = ({ children }: GateProps) => {
               {t("Try again")}
             </Button>
           </Notification>
+          <SwitchToStellar />
         </View.Content>
       </>
     );
@@ -89,10 +87,7 @@ export const ThruputGate = ({ children }: GateProps) => {
   if (!account) {
     return (
       <>
-        <View.AppHeader
-          pageTitle={t("Thruput")}
-          rightContent={<ThruputModePill />}
-        />
+        <View.AppHeader pageTitle={t("Thruput")} />
         <View.Content>
           <HomeEmptyState
             title={t("Add a software account")}
@@ -108,6 +103,7 @@ export const ThruputGate = ({ children }: GateProps) => {
             >
               {t("Add wallet")}
             </Button>
+            <SwitchToStellar />
           </HomeEmptyState>
         </View.Content>
       </>

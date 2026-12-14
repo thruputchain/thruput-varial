@@ -19,7 +19,7 @@ import {
 
 import { ThruputAccountKey } from "./AccountKey";
 import { TransactionCalls, TransactionDetails } from "./TransactionReview";
-import { errorText, networkLabel, siteHost } from "./helpers";
+import { chainNetworkLabel, errorText, siteHost } from "./helpers";
 
 import "popup/components/PunycodedDomain/styles.scss";
 import "popup/views/GrantAccess/styles.scss";
@@ -203,9 +203,7 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
                   <span>{t("Network")}</span>
                 </div>
                 <div className="GrantAccess__Detail__Value">
-                  <span>
-                    {networkLabel(t, wallet.network, wallet.customNetworks)}
-                  </span>
+                  <span>{chainNetworkLabel(t, wallet)}</span>
                 </div>
               </div>
             </div>
@@ -318,7 +316,7 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
                         <span>{t("Network")}</span>
                       </div>
                       <div className="SignTransaction__Metadata__Value">
-                        {networkLabel(t, wallet.network, wallet.customNetworks)}
+                        {chainNetworkLabel(t, wallet)}
                       </div>
                     </div>
                     {/* Thruput has no transaction fee. */}
