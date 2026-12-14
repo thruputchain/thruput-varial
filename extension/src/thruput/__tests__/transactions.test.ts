@@ -7,16 +7,25 @@ import {
   serializeTransaction,
   toHex0x,
   toBase58,
+  type WalletTokenRef,
 } from "@thruputchain/client";
 import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
 import {
+  authTokenPayload,
   blockHeight,
+  codec,
   contractAddress,
   contractEntrypointID,
   gasAmount,
+  serialize,
+  type AuthTokenNode,
 } from "@thruputchain/protocol";
 import { thruputAccount } from "../accounts";
-import { inspectThruputTransaction } from "../transactions";
+import {
+  inspectThruputTransaction,
+  MAX_REVIEW_GRANTS,
+  type ThruputGrantReview,
+} from "../transactions";
 
 const seed = new Uint8Array(32).fill(7);
 const account = createPubkeyAccount({ signer: new Ed25519Signer(seed) });
@@ -129,7 +138,7 @@ describe("Thruput transaction review", () => {
     ).toThrow();
   });
 
-  it("rejects wallet calls that mint or forward auth tokens", () => {
+  describe("auth tokens", () => {
     const inner = ERC20.v0_1.transfer.invocation(
       recipient,
       gasAmount(500_000n),
@@ -140,29 +149,110 @@ describe("Thruput transaction review", () => {
       entrypoint: inner.entrypoint,
       gas_limit: inner.gas_limit,
       calldata: inner.calldata,
-      tokens: [],
+      tokens: [] as WalletTokenRef[],
     };
-    const tokenRef = { case: "Minted" as const, value: [0n] as const };
-    for (const args of [
-      { mints: [new Uint8Array(32)], calls: [call] },
-      { mints: [], calls: [{ ...call, tokens: [tokenRef] }] },
-    ]) {
-      const transaction = build(
-        DefaultWallet.v0_1.execute.invocation(
-          account.address,
-          gasAmount(1_000_000n),
-          args,
+    const consumer = contractAddress(new Uint8Array(32).fill(3));
+    const node = (children: AuthTokenNode[] = []): AuthTokenNode => ({
+      consumer_address: consumer,
+      payload: authTokenPayload(new Uint8Array([1, 2])),
+      child_nodes: children as AuthTokenNode["child_nodes"],
+    });
+    const encode = (grant: AuthTokenNode) =>
+      serialize(grant, codec.AuthTokenNode);
+    const review = (args: DefaultWallet.v0_1.ExecuteArgs) =>
+      inspectThruputTransaction(
+        toHex0x(
+          serializeTransaction(
+            build(
+              DefaultWallet.v0_1.execute.invocation(
+                account.address,
+                gasAmount(1_000_000n),
+                args,
+              ),
+            ),
+          ),
         ),
-      );
-      expect(() =>
-        inspectThruputTransaction(
-          toHex0x(serializeTransaction(transaction)),
-          wireAccount,
+        wireAccount,
+      ).review;
+
+    it("shows a minted grant and the call that gets it", () => {
+      const result = review({
+        mints: [encode(node())],
+        calls: [
+          { ...call, tokens: [{ case: "Minted", value: [0n] }] },
+          { ...call, tokens: [] },
+        ],
+      });
+      expect(result.grants).toEqual([
+        { consumer: toBase58(consumer), payload: "0x0102", children: [] },
+      ]);
+      expect(result.calls.map((item) => item.tokens)).toEqual([
+        [{ kind: "minted", grant: "1" }],
+        [],
+      ]);
+    });
+
+    it("shows the grants that a grant passes on", () => {
+      const result = review({
+        mints: [encode(node([node(), node([node()])]))],
+        calls: [{ ...call, tokens: [{ case: "Minted", value: [0n] }] }],
+      });
+      const [grant] = result.grants;
+      expect(grant.children).toHaveLength(2);
+      expect(grant.children[1].children).toEqual([
+        { consumer: toBase58(consumer), payload: "0x0102", children: [] },
+      ]);
+    });
+
+    it("shows a token that an earlier call returns", () => {
+      const result = review({
+        mints: [],
+        calls: [
+          call,
+          {
+            ...call,
+            tokens: [{ case: "Returned", value: { call: 0n, index: 1n } }],
+          },
+        ],
+      });
+      expect(result.grants).toEqual([]);
+      expect(result.calls[1].tokens).toEqual([
+        { kind: "returned", call: "1", index: "2" },
+      ]);
+    });
+
+    it("shows the raw bytes of a grant that it cannot read", () => {
+      const result = review({
+        mints: [new Uint8Array([0xab, 0xcd])],
+        calls: [{ ...call, tokens: [{ case: "Minted", value: [0n] }] }],
+      });
+      expect(result.grants).toEqual([
+        { consumer: null, payload: "0xabcd", children: [] },
+      ]);
+    });
+
+    it(`shows ${MAX_REVIEW_GRANTS} grants and refuses more`, () => {
+      // A full tree within the protocol's limit of 4 children: 1, 5 or 21 nodes.
+      const full = (depth: number): AuthTokenNode =>
+        node(depth ? Array.from({ length: 4 }, () => full(depth - 1)) : []);
+      const count = (grants: ThruputGrantReview[]): number =>
+        grants.reduce((sum, grant) => sum + 1 + count(grant.children), 0);
+      const largest = [encode(full(2)), encode(full(1)), encode(full(1))];
+      const unreadable = new Uint8Array(2);
+      expect(
+        count(
+          review({ mints: [...largest, unreadable], calls: [call] }).grants,
         ),
-      ).toThrow(
-        "Wallet calls that mint or forward auth tokens are not supported",
-      );
-    }
+      ).toBe(MAX_REVIEW_GRANTS);
+      for (const mints of [
+        [...largest, unreadable, unreadable],
+        [...largest, encode(full(0)), encode(full(0))],
+        [...largest, encode(node([node()]))],
+      ])
+        expect(() => review({ mints, calls: [call] })).toThrow(
+          `The wallet shows at most ${MAX_REVIEW_GRANTS} grants`,
+        );
+    });
   });
 
   it("rejects empty batches", () => {

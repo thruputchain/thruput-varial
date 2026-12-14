@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
@@ -22,19 +23,34 @@ import {
   prepareContractDeployment,
   pubkeyAccountPreimage,
   addressToStrkey,
+  createProviderWalletClient,
+  defineSignedOperation,
+  Ed25519Signer,
+  mintToken,
+  randomNonce,
+  readContractArtifactSpec,
+  returnedToken,
 } from "@thruputchain/client";
 import {
   defineContractMethod,
   createContractCodecContext,
   ContractTypeKind,
 } from "@thruputchain/client/contract";
-import { ERC20, DefaultWallet } from "@thruputchain/client/contracts";
+import {
+  ERC20,
+  ERC20Permit,
+  DefaultWallet,
+} from "@thruputchain/client/contracts";
 import { verifySignTransactionResult } from "@thruputchain/client/provider";
 import {
   AuthClaimType,
   CryptographicScheme,
+  codec,
   ed25519PublicKey,
   gasAmount,
+  NATIVE_TOKEN_ADDRESS,
+  networkHash,
+  serialize,
 } from "@thruputchain/protocol";
 
 // Disposable browser profile and test funds only. Never use a user's wallet.
@@ -917,6 +933,148 @@ try {
   );
   assert.equal(receipt.execution.result, "return");
   console.log("Provider transfer confirmed:", signed.hash);
+
+  // An app that uses the client sends a batch with an auth-token grant that
+  // the wallet mints, and a token that an earlier call returns. The review
+  // shows both, and the transaction commits.
+  const permitWallet = prepareContractDeployment({
+    deployer: publicAccount.address,
+    contract: new Uint8Array(
+      await readFile(
+        new URL("./fixtures/permit_wallet.rv32a", import.meta.url),
+      ),
+    ),
+  });
+  const permitSpec = readContractArtifactSpec(
+    serialize(permitWallet.contract, codec.Contract),
+    permitWallet.contractHash,
+  );
+  assert.equal(permitSpec.kind, "spec");
+  const permitMethod = (interfaceName, name) => {
+    const { spec } = permitSpec;
+    const entry = spec.interfaces.find((item) => item.name === interfaceName);
+    const method = entry?.methods.find((item) => item.name === name);
+    assert.ok(method, `${interfaceName}.${name} is in the permit wallet spec`);
+    return defineContractMethod({
+      entrypoint: deriveEntrypointID(entry.name, entry.vers, name),
+      args: method.args.map(({ name, ty }) => ({
+        abiName: name,
+        publicName: name,
+        type: ty,
+      })),
+      returnType: method.return_type,
+      throws: [],
+      codecs: createContractCodecContext(spec.type_defs),
+    });
+  };
+  const permitOwner = new Ed25519Signer(randomBytes(32));
+  await approveAndSubmit(
+    await prepareTransaction(client, publicAccount, {
+      invocation: defaultWalletAdapter.createDeploymentInvocation(
+        publicAccount.address,
+        permitWallet,
+        {
+          gasLimit: gasAmount(10_000_000n),
+          amount: 50_000_000n,
+          initializer: permitMethod("PermitWallet", "initialize").invocation(
+            permitWallet.address,
+            gasAmount(2_000_000n),
+            {
+              administrator: publicAccount.address,
+              owner: permitOwner.publicKey.ed25519,
+            },
+          ),
+        },
+      ),
+      contractsToDeploy: [permitWallet.contract],
+    }),
+  );
+  // The imported account already has a balance, so the grants' transfers
+  // do not pay for a new balance row.
+  const grantRecipient = addressFromBase58(imported.address);
+  const grantBalance = async () =>
+    (await client.getBalance({ address: grantRecipient })).rawBalance;
+  const grantBalanceBefore = await grantBalance();
+  const spend = (grant, amount) =>
+    ERC20Permit.v0_1.transferFromSigned.call({
+      address: NATIVE_TOKEN_ADDRESS,
+      gasLimit: gasAmount(2_000_000n),
+      args: { receiver: grantRecipient, grant, amount },
+    });
+  const issue = permitMethod("SignedOp", "execute_signed_op").call({
+    address: permitWallet.address,
+    gasLimit: gasAmount(2_000_000n),
+    args: await defineSignedOperation({ spec: permitSpec.spec }).sign(
+      permitOwner,
+      {
+        network: networkHash(fixedFromBase58(state.networkHash, 32)),
+        verifyingContract: permitWallet.address,
+        blockExpiryHeight: (await client.getChainTip()).blockHeight + 100n,
+        nonce: randomNonce(),
+        body: {
+          case: "Permit",
+          value: [
+            {
+              token: NATIVE_TOKEN_ADDRESS,
+              spender: publicAccount.address,
+              amount: 2_000n,
+            },
+          ],
+        },
+      },
+    ),
+  });
+  // The app's provider is the page's: the same announcement, and requests
+  // that go through the page.
+  const announced = await page.evaluate(() => ({
+    info: window.walletProvider.info,
+    supportedMethods: [...window.walletProvider.supportedMethods],
+  }));
+  assert.ok(announced.supportedMethods.includes("tokenAuthorization"));
+  const appWallet = createProviderWalletClient({
+    client,
+    provider: { ...announced, on: () => () => {}, request: invoke },
+    account: connected.accounts[0],
+    networkHash: state.networkHash,
+  });
+  const grantReviewPage = context.waitForEvent("page");
+  const executing = appWallet.executeCallsAndWait(
+    {
+      gasLimit: gasAmount(10_000_000n),
+      calls: [
+        spend(
+          mintToken(NATIVE_TOKEN_ADDRESS, {
+            spender: publicAccount.address,
+            amount: 3_000n,
+          }),
+          3_000n,
+        ),
+        issue,
+        spend(returnedToken(issue).as("PermitGrant"), 2_000n),
+      ],
+    },
+    { onSigned: () => {} },
+  );
+  void executing.catch(() => {});
+  const grantReview = await grantReviewPage;
+  await expect(grantReview.getByTestId("thruput-review-grant")).toHaveText([
+    shortZ(toBase58(NATIVE_TOKEN_ADDRESS)),
+  ]);
+  await expect(grantReview.getByTestId("thruput-review-tokens")).toHaveText([
+    "Grant 1",
+    "Token 1 from call 2",
+  ]);
+  await saveScreenshot(grantReview, "approval-sign-grants");
+  await grantReview.getByTestId("thruput-approval-confirm").click();
+  const executed = await executing;
+  appWallet.dispose();
+  assert.equal(executed.values.length, 3);
+  await expect
+    .poll(grantBalance, { timeout: 30000 })
+    .toBe(grantBalanceBefore + 5_000n);
+  console.log(
+    "PASS: an app batch with a minted grant and a returned token, shown in the review",
+  );
   if (process.env.THRUPUT_COUNTER_ARTIFACT) {
     const deployment = prepareContractDeployment({
       deployer: publicAccount.address,

@@ -270,6 +270,10 @@
   &__note {
     margin: 0;
     color: var(--sds-clr-gray-11);
+
+    &--warning {
+      color: var(--sds-clr-amber-11);
+    }
   }
 
   &__simulation {

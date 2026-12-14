@@ -31,6 +31,7 @@ import { Home } from "popup/views/Home";
 import { Thruput } from "popup/views/Thruput";
 import { displayAddress, shortAddress } from "popup/views/Thruput/helpers";
 import { NetworkRoute } from "popup/views/Thruput/NetworkRoute";
+import { numberedGrants } from "popup/views/Thruput/TransactionReview";
 import { HOG_TOKEN, THRUPUT_NETWORKS, ThruputNetwork } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
 
@@ -958,6 +959,7 @@ describe("Thruput approval windows", () => {
           entrypoint: "transfer",
           gasLimit: "500000",
           calldata: "0xabcdef",
+          tokens: [],
           transfer: {
             recipient,
             rawAmount: "10000000000",
@@ -966,6 +968,7 @@ describe("Thruput approval windows", () => {
           },
         },
       ],
+      grants: [],
       attachedContracts: [],
     },
   });
@@ -1003,6 +1006,76 @@ describe("Thruput approval windows", () => {
         accepted: true,
       }),
     );
+  });
+
+  it("shows every grant and the auth tokens that each call gets", async () => {
+    const consumer = HOG_TOKEN.address;
+    const review = signReview();
+    respondWith({
+      ...review,
+      transaction: {
+        ...review.transaction,
+        grants: [
+          {
+            consumer,
+            payload: "0x0102",
+            children: [{ consumer, payload: "0x03", children: [] }],
+          },
+          { consumer: null, payload: "0xabcd", children: [] },
+        ],
+        calls: [
+          {
+            ...review.transaction.calls[0],
+            tokens: [
+              { kind: "minted", grant: "1" },
+              { kind: "returned", call: "2", index: "1" },
+            ],
+          },
+        ],
+      },
+    });
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    const sheet = await screen.findByTestId("thruput-sign");
+    expect(sheet).toHaveTextContent("authority in your account's name");
+    const grants = screen.getAllByTestId("thruput-review-grant");
+    expect(grants.map((row) => row.textContent)).toEqual([
+      shortAddress(consumer),
+      shortAddress(consumer),
+      "Unreadable",
+    ]);
+    // The test translation shows keys, without their values.
+    expect(screen.getByTestId("thruput-review-tokens")).toHaveTextContent(
+      "Grant {{number}}, Token {{index}} from call {{call}}",
+    );
+
+    expect(
+      numberedGrants(
+        // A grant that passes on two, the second of which passes on one.
+        [
+          {
+            consumer,
+            payload: "0x",
+            children: [
+              { consumer, payload: "0x", children: [] },
+              {
+                consumer,
+                payload: "0x",
+                children: [{ consumer, payload: "0x", children: [] }],
+              },
+            ],
+          },
+          { consumer: null, payload: "0x", children: [] },
+        ],
+      ).map(({ number }) => number),
+    ).toEqual(["1", "1.1", "1.2", "1.2.1", "2"]);
+
+    fireEvent.click(screen.getByTestId("thruput-transaction-details-button"));
+    const details = screen.getAllByTestId("thruput-details-grant");
+    expect(details).toHaveLength(3);
+    expect(details[0]).toHaveTextContent(displayAddress(consumer));
+    expect(details[1]).toHaveTextContent("0x03");
+    expect(details[2]).toHaveTextContent("The wallet cannot read this grant");
+    expect(details[2]).toHaveTextContent("0xabcd");
   });
 
   it("simulates the invocation in the transaction details", async () => {
@@ -1076,6 +1149,7 @@ describe("Thruput Send", () => {
           entrypoint: "transfer",
           gasLimit: "500000",
           calldata: "0xabcdef",
+          tokens: [],
           transfer: {
             recipient,
             rawAmount: "15000000",
@@ -1084,6 +1158,7 @@ describe("Thruput Send", () => {
           },
         },
       ],
+      grants: [],
       attachedContracts: [],
     },
   };
