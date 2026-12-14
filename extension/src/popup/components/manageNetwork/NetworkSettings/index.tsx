@@ -23,6 +23,7 @@ import { Loading } from "popup/components/Loading";
 import { newTabHref } from "helpers/urls";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { AppDispatch } from "popup/App";
+import { ChainSelector } from "popup/views/Thruput/ChainSelector";
 import { NETWORK_INDEX_SEARCH_PARAM } from "../NetworkForm";
 
 import "./styles.scss";
@@ -90,6 +91,7 @@ export const NetworkSettings = () => {
       <SubviewHeader title={t("Network")} />
       <View.Content hasNoTopPadding>
         <div className="NetworkSettings">
+          <ChainSelector />
           <Select
             data-testid="network-settings-select"
             fieldSize="md"

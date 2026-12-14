@@ -203,6 +203,7 @@
   "Copy wallet address": "Copiar endereço da carteira",
   "Cost to migrate": "Custo para migrar",
   "Could not reach this RPC. Check that the node is running.": "Não foi possível acessar este RPC. Verifique se o nó está em execução.",
+  "Could not switch chains.": "Não foi possível mudar de blockchain.",
   "Couldn’t clear recent dApps": "Não foi possível limpar os dApps recentes",
   "Couldn’t copy your wallet address": "Não foi possível copiar o endereço da sua carteira",
   "Couldn’t disconnect {{appName}}": "Não foi possível desconectar {{appName}}",

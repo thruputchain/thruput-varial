@@ -290,12 +290,37 @@ try {
   const openRoute = async (route) => {
     await wallet.goto(`chrome-extension://${extensionId}/index.html#${route}`);
   };
-  assert.equal(await wallet.getByTestId("thruput-mode-pill").isVisible(), true);
+  await expect(wallet.getByTestId("thruput-mode-pill")).toHaveCount(0);
   // In Thruput mode, Varial's Settings → Network shows the Thruput networks.
   await wallet.getByTestId("account-chip").click();
   await wallet.getByTestId("account-sheet-settings").click();
-  await wallet.getByTestId("settings-network-link").click();
+  const networkLink = wallet.getByTestId("settings-network-link");
+  await expect(networkLink).toContainText(
+    hosted ? "Thruput · Futurenet" : "Thruput · Localnet",
+  );
+  await saveScreenshot(wallet, "settings");
+  await networkLink.click();
   const networkSelect = wallet.getByTestId("thruput-network-select");
+  const stellarSelect = wallet.getByTestId("network-settings-select");
+  const chain = wallet.getByRole("group", { name: "Chain" });
+  const stellar = chain.getByRole("button", { name: "Stellar" });
+  const thruput = chain.getByRole("button", { name: "Thruput" });
+  await expect(thruput).toHaveAttribute("aria-pressed", "true");
+  await stellar.click();
+  await expect(stellarSelect).toHaveValue("Test Net");
+  await stellarSelect.selectOption("Future Net");
+  await expect(stellarSelect).toHaveValue("Future Net");
+  await thruput.click();
+  await expect(networkSelect).toHaveValue(state.network);
+  await stellar.click();
+  await expect(stellarSelect).toHaveValue("Future Net");
+  await saveScreenshot(wallet, "stellar-network-settings");
+  await wallet.getByTestId("BackButton").click();
+  await expect(networkLink).toContainText("Stellar · Future Net");
+  await networkLink.click();
+  await stellarSelect.selectOption("Test Net");
+  await thruput.click();
+  await expect(networkSelect).toHaveValue(state.network);
   assert.equal(
     await wallet.locator('option[value="futurenet"]').isEnabled(),
     true,

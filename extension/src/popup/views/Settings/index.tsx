@@ -22,6 +22,7 @@ import IconAbout from "popup/assets/icon-settings-about.svg?react";
 import IconLogout from "popup/assets/icon-settings-logout.svg?react";
 
 import { THRUPUT_VARIAL_VERSION_NAME } from "thruput/versionName";
+import { NetworkSummary } from "popup/views/Thruput/NetworkSummary";
 
 import "./styles.scss";
 
@@ -117,6 +118,7 @@ export const Settings = () => {
               href={ROUTES.networkSettings}
             >
               {t("Network")}
+              <NetworkSummary />
             </ListNavLink>
           </div>
           {isSidebarSupported ? (

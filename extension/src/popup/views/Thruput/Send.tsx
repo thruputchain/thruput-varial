@@ -44,6 +44,7 @@ import {
 } from "thruput/types";
 
 import {
+  chainNetworkLabel,
   displayAddress,
   errorText,
   explorerLink,
@@ -747,6 +748,11 @@ export const ThruputSend = ({
         {isReviewing && prepared ? (
           <ThruputReviewSend
             prepared={prepared}
+            networkName={
+              prepared.networkHash === wallet.networkHash
+                ? chainNetworkLabel(t, wallet)
+                : t("Thruput")
+            }
             tokenIcon={<TokenBadge token={token} />}
             {...partyFor(reviewedRecipient(prepared))}
             onCancel={() => setIsReviewing(false)}

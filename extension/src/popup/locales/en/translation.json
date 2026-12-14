@@ -203,6 +203,7 @@
   "Copy wallet address": "Copy wallet address",
   "Cost to migrate": "Cost to migrate",
   "Could not reach this RPC. Check that the node is running.": "Could not reach this RPC. Check that the node is running.",
+  "Could not switch chains.": "Could not switch chains.",
   "Couldn’t clear recent dApps": "Couldn’t clear recent dApps",
   "Couldn’t copy your wallet address": "Couldn’t copy your wallet address",
   "Couldn’t disconnect {{appName}}": "Couldn’t disconnect {{appName}}",

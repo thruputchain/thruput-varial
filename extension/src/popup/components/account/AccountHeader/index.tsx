@@ -14,7 +14,6 @@ import { AccountSheet } from "popup/components/account/AccountSheet";
 import { ConnectedAppsSheet } from "popup/components/account/ConnectedAppsSheet";
 import { AccountTabs } from "popup/components/account/AccountTabs";
 import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
-import { ThruputModePill } from "popup/views/Thruput/ModePill";
 
 import "./styles.scss";
 
@@ -81,7 +80,6 @@ export const AccountHeader = ({
         }
         rightContent={
           <div className="AccountHeader__icon-btns">
-            <ThruputModePill />
             <div data-testid="account-header-qr-button">
               <NavButton
                 title={t("Account details")}

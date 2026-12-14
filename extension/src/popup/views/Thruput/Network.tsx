@@ -20,6 +20,7 @@ import {
 } from "thruput/networks";
 import { ThruputUiAction, type ThruputState } from "thruput/types";
 
+import { ChainSelector } from "./ChainSelector";
 import { errorText, networkLabel } from "./helpers";
 import { NETWORK_SEARCH_PARAM } from "./NetworkForm";
 
@@ -68,6 +69,7 @@ export const ThruputNetworkSettings = ({
       <SubviewHeader title={t("Network")} />
       <View.Content hasNoTopPadding>
         <div className="NetworkSettings">
+          <ChainSelector disabled={isBusy} />
           {error ? <Notification variant="error" title={error} /> : null}
           <Select
             id="thruput-network"

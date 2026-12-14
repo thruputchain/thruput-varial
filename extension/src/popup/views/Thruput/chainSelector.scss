@@ -1,0 +1,38 @@
+@use "../../styles/utils.scss" as *;
+
+.ChainSelector {
+  display: flex;
+  padding: pxToRem(4px);
+  margin-bottom: pxToRem(24px);
+  border-radius: pxToRem(24px);
+  background: var(--sds-clr-gray-03);
+
+  button {
+    flex: 1;
+    border: 0;
+    border-radius: inherit;
+    padding: pxToRem(8px);
+    background: transparent;
+    color: var(--sds-clr-gray-11);
+    font: inherit;
+    font-size: pxToRem(14px);
+    font-weight: var(--sds-fw-medium);
+    line-height: pxToRem(20px);
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+      color: var(--sds-clr-gray-12);
+      background: var(--sds-clr-gray-01);
+      box-shadow: 0 1px 3px rgba(var(--color-shadow-rgb), 0.12);
+      cursor: default;
+    }
+
+    &:hover:enabled {
+      color: var(--sds-clr-gray-12);
+    }
+
+    &:disabled {
+      cursor: wait;
+    }
+  }
+}
