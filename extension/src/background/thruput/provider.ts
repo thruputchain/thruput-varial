@@ -94,6 +94,7 @@ const handleRequest = async (
       };
     case "connect":
     case "signTransaction":
+    case "signOperation":
       return queueApproval(request, requestId, origin, sender, () =>
         assertRequestOpen(sender, requestId),
       );

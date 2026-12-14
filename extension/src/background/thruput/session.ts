@@ -10,6 +10,7 @@ import { EXTERNAL_SERVICE_TYPES } from "@shared/constants/services";
 import { toProviderAccount } from "thruput/accounts";
 
 import { type ApprovalRequest, ownOrigin, store } from "./context";
+import type { DescribedOperation } from "./operations";
 import type { ThruputSender } from "./policy";
 import { getThruputVault } from "./vault";
 
@@ -32,6 +33,8 @@ export interface Pending {
   window?: number;
   processing?: boolean;
   granting?: boolean;
+  /** A `signOperation` request, typed before its window opens. */
+  operation?: DescribedOperation;
   timer: ReturnType<typeof setTimeout>;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;

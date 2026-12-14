@@ -1008,6 +1008,48 @@ describe("Thruput approval windows", () => {
     );
   });
 
+  it("asks to sign an operation with the request that the wallet typed", async () => {
+    respondWith({
+      ...connectReview(),
+      account: account.address,
+      operation: {
+        verifyingContract: HOG_TOKEN.address,
+        verifyingContractName: "Native token",
+        requestType: "Permit",
+        request: "Permit({ amount: 2000 })",
+        expiryHeight: "120",
+        nonce: "7",
+      },
+    });
+    mount(`${ROUTES.thruput}?approval=request-1`);
+    const sheet = await screen.findByTestId("thruput-sign");
+    expect(sheet).toHaveTextContent("Sign Operation");
+    expect(sheet).toHaveTextContent("in your account's name until the expiry");
+    expect(screen.getByTestId("thruput-operation-contract")).toHaveTextContent(
+      `Native token · ${shortAddress(HOG_TOKEN.address)}`,
+    );
+    expect(screen.getByTestId("thruput-operation-type")).toHaveTextContent(
+      "Permit",
+    );
+    expect(screen.getByTestId("thruput-operation-request")).toHaveTextContent(
+      "Permit({ amount: 2000 })",
+    );
+    expect(sheet).toHaveTextContent(displayAddress(HOG_TOKEN.address));
+    // An operation is not a transaction: no fee and no details pane.
+    expect(sheet).not.toHaveTextContent("Fee");
+    expect(
+      screen.queryByTestId("thruput-transaction-details-button"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("thruput-approval-confirm"));
+    await waitFor(() =>
+      expect(decisions()[0][1]).toMatchObject({
+        id: "request-1",
+        accepted: true,
+      }),
+    );
+  });
+
   it("numbers each grant after the grant that passes it on", () => {
     const consumer = HOG_TOKEN.address;
     expect(

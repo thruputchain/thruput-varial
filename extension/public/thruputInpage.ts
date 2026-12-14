@@ -54,7 +54,13 @@ if (window === window.top && ["http:", "https:"].includes(location.protocol)) {
     }),
     // tokenAuthorization: the review shows each auth-token grant and token
     // reference. It refuses a transaction if it cannot show all grants.
-    supportedMethods: Object.freeze(["getCapabilities", "tokenAuthorization"]),
+    // signOperation: the wallet types the request from the verifying
+    // contract's spec and shows it. It refuses a request it cannot type.
+    supportedMethods: Object.freeze([
+      "getCapabilities",
+      "tokenAuthorization",
+      "signOperation",
+    ]),
     request(request: ProviderRequest): Promise<unknown> {
       if (pending.size >= 16)
         return Promise.reject(

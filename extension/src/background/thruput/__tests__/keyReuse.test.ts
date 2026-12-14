@@ -18,7 +18,7 @@ import {
 
 import { encodeSep53Message } from "helpers/stellar";
 
-import { ed25519SignerEntry } from "../signer";
+import { ed25519SignerEntry, signOperationPreimage } from "../signer";
 
 /**
  * Thruput and Stellar use the same Ed25519 keys. That is safe only while no
@@ -63,8 +63,9 @@ const REVIEWED_SIGN_CALLS: Record<string, { count: number; signs: string }> = {
     signs: "Stellar transactions: the 32-byte transaction hash",
   },
   "thruput/signer.ts": {
-    count: 1,
-    signs: "Thruput transactions: a domain-separated preimage",
+    count: 2,
+    signs:
+      "Thruput transactions and SignedOp operations: domain-separated preimages, longer than 32 bytes",
   },
 };
 
@@ -158,5 +159,19 @@ describe("Ed25519 key reuse across Stellar and Thruput", () => {
     );
     expect(messages).toHaveLength(1);
     expect(messages[0].length).toBeGreaterThan(32);
+  });
+
+  it("signs only a SignedOp preimage that is longer than a hash", () => {
+    const key = Keypair.fromRawEd25519Seed(Buffer.from(new Uint8Array(32)));
+    expect(() => signOperationPreimage(key, new Uint8Array(32))).toThrow(
+      "longer than a hash",
+    );
+    const preimage = new Uint8Array(74).fill(3);
+    expect(
+      key.verify(
+        Buffer.from(preimage),
+        Buffer.from(signOperationPreimage(key, preimage)),
+      ),
+    ).toBe(true);
   });
 });

@@ -248,7 +248,7 @@ const InfoRow = ({
  * A row of Varial's Operations list. A long value, such as an address or
  * hex data, goes under its label and wraps instead of being cut off.
  */
-const Pair = ({
+export const Pair = ({
   label,
   value,
   isLong = false,

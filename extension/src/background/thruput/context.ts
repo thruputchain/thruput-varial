@@ -12,8 +12,13 @@ export type SigningRequest = Extract<
   ProviderRequest,
   { method: "signTransaction" }
 >;
+export type OperationRequest = Extract<
+  ProviderRequest,
+  { method: "signOperation" }
+>;
 export type ApprovalRequest =
   | SigningRequest
+  | OperationRequest
   | Extract<ProviderRequest, { method: "connect" }>;
 
 /** The single writer for Thruput data in `browser.storage.local`. */

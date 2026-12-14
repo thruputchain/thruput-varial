@@ -26,7 +26,7 @@ import {
 import { getEncryptedTemporaryData } from "background/helpers/session";
 import { getKeyIdList, HW_PREFIX } from "background/helpers/account";
 import { thruputAccount } from "thruput/accounts";
-import { ed25519SignerEntry } from "./signer";
+import { ed25519SignerEntry, signOperationPreimage } from "./signer";
 
 const localStore = dataStorageAccess(browserLocalStorage);
 
@@ -52,13 +52,15 @@ export const getThruputVault = async () => {
   };
 };
 
-/** Only called after transaction policy and explicit user approval. */
-export const signThruputTransaction = async (
-  transaction: Transaction,
+/**
+ * Runs `signWith` with the software key of `accountAddress`, and returns its result
+ * only if the session has not changed meanwhile.
+ */
+const withAccountKey = async <T>(
   accountAddress: string,
-  chainHash: Uint8Array,
   expectedSession: string,
-) => {
+  signWith: (key: Keypair) => Promise<T>,
+): Promise<T> => {
   const snapshot = await getThruputVault();
   const account = snapshot.accounts.find((a) => a.address === accountAddress);
   if (!expectedSession || snapshot.sessionKey !== expectedSession || !account) {
@@ -77,11 +79,7 @@ export const signThruputTransaction = async (
     if (!secret) continue;
     const key = Keypair.fromSecret(secret);
     if (key.publicKey() !== account.stellarPublicKey) continue;
-    const signed = await signTransaction(
-      transaction,
-      [ed25519SignerEntry(key)],
-      networkHash(sha256Hash(new Uint8Array(chainHash))),
-    );
+    const result = await signWith(key);
     const latest = await getThruputVault();
     if (
       latest.sessionKey !== expectedSession ||
@@ -89,10 +87,36 @@ export const signThruputTransaction = async (
     ) {
       throw new WalletProviderError(4100, "Wallet session changed");
     }
+    return result;
+  }
+  throw new WalletProviderError(4100, "Software account is unavailable");
+};
+
+/** Only called after transaction policy and explicit user approval. */
+export const signThruputTransaction = (
+  transaction: Transaction,
+  accountAddress: string,
+  chainHash: Uint8Array,
+  expectedSession: string,
+) =>
+  withAccountKey(accountAddress, expectedSession, async (key) => {
+    const signed = await signTransaction(
+      transaction,
+      [ed25519SignerEntry(key)],
+      networkHash(sha256Hash(new Uint8Array(chainHash))),
+    );
     return {
       signedTransaction: toHex0x(serializeSignedTransaction(signed)),
       hash: toBase58(hashSignedTransaction(signed)),
     };
-  }
-  throw new WalletProviderError(4100, "Software account is unavailable");
-};
+  });
+
+/** Only called after the user approved this typed operation. */
+export const signThruputOperation = (
+  preimage: Uint8Array,
+  accountAddress: string,
+  expectedSession: string,
+) =>
+  withAccountKey(accountAddress, expectedSession, async (key) => ({
+    signature: toHex0x(signOperationPreimage(key, preimage)),
+  }));
