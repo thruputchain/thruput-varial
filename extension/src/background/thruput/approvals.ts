@@ -1,22 +1,28 @@
 import browser from "webextension-polyfill";
 import { fixedFromBase58 } from "@thruputchain/client";
-import { WalletProviderError } from "@thruputchain/client/provider";
+import {
+  verifySignOperationResult,
+  WalletProviderError,
+} from "@thruputchain/client/provider";
 
 import { ROUTES } from "popup/constants/routes";
 import {
   describeThruputAmounts,
   inspectThruputTransaction,
 } from "thruput/transactions";
+import { toProviderAccount } from "thruput/accounts";
 import type { ThruputApproval, ThruputPendingReview } from "thruput/types";
 
 import {
   type ApprovalRequest,
+  type OperationRequest,
   approvalScope,
   ownOrigin,
   type SigningRequest,
   store,
 } from "./context";
 import { connectThruput } from "./network";
+import { describeThruputOperation, readChainTip } from "./operations";
 import { requireLiveThruputDocument, type ThruputSender } from "./policy";
 import {
   type Pending,
@@ -35,7 +41,7 @@ import {
   snapshot,
 } from "./session";
 import { trackedThruputTokens } from "./tokens";
-import { signThruputTransaction } from "./vault";
+import { signThruputOperation, signThruputTransaction } from "./vault";
 
 const APPROVAL_TIMEOUT_MS = 115_000;
 const MAX_PENDING_APPROVALS = 8;
@@ -57,8 +63,17 @@ const guard = async (item: Pending) => {
 };
 
 const openApprovalWindow = async (item: Pending, value: Snapshot) => {
-  await connectThruput(value.data);
+  const client = await connectThruput(value.data);
   await guard(item);
+  // Type the operation from the chain before the user sees it.
+  if (item.request.method === "signOperation") {
+    item.operation = await describeThruputOperation(
+      client,
+      item.request.params,
+      value,
+    );
+    await guard(item);
+  }
   const popup = await browser.windows.create({
     url: browser.runtime.getURL(
       `index.html#${ROUTES.thruput}?approval=${item.id}`,
@@ -81,7 +96,7 @@ const openApprovalWindow = async (item: Pending, value: Snapshot) => {
 };
 
 /**
- * Queues a connect or sign request and opens a window for the user.
+ * Queues a connect, sign or operation request and opens a window for the user.
  * `assertOpen` throws if the requesting page canceled the request.
  */
 export const queueApproval = async (
@@ -114,6 +129,11 @@ export const queueApproval = async (
     );
     eligible.delete(approvalScope({ origin, ...request.params }));
   }
+  if (request.method === "signOperation") {
+    assertGrant(origin, request.params.account, value);
+    if (request.params.networkHash !== value.data.networkHash)
+      throw new WalletProviderError(4901, "Wrong Thruput network");
+  }
   return new Promise<unknown>((resolve, reject) => {
     const item: Pending = {
       id: crypto.randomUUID(),
@@ -130,14 +150,12 @@ export const queueApproval = async (
       ),
     };
     pending.set(item.id, item);
+    // Only a provider error's message goes to the site: another error's
+    // message can name the node's URL.
     openApprovalWindow(item, value).catch((error: unknown) =>
-      cancel(
-        item,
-        error instanceof Error
-          ? error.message.slice(0, 1024)
-          : "Could not prepare wallet approval",
-        error instanceof WalletProviderError ? error.code : 4900,
-      ),
+      error instanceof WalletProviderError
+        ? cancel(item, error.message.slice(0, 1024), error.code)
+        : cancel(item, "Could not prepare wallet approval", 4900),
     );
   });
 };
@@ -172,6 +190,13 @@ export const reviewApproval = async (
             ).review,
             trackedThruputTokens(value.data),
           ),
+        }
+      : {}),
+    ...(item.request.method === "signOperation"
+      ? {
+          account: item.request.params.account,
+          // The window opens only after the wallet types the operation.
+          operation: item.operation!.review,
         }
       : {}),
   };
@@ -272,6 +297,43 @@ const signApproved = async (
   );
 };
 
+/**
+ * Signs an operation that the user approved, and returns the signature to the
+ * site. The wallet keeps no approval: the site submits the operation in its
+ * own transaction, and the verifying contract accepts it once.
+ */
+const signApprovedOperation = async (
+  item: Pending & { request: OperationRequest },
+  value: Snapshot,
+) => {
+  const { params } = item.request;
+  const { operation } = item;
+  if (!operation)
+    throw new WalletProviderError(4100, "Approval is unavailable");
+  assertGrant(item.origin, params.account, value);
+  const account = toProviderAccount(accountFor(value, params.account));
+  // The user can take a while: the operation can expire meanwhile. Then the
+  // request ends, so the site does not wait for the timeout.
+  const client = await connectThruput(value.data);
+  await guard(item);
+  const tip = await readChainTip(client);
+  await guard(item);
+  if (BigInt(params.blockExpiryHeight) <= tip) {
+    cancel(item, "The operation has expired", -32602);
+    throw new WalletProviderError(-32602, "The operation has expired");
+  }
+  const result = await signThruputOperation(
+    operation.preimage,
+    params.account,
+    value.vault.sessionKey,
+  );
+  await guard(item);
+  assertGrant(item.origin, params.account, await snapshot());
+  item.resolve(
+    await verifySignOperationResult(result, operation.preimage, account),
+  );
+};
+
 /** Applies the user's decision for an approval. */
 export const decide = async (
   id: string,
@@ -293,6 +355,11 @@ export const decide = async (
       await connectThruput(value.data);
       await guard(item);
       await grantConnection(item, value, selected);
+    } else if (item.request.method === "signOperation") {
+      await signApprovedOperation(
+        item as Pending & { request: OperationRequest },
+        value,
+      );
     } else {
       await signApproved(
         item as Pending & { request: { method: "signTransaction" } },

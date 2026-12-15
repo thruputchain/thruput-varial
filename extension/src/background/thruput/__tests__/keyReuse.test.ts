@@ -6,11 +6,17 @@ import {
   createTransaction,
   defaultWalletAdapter,
   Ed25519Signer,
+  signedOperationPreimage,
   signTransaction,
 } from "@thruputchain/client";
+import {
+  ContractTypeDefKind,
+  ContractTypeKind,
+} from "@thruputchain/client/contract";
 import { ERC20 } from "@thruputchain/client/contracts";
 import {
   blockHeight,
+  contractAddress,
   gasAmount,
   networkHash,
   sha256Hash,
@@ -18,15 +24,20 @@ import {
 
 import { encodeSep53Message } from "helpers/stellar";
 
-import { ed25519SignerEntry } from "../signer";
+import {
+  ed25519SignerEntry,
+  SIGNED_OP_SEPARATOR,
+  signOperationPreimage,
+} from "../signer";
 
 /**
  * Thruput and Stellar use the same Ed25519 keys. That is safe only while no
  * message for one chain can be a valid message for the other:
  *
- * - Every Stellar signature in the background signs a 32-byte hash.
+ * - Every Stellar signature in the background signs a 32-byte hash. Stellar
+ *   also accepts signed payloads of at most 64 bytes (CAP-40).
  * - Every Thruput signature signs a domain-separated preimage that is longer
- *   than 32 bytes.
+ *   than 32 bytes. A SignedOp preimage is longer than 64 bytes.
  *
  * These tests fail if either side starts to sign something else.
  */
@@ -63,8 +74,9 @@ const REVIEWED_SIGN_CALLS: Record<string, { count: number; signs: string }> = {
     signs: "Stellar transactions: the 32-byte transaction hash",
   },
   "thruput/signer.ts": {
-    count: 1,
-    signs: "Thruput transactions: a domain-separated preimage",
+    count: 2,
+    signs:
+      "Thruput transactions and SignedOp operations: domain-separated preimages, longer than 32 bytes",
   },
 };
 
@@ -158,5 +170,49 @@ describe("Ed25519 key reuse across Stellar and Thruput", () => {
     );
     expect(messages).toHaveLength(1);
     expect(messages[0].length).toBeGreaterThan(32);
+  });
+
+  it("signs only a SignedOp preimage, never a Stellar hash or payload", () => {
+    const key = Keypair.fromRawEd25519Seed(Buffer.from(new Uint8Array(32)));
+    const preimage = signedOperationPreimage({
+      network: networkHash(sha256Hash(new Uint8Array(32).fill(4))),
+      verifyingContract: contractAddress(new Uint8Array(32).fill(5)),
+      typeDef: {
+        v: ContractTypeDefKind.TypeDefStruct,
+        struct_def: {
+          name: {
+            crate_name: "test",
+            major: "0.1",
+            module_path: "test",
+            declared: "Request",
+          },
+          type_params: [],
+          fields: [],
+        },
+      } as never,
+      type: { v: ContractTypeKind.U8 },
+      blockExpiryHeight: blockHeight(1n),
+      nonce: 1n,
+      body: new Uint8Array([1]),
+    });
+    // The separator constant matches the client's preimage.
+    expect(preimage.slice(0, SIGNED_OP_SEPARATOR.length)).toEqual(
+      SIGNED_OP_SEPARATOR,
+    );
+    expect(preimage.length).toBeGreaterThan(64);
+    expect(
+      key.verify(
+        Buffer.from(preimage),
+        Buffer.from(signOperationPreimage(key, preimage)),
+      ),
+    ).toBe(true);
+    // A 32-byte hash, a 64-byte payload that starts with the separator, and a
+    // longer message without it.
+    const payload = new Uint8Array(64);
+    payload.set(SIGNED_OP_SEPARATOR);
+    for (const message of [new Uint8Array(32), payload, new Uint8Array(100)])
+      expect(() => signOperationPreimage(key, message)).toThrow(
+        "not a SignedOp preimage",
+      );
   });
 });

@@ -70,6 +70,8 @@ let sessionData: Record<string, unknown>;
 let handle: typeof import("../service").handleThruputMessage;
 let browser: typeof import("webextension-polyfill");
 let signer: jest.Mock;
+let operationSigner: jest.Mock;
+let describeOperation: jest.Mock;
 let send: jest.Mock;
 let failedWrite: (next: ThruputStorage) => boolean;
 
@@ -153,6 +155,9 @@ beforeEach(() => {
       hash: toBase58(hashSignedTransaction(signed)),
     };
   });
+  operationSigner = jest.fn(async (preimage: Uint8Array) => ({
+    signature: toHex0x((await new Ed25519Signer(seed).sign(preimage)).ed25519),
+  }));
   jest.doMock("../vault", () => ({
     getThruputVault: jest.fn(async () => ({
       sessionKey: "session-1",
@@ -160,6 +165,16 @@ beforeEach(() => {
       activePublicKey: account.stellarPublicKey,
     })),
     signThruputTransaction: signer,
+    signThruputOperation: operationSigner,
+  }));
+  // The typing step has its own tests: here it returns a fixed review.
+  describeOperation = jest.fn(async () => ({
+    review: operationReview,
+    preimage: operationPreimage,
+  }));
+  jest.doMock("../operations", () => ({
+    ...jest.requireActual("../operations"),
+    describeThruputOperation: describeOperation,
   }));
   send = jest.fn(async ({ signedTransaction }) => ({
     admission: "accepted",
@@ -189,6 +204,25 @@ beforeEach(() => {
   }));
   browser = require("webextension-polyfill");
   handle = require("../service").handleThruputMessage;
+});
+
+const operationPreimage = new Uint8Array(80).fill(5);
+const operationReview = {
+  verifyingContract: toBase58(new Uint8Array(32).fill(6)),
+  requestType: "Permit",
+  request: "Permit({ amount: 1 })",
+  expiryHeight: "100",
+  blocksLeft: "99",
+  nonce: "7",
+};
+const operationParams = (fields: Record<string, string> = {}) => ({
+  account: account.address,
+  networkHash: disk.networkHash,
+  verifyingContract: operationReview.verifyingContract,
+  blockExpiryHeight: "100",
+  nonce: "7",
+  body: "0x01",
+  ...fields,
 });
 
 const connect = async (sender = pageSender) => {
@@ -1382,5 +1416,174 @@ describe("Thruput token lookup", () => {
     expect(await lookup("not an address")).toMatchObject({ error: {} });
     expect(await lookup(token, pageSender)).toMatchObject({ error: {} });
     expect(disk.tokens[disk.networkHash] ?? []).toHaveLength(0);
+  });
+});
+
+describe("Thruput signOperation", () => {
+  it("shows the typed operation and returns a signature that verifies", async () => {
+    await connect();
+    const pending = request({
+      method: "signOperation",
+      params: operationParams(),
+    });
+    const id = await approvalId();
+    expect(await call(ThruputUiAction.APPROVAL, { id })).toMatchObject({
+      result: { account: account.address, operation: operationReview },
+    });
+    expect(
+      await call(ThruputUiAction.DECIDE, { id, accepted: true, accounts: [] }),
+    ).toEqual({ result: null });
+    const { result } = (await pending.response) as {
+      result: { signature: string };
+    };
+    expect(result.signature).toMatch(/^0x[0-9a-f]{128}$/);
+    expect(operationSigner).toHaveBeenCalledWith(
+      operationPreimage,
+      account.address,
+      "session-1",
+    );
+    // The wallet keeps nothing to submit.
+    expect(disk.approvals).toHaveLength(0);
+  });
+
+  it("refuses a request that it cannot type, before opening a window", async () => {
+    await connect();
+    const { WalletProviderError } = jest.requireActual<
+      typeof import("@thruputchain/client/provider")
+    >("@thruputchain/client/provider");
+    describeOperation.mockRejectedValueOnce(
+      new WalletProviderError(-32602, "The verifying contract has no spec"),
+    );
+    expect(
+      await request({ method: "signOperation", params: operationParams() })
+        .response,
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(browser.windows.create).not.toHaveBeenCalled();
+    expect(operationSigner).not.toHaveBeenCalled();
+  });
+
+  it("refuses another network or an account that the site cannot use", async () => {
+    await connect();
+    expect(
+      await request({
+        method: "signOperation",
+        params: operationParams({
+          networkHash: toBase58(new Uint8Array(32).fill(1)),
+        }),
+      }).response,
+    ).toMatchObject({ error: { code: 4901 } });
+    expect(
+      await request({
+        method: "signOperation",
+        params: operationParams({
+          account: toBase58(new Uint8Array(32).fill(2)),
+        }),
+      }).response,
+    ).toMatchObject({ error: { code: 4100 } });
+    expect(describeOperation).not.toHaveBeenCalled();
+    expect(browser.windows.create).not.toHaveBeenCalled();
+  });
+
+  it("ends an operation that expired while the user reviewed it", async () => {
+    await connect();
+    // The test chain is at block 1.
+    const pending = request({
+      method: "signOperation",
+      params: operationParams({ blockExpiryHeight: "1" }),
+    });
+    const id = await approvalId();
+    expect(
+      await call(ThruputUiAction.DECIDE, { id, accepted: true, accounts: [] }),
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(operationSigner).not.toHaveBeenCalled();
+    expect(await pending.response).toMatchObject({
+      error: { code: -32602, message: "The operation has expired" },
+    });
+    expect(browser.windows.remove).toHaveBeenCalled();
+  });
+
+  it("opens no window when the session changes or the page cancels while the wallet types the operation", async () => {
+    await connect();
+    // Cancel first: the session change ends the site's connection.
+    for (const end of ["cancel", "lock"]) {
+      let resume!: () => void;
+      const typed = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      describeOperation.mockImplementationOnce(async () => {
+        await typed;
+        return { review: operationReview, preimage: operationPreimage };
+      });
+      const pending = request({
+        method: "signOperation",
+        params: operationParams(),
+      });
+      await waitFor(() => expect(describeOperation).toHaveBeenCalled());
+      describeOperation.mockClear();
+      if (end === "cancel") {
+        await handle(
+          { type: EXTERNAL_SERVICE_TYPES.THRUPUT_CANCEL, id: pending.id },
+          pageSender,
+        );
+      } else {
+        const vault = jest.requireMock<typeof import("../vault")>("../vault");
+        (vault.getThruputVault as jest.Mock).mockResolvedValueOnce({
+          sessionKey: "session-2",
+          accounts: [account],
+          activePublicKey: account.stellarPublicKey,
+        });
+        await call(ThruputUiAction.STATE);
+      }
+      resume();
+      expect(await pending.response).toMatchObject({ error: { code: 4001 } });
+      expect(browser.windows.create).not.toHaveBeenCalled();
+    }
+    expect(operationSigner).not.toHaveBeenCalled();
+  });
+
+  it("returns no signature when the user rejects", async () => {
+    await connect();
+    const rejected = request({
+      method: "signOperation",
+      params: operationParams(),
+    });
+    const id = await approvalId();
+    await call(ThruputUiAction.DECIDE, { id, accepted: false, accounts: [] });
+    expect(await rejected.response).toMatchObject({ error: { code: 4001 } });
+    expect(operationSigner).not.toHaveBeenCalled();
+  });
+
+  it("returns no signature when locking races signing", async () => {
+    await connect();
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const implementation = operationSigner.getMockImplementation()!;
+    operationSigner.mockImplementationOnce(async (...args) => {
+      await gate;
+      return implementation(...args);
+    });
+    const pending = request({
+      method: "signOperation",
+      params: operationParams(),
+    });
+    const id = await approvalId();
+    const decision = call(ThruputUiAction.DECIDE, {
+      id,
+      accepted: true,
+      accounts: [],
+    });
+    await waitFor(() => expect(operationSigner).toHaveBeenCalled());
+    const vault = jest.requireMock<typeof import("../vault")>("../vault");
+    (vault.getThruputVault as jest.Mock).mockResolvedValue({
+      sessionKey: "",
+      accounts: [],
+      activePublicKey: account.stellarPublicKey,
+    });
+    await call(ThruputUiAction.STATE);
+    resume();
+    expect(await decision).toMatchObject({ error: { code: 4100 } });
+    expect(await pending.response).toMatchObject({ error: { code: 4001 } });
   });
 });

@@ -18,6 +18,7 @@ import {
 } from "thruput/types";
 
 import { ThruputAccountKey } from "./AccountKey";
+import { OperationReview } from "./OperationReview";
 import { TransactionCalls, TransactionDetails } from "./TransactionReview";
 import { chainNetworkLabel, errorText, siteHost } from "./helpers";
 
@@ -99,7 +100,7 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
     return error ? <View.Content>{errorNotice}</View.Content> : <Loading />;
   }
 
-  if (!review.transaction) {
+  if (!review.transaction && !review.operation) {
     const domain = siteHost(review.origin);
     const isSingle = review.accounts.length === 1;
     return (
@@ -217,13 +218,15 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
   const signer = review.accounts.find(
     (item) => item.address === review.account,
   );
+  const { transaction, operation } = review;
+  const title = operation ? t("Sign Operation") : t("Confirm Transaction");
   return (
     <SlideupModal
       isModalOpen
       setIsModalOpen={() => {
         if (!busy) void decide(false);
       }}
-      ariaLabel={t("Confirm Transaction")}
+      ariaLabel={title}
     >
       <SheetLayout
         data-testid="thruput-sign"
@@ -282,7 +285,7 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
                     />
                     <div className="SignTransaction__TitleRow__Detail">
                       <span className="SignTransaction__TitleRow__Title">
-                        {t("Confirm Transaction")}
+                        {title}
                       </span>
                       <span
                         className="SignTransaction__TitleRow__Domain"
@@ -293,13 +296,19 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
                     </div>
                   </div>
                   {errorNotice}
-                  <Notification
-                    variant="warning"
-                    title={t(
-                      "Decoded calls are not verified effects. Only approve contracts you trust.",
-                    )}
-                  />
-                  <TransactionCalls review={review.transaction} />
+                  {operation ? (
+                    <OperationReview operation={operation} />
+                  ) : transaction ? (
+                    <>
+                      <Notification
+                        variant="warning"
+                        title={t(
+                          "Decoded calls are not verified effects. Only approve contracts you trust.",
+                        )}
+                      />
+                      <TransactionCalls review={transaction} />
+                    </>
+                  ) : null}
                   <div className="SignTransaction__Metadata">
                     <div className="SignTransaction__Metadata__Row">
                       <div className="SignTransaction__Metadata__Label">
@@ -320,43 +329,51 @@ export const Approval = ({ id, wallet }: ApprovalProps) => {
                       </div>
                     </div>
                     {/* Thruput has no transaction fee. */}
-                    <div className="SignTransaction__Metadata__Row">
-                      <div className="SignTransaction__Metadata__Label">
-                        <Icon.Route />
-                        <span>{t("Fee")}</span>
+                    {transaction ? (
+                      <div className="SignTransaction__Metadata__Row">
+                        <div className="SignTransaction__Metadata__Label">
+                          <Icon.Route />
+                          <span>{t("Fee")}</span>
+                        </div>
+                        <div className="SignTransaction__Metadata__Value">
+                          {t("None")}
+                        </div>
                       </div>
-                      <div className="SignTransaction__Metadata__Value">
-                        {t("None")}
-                      </div>
+                    ) : null}
+                  </div>
+                  {transaction ? (
+                    <div
+                      className="SignTransaction__TransactionDetailsBtn"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setPane(1)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ")
+                          setPane(1);
+                      }}
+                      data-testid="thruput-transaction-details-button"
+                    >
+                      <Icon.List />
+                      <span>{t("Transaction details")}</span>
                     </div>
-                  </div>
-                  <div
-                    className="SignTransaction__TransactionDetailsBtn"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setPane(1)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ")
-                        setPane(1);
-                    }}
-                    data-testid="thruput-transaction-details-button"
-                  >
-                    <Icon.List />
-                    <span>{t("Transaction details")}</span>
-                  </div>
+                  ) : null}
                 </div>
               </div>,
-              <TransactionDetails
-                key="details"
-                review={review.transaction}
-                networkHash={review.networkHash}
-                canSimulate={!!review.account && !busy}
-                isSimulating={isSimulating}
-                simulation={simulation}
-                onSimulate={() => {
-                  if (review.account) void simulate(review.account);
-                }}
-              />,
+              ...(transaction
+                ? [
+                    <TransactionDetails
+                      key="details"
+                      review={transaction}
+                      networkHash={review.networkHash}
+                      canSimulate={!!review.account && !busy}
+                      isSimulating={isSimulating}
+                      simulation={simulation}
+                      onSimulate={() => {
+                        if (review.account) void simulate(review.account);
+                      }}
+                    />,
+                  ]
+                : []),
             ]}
           />
         </div>

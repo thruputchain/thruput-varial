@@ -91,6 +91,24 @@ export interface ThruputBalance extends ThruputToken {
   error?: string;
 }
 
+/**
+ * A SignedOp operation that a site asks the account to sign. The request is
+ * typed from the verifying contract's on-chain spec, never by the site.
+ */
+export interface ThruputOperationReview {
+  /** The contract that verifies and acts on the operation, in base58. */
+  verifyingContract: string;
+  /** A name that the wallet knows for the contract, such as a token. */
+  verifyingContractName?: string;
+  requestType: string;
+  /** The decoded request, as text. */
+  request: string;
+  expiryHeight: string;
+  /** Blocks from the chain tip to the expiry, when the wallet typed it. */
+  blocksLeft: string;
+  nonce: string;
+}
+
 export interface ThruputPendingReview {
   id: string;
   origin: string;
@@ -98,6 +116,7 @@ export interface ThruputPendingReview {
   accounts: ThruputAccount[];
   account?: string;
   transaction?: ThruputTransactionReview;
+  operation?: ThruputOperationReview;
 }
 
 export enum ThruputUiAction {

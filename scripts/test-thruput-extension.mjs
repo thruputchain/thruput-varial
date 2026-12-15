@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
@@ -25,7 +24,6 @@ import {
   addressToStrkey,
   createProviderWalletClient,
   defineSignedOperation,
-  Ed25519Signer,
   mintToken,
   randomNonce,
   readContractArtifactSpec,
@@ -49,7 +47,6 @@ import {
   ed25519PublicKey,
   gasAmount,
   NATIVE_TOKEN_ADDRESS,
-  networkHash,
   serialize,
 } from "@thruputchain/protocol";
 
@@ -967,7 +964,6 @@ try {
       codecs: createContractCodecContext(spec.type_defs),
     });
   };
-  const permitOwner = new Ed25519Signer(randomBytes(32));
   await approveAndSubmit(
     await prepareTransaction(client, publicAccount, {
       invocation: defaultWalletAdapter.createDeploymentInvocation(
@@ -981,7 +977,8 @@ try {
             gasAmount(2_000_000n),
             {
               administrator: publicAccount.address,
-              owner: permitOwner.publicKey.ed25519,
+              // The Varial account signs the permits, with signOperation.
+              owner: fixedFromBase58(account.publicKey, 32),
             },
           ),
         },
@@ -1001,29 +998,6 @@ try {
       gasLimit: gasAmount(2_000_000n),
       args: { receiver: grantRecipient, grant, amount },
     });
-  const issue = permitMethod("SignedOp", "execute_signed_op").call({
-    address: permitWallet.address,
-    gasLimit: gasAmount(2_000_000n),
-    args: await defineSignedOperation({ spec: permitSpec.spec }).sign(
-      permitOwner,
-      {
-        network: networkHash(fixedFromBase58(state.networkHash, 32)),
-        verifyingContract: permitWallet.address,
-        blockExpiryHeight: (await client.getChainTip()).blockHeight + 100n,
-        nonce: randomNonce(),
-        body: {
-          case: "Permit",
-          value: [
-            {
-              token: NATIVE_TOKEN_ADDRESS,
-              spender: publicAccount.address,
-              amount: 2_000n,
-            },
-          ],
-        },
-      },
-    ),
-  });
   // The app's provider is the page's: the same announcement, and requests
   // that go through the page.
   const announced = await page.evaluate(() => ({
@@ -1031,11 +1005,48 @@ try {
     supportedMethods: [...window.walletProvider.supportedMethods],
   }));
   assert.ok(announced.supportedMethods.includes("tokenAuthorization"));
+  assert.ok(announced.supportedMethods.includes("signOperation"));
   const appWallet = createProviderWalletClient({
     client,
     provider: { ...announced, on: () => () => {}, request: invoke },
     account: connected.accounts[0],
     networkHash: state.networkHash,
+  });
+  // The app asks Varial to sign a permit. The wallet types it from the
+  // permit wallet's spec, and the user reviews it.
+  const operationReviewPage = context.waitForEvent("page");
+  const signingPermit = appWallet.signOperation(
+    defineSignedOperation({ spec: permitSpec.spec }),
+    {
+      verifyingContract: permitWallet.address,
+      blockExpiryHeight: (await client.getChainTip()).blockHeight + 100n,
+      nonce: randomNonce(),
+      body: {
+        case: "Permit",
+        value: [
+          {
+            token: NATIVE_TOKEN_ADDRESS,
+            spender: publicAccount.address,
+            amount: 2_000n,
+          },
+        ],
+      },
+    },
+  );
+  void signingPermit.catch(() => {});
+  const operationReview = await operationReviewPage;
+  await expect(
+    operationReview.getByTestId("thruput-operation-type"),
+  ).toHaveText("WalletRequest");
+  await expect(
+    operationReview.getByTestId("thruput-operation-request"),
+  ).toContainText("amount: 2000");
+  await saveScreenshot(operationReview, "approval-sign-operation");
+  await operationReview.getByTestId("thruput-approval-confirm").click();
+  const issue = permitMethod("SignedOp", "execute_signed_op").call({
+    address: permitWallet.address,
+    gasLimit: gasAmount(2_000_000n),
+    args: await signingPermit,
   });
   const grantReviewPage = context.waitForEvent("page");
   const executing = appWallet.executeCallsAndWait(
@@ -1073,7 +1084,7 @@ try {
     .poll(grantBalance, { timeout: 30000 })
     .toBe(grantBalanceBefore + 5_000n);
   console.log(
-    "PASS: an app batch with a minted grant and a returned token, shown in the review",
+    "PASS: an app gets a typed permit signed, then runs a batch with a minted grant and the permit's returned token, both shown in the review",
   );
   if (process.env.THRUPUT_COUNTER_ARTIFACT) {
     const deployment = prepareContractDeployment({
