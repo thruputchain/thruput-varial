@@ -7,7 +7,12 @@ import {
   type ContractType,
   type ContractTypeDef,
 } from "@thruputchain/client/contract";
-import { createLimits, definitionsOf, formatValue } from "../operationFormat";
+import {
+  createLimits,
+  definitionsOf,
+  formatValue,
+  NAME_CHARS,
+} from "../operationFormat";
 
 // Hand-built specs, in the shapes the client's decoder reads. Spec strings
 // are branded; these are plain test values.
@@ -369,6 +374,19 @@ describe("formatValue for enums", () => {
         enumDef(variants),
       ]);
       expect(truncated).toBe(true);
+    }
+  });
+  it(`shows a case name of ${NAME_CHARS} characters and cuts a longer one`, () => {
+    for (const length of [NAME_CHARS, NAME_CHARS + 1]) {
+      const name = "A".repeat(length);
+      const result = format({ choice: 1n }, named("Vote"), [
+        vote,
+        enumDef([[name, 1n]]),
+      ]);
+      expect(result).toEqual({
+        text: `{ choice: ${name.slice(0, NAME_CHARS)} }`,
+        truncated: length > NAME_CHARS,
+      });
     }
   });
 });
