@@ -22,7 +22,7 @@ import {
   store,
 } from "./context";
 import { connectThruput } from "./network";
-import { describeThruputOperation } from "./operations";
+import { describeThruputOperation, readChainTip } from "./operations";
 import { requireLiveThruputDocument, type ThruputSender } from "./policy";
 import {
   type Pending,
@@ -150,14 +150,12 @@ export const queueApproval = async (
       ),
     };
     pending.set(item.id, item);
+    // Only a provider error's message goes to the site: another error's
+    // message can name the node's URL.
     openApprovalWindow(item, value).catch((error: unknown) =>
-      cancel(
-        item,
-        error instanceof Error
-          ? error.message.slice(0, 1024)
-          : "Could not prepare wallet approval",
-        error instanceof WalletProviderError ? error.code : 4900,
-      ),
+      error instanceof WalletProviderError
+        ? cancel(item, error.message.slice(0, 1024), error.code)
+        : cancel(item, "Could not prepare wallet approval", 4900),
     );
   });
 };
@@ -194,10 +192,11 @@ export const reviewApproval = async (
           ),
         }
       : {}),
-    ...(item.request.method === "signOperation" && item.operation
+    ...(item.request.method === "signOperation"
       ? {
           account: item.request.params.account,
-          operation: item.operation.review,
+          // The window opens only after the wallet types the operation.
+          operation: item.operation!.review,
         }
       : {}),
   };
@@ -313,15 +312,16 @@ const signApprovedOperation = async (
     throw new WalletProviderError(4100, "Approval is unavailable");
   assertGrant(item.origin, params.account, value);
   const account = toProviderAccount(accountFor(value, params.account));
-  // The user can take a while: the operation can expire meanwhile.
+  // The user can take a while: the operation can expire meanwhile. Then the
+  // request ends, so the site does not wait for the timeout.
   const client = await connectThruput(value.data);
   await guard(item);
-  if (
-    BigInt(params.blockExpiryHeight) <=
-    (await client.getChainTip({})).blockHeight
-  )
-    throw new WalletProviderError(-32602, "The operation has expired");
+  const tip = await readChainTip(client);
   await guard(item);
+  if (BigInt(params.blockExpiryHeight) <= tip) {
+    cancel(item, "The operation has expired", -32602);
+    throw new WalletProviderError(-32602, "The operation has expired");
+  }
   const result = await signThruputOperation(
     operation.preimage,
     params.account,

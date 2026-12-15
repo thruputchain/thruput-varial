@@ -53,8 +53,14 @@ export const OperationReview = ({
             <Icon.Clock />
             <span>{t("Expires at block")}</span>
           </div>
-          <div className="SignTransaction__Metadata__Value">
-            {operation.expiryHeight}
+          <div
+            className="SignTransaction__Metadata__Value"
+            data-testid="thruput-operation-expiry"
+          >
+            {t("{{height}} (in {{count}} blocks)", {
+              height: operation.expiryHeight,
+              count: Number(operation.blocksLeft),
+            })}
           </div>
         </div>
       </div>

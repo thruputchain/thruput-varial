@@ -16,7 +16,10 @@ import {
 import { thruputAccount } from "thruput/accounts";
 import { HOG_TOKEN } from "thruput/networks";
 
-import { describeThruputOperation } from "../operations";
+import {
+  describeThruputOperation,
+  MAX_OPERATION_EXPIRY_BLOCKS,
+} from "../operations";
 import type { Snapshot } from "../session";
 
 const mockDescribeRequest = jest.fn();
@@ -71,8 +74,13 @@ const described = (name = "Permit") => {
   };
 };
 
-const client = (tip = 10n) =>
-  ({ getChainTip: async () => ({ blockHeight: tip }) }) as never;
+const client = (tip: bigint | Error = 10n) =>
+  ({
+    getChainTip: async () => {
+      if (tip instanceof Error) throw tip;
+      return { blockHeight: tip };
+    },
+  }) as never;
 const params = {
   account: account.address,
   networkHash: value.data.networkHash,
@@ -95,6 +103,7 @@ describe("describeThruputOperation", () => {
       requestType: "Permit",
       request: `{ spender: ${addressToStrkey(addressFromBase58(account.address))} (Fixture), amount: 5 }`,
       expiryHeight: "20",
+      blocksLeft: "10",
       nonce: "7",
     });
     // The operation is for the wallet's own network.
@@ -119,6 +128,41 @@ describe("describeThruputOperation", () => {
     await expect(
       describeThruputOperation(client(), params, value),
     ).rejects.toMatchObject({ code: 4900 });
+  });
+
+  it("reports a node answer that it cannot read as an internal error", async () => {
+    mockDescribeRequest.mockRejectedValue(
+      new ThruputError("rpcValueUnsupported", "Unknown value", {
+        context: { value: {} as never },
+      }),
+    );
+    await expect(
+      describeThruputOperation(client(), params, value),
+    ).rejects.toMatchObject({ code: -32603 });
+  });
+
+  it("reports a failed chain tip read as a network error", async () => {
+    mockDescribeRequest.mockResolvedValue(described());
+    await expect(
+      describeThruputOperation(client(new Error("timeout")), params, value),
+    ).rejects.toMatchObject({
+      code: 4900,
+      message: "The wallet could not read the network. Try again.",
+    });
+  });
+
+  it("refuses an expiry too far ahead", async () => {
+    mockDescribeRequest.mockResolvedValue(described());
+    const tip = 20n - MAX_OPERATION_EXPIRY_BLOCKS;
+    await expect(
+      describeThruputOperation(client(tip), params, value),
+    ).resolves.toMatchObject({ review: { blocksLeft: "1800" } });
+    await expect(
+      describeThruputOperation(client(tip - 1n), params, value),
+    ).rejects.toMatchObject({
+      code: -32602,
+      message: "The operation must expire within 1800 blocks",
+    });
   });
 
   it("refuses an operation that has expired", async () => {

@@ -173,6 +173,7 @@ beforeEach(() => {
     preimage: operationPreimage,
   }));
   jest.doMock("../operations", () => ({
+    ...jest.requireActual("../operations"),
     describeThruputOperation: describeOperation,
   }));
   send = jest.fn(async ({ signedTransaction }) => ({
@@ -211,6 +212,7 @@ const operationReview = {
   requestType: "Permit",
   request: "Permit({ amount: 1 })",
   expiryHeight: "100",
+  blocksLeft: "99",
   nonce: "7",
 };
 const operationParams = (fields: Record<string, string> = {}) => ({
@@ -1482,7 +1484,7 @@ describe("Thruput signOperation", () => {
     expect(browser.windows.create).not.toHaveBeenCalled();
   });
 
-  it("does not sign an operation that expired while the user reviewed it", async () => {
+  it("ends an operation that expired while the user reviewed it", async () => {
     await connect();
     // The test chain is at block 1.
     const pending = request({
@@ -1494,8 +1496,49 @@ describe("Thruput signOperation", () => {
       await call(ThruputUiAction.DECIDE, { id, accepted: true, accounts: [] }),
     ).toMatchObject({ error: { code: -32602 } });
     expect(operationSigner).not.toHaveBeenCalled();
-    await call(ThruputUiAction.DECIDE, { id, accepted: false, accounts: [] });
-    expect(await pending.response).toMatchObject({ error: { code: 4001 } });
+    expect(await pending.response).toMatchObject({
+      error: { code: -32602, message: "The operation has expired" },
+    });
+    expect(browser.windows.remove).toHaveBeenCalled();
+  });
+
+  it("opens no window when the session changes or the page cancels while the wallet types the operation", async () => {
+    await connect();
+    // Cancel first: the session change ends the site's connection.
+    for (const end of ["cancel", "lock"]) {
+      let resume!: () => void;
+      const typed = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      describeOperation.mockImplementationOnce(async () => {
+        await typed;
+        return { review: operationReview, preimage: operationPreimage };
+      });
+      const pending = request({
+        method: "signOperation",
+        params: operationParams(),
+      });
+      await waitFor(() => expect(describeOperation).toHaveBeenCalled());
+      describeOperation.mockClear();
+      if (end === "cancel") {
+        await handle(
+          { type: EXTERNAL_SERVICE_TYPES.THRUPUT_CANCEL, id: pending.id },
+          pageSender,
+        );
+      } else {
+        const vault = jest.requireMock<typeof import("../vault")>("../vault");
+        (vault.getThruputVault as jest.Mock).mockResolvedValueOnce({
+          sessionKey: "session-2",
+          accounts: [account],
+          activePublicKey: account.stellarPublicKey,
+        });
+        await call(ThruputUiAction.STATE);
+      }
+      resume();
+      expect(await pending.response).toMatchObject({ error: { code: 4001 } });
+      expect(browser.windows.create).not.toHaveBeenCalled();
+    }
+    expect(operationSigner).not.toHaveBeenCalled();
   });
 
   it("returns no signature when the user rejects", async () => {

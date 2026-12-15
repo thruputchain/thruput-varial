@@ -104,6 +104,8 @@ export interface ThruputOperationReview {
   /** The decoded request, as text. */
   request: string;
   expiryHeight: string;
+  /** Blocks from the chain tip to the expiry, when the wallet typed it. */
+  blocksLeft: string;
   nonce: string;
 }
 

@@ -5,6 +5,8 @@
   "{{date}} at {{time}}": "{{date}} at {{time}}",
   "{{domain}} is not currently connected to Freighter": "{{domain}} is not currently connected to Freighter",
   "{{domain}} is not currently connected to Varial": "{{domain}} is not currently connected to Varial",
+  "{{height}} (in {{count}} blocks)_one": "{{height}} (in {{count}} block)",
+  "{{height}} (in {{count}} blocks)_other": "{{height}} (in {{count}} blocks)",
   "{{network}} was reset": "{{network}} was reset",
   "{{walletType}} logo": "{{walletType}} logo",
   "* All Stellar accounts must maintain a minimum balance of lumens.": "* All Stellar accounts must maintain a minimum balance of lumens.",

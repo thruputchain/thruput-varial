@@ -53,8 +53,8 @@ export const getThruputVault = async () => {
 };
 
 /**
- * Runs `signWith` with the software key of `accountAddress`, and returns its result
- * only if the session has not changed meanwhile.
+ * Runs `signWith` with the software key of `accountAddress`. Returns its
+ * result if the session did not change.
  */
 const withAccountKey = async <T>(
   accountAddress: string,

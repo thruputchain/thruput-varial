@@ -1018,6 +1018,7 @@ describe("Thruput approval windows", () => {
         requestType: "Permit",
         request: "Permit({ amount: 2000 })",
         expiryHeight: "120",
+        blocksLeft: "20",
         nonce: "7",
       },
     });
