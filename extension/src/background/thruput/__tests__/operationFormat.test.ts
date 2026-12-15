@@ -7,7 +7,12 @@ import {
   type ContractType,
   type ContractTypeDef,
 } from "@thruputchain/client/contract";
-import { createLimits, definitionsOf, formatValue } from "../operationFormat";
+import {
+  createLimits,
+  definitionsOf,
+  formatValue,
+  NAME_CHARS,
+} from "../operationFormat";
 
 // Hand-built specs, in the shapes the client's decoder reads. Spec strings
 // are branded; these are plain test values.
@@ -320,5 +325,68 @@ describe("formatValue on a definition that could hide a value", () => {
     expect(
       format({ case: "Pong", value: [5n] }, named("Ping"), [ping]),
     ).toEqual({ text: "Pong(5)", truncated: false });
+  });
+});
+
+describe("formatValue for enums", () => {
+  const enumDef = (variants: [string, bigint][]): ContractTypeDef =>
+    ({
+      v: ContractTypeDefKind.TypeDefEnum,
+      enum_def: {
+        name: id("Choice"),
+        variants: variants.map(([name, value]) => ({ name, value })),
+      },
+    }) as never;
+  const vote = struct("Vote", [], [["choice", named("Choice")]]);
+
+  it("shows an enum value as its case name", () => {
+    const choice = enumDef([
+      ["Deny", 0n],
+      ["Allow", 1n],
+    ]);
+    expect(format({ choice: 1n }, named("Vote"), [vote, choice])).toEqual({
+      text: "{ choice: Allow }",
+      truncated: false,
+    });
+  });
+
+  it("records a cut for a value that the enum does not declare", () => {
+    const choice = enumDef([["Deny", 0n]]);
+    expect(format({ choice: 7n }, named("Vote"), [vote, choice])).toEqual({
+      text: "{ choice: 7 }",
+      truncated: true,
+    });
+  });
+
+  it("records a cut for an enum that repeats a case name or value", () => {
+    for (const variants of [
+      [
+        ["Allow", 0n],
+        ["Allow", 1n],
+      ],
+      [
+        ["Deny", 1n],
+        ["Allow", 1n],
+      ],
+    ] as [string, bigint][][]) {
+      const { truncated } = format({ choice: 1n }, named("Vote"), [
+        vote,
+        enumDef(variants),
+      ]);
+      expect(truncated).toBe(true);
+    }
+  });
+  it(`shows a case name of ${NAME_CHARS} characters and cuts a longer one`, () => {
+    for (const length of [NAME_CHARS, NAME_CHARS + 1]) {
+      const name = "A".repeat(length);
+      const result = format({ choice: 1n }, named("Vote"), [
+        vote,
+        enumDef([[name, 1n]]),
+      ]);
+      expect(result).toEqual({
+        text: `{ choice: ${name.slice(0, NAME_CHARS)} }`,
+        truncated: length > NAME_CHARS,
+      });
+    }
   });
 });
