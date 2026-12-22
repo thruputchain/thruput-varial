@@ -97,6 +97,10 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes.md <<EOF
+          ## Thruput compatibility
+
+          Thruput mode requires RPC wire 14.9 or later in the 14.x series for Activity dates. The wallet rejects signed operation requests for schema 2 contracts before approval (provider error -32602). Rebuild and redeploy the verifying contract with a schema 3 spec.
+
           ## Install
 
           Extract \`${ARCHIVE}\` to a folder that you keep. Open \`chrome://extensions\`, turn on **Developer mode**, click **Load unpacked** and select the folder.
