@@ -120,7 +120,10 @@ describe("describeThruputOperation", () => {
     );
     await expect(
       describeThruputOperation(client(), params, value),
-    ).rejects.toMatchObject({ code: -32602, message: "No readable spec" });
+    ).rejects.toMatchObject({
+      code: -32602,
+      message: expect.stringContaining("schema 3"),
+    });
   });
 
   it("reports a failed read as a network error", async () => {

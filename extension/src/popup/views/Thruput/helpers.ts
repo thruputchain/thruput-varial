@@ -11,6 +11,7 @@ import { ThruputRequestError } from "popup/helpers/thruput";
 import type { ThruputState } from "thruput/types";
 import {
   HOG_TOKEN,
+  INCOMPATIBLE_RPC_MESSAGE,
   ThruputNetwork,
   thruputNetworkInfo,
   type ThruputCustomNetwork,
@@ -110,10 +111,6 @@ export const explorerLink = (
   const base = thruputNetworkInfo(network)?.explorerUrl;
   return base ? `${base}/${kind}/${value}` : null;
 };
-
-/** The message from requireThruputCompatibility for an older RPC. */
-export const INCOMPATIBLE_RPC_MESSAGE =
-  "This wallet requires RPC wire 14.x. Connect to a compatible Thruput network.";
 
 /** The provider code that marks a pinned network that no longer matches. */
 export const NETWORK_CHANGED_CODE = 4901;
