@@ -1226,13 +1226,12 @@ try {
   await expect
     .poll(
       async () => {
-        // The provider transaction is a token transfer, so history
-        // describes it as sent.
-        return !!(await findHistoryRow(account.address, signed.hash, "sent"));
+        const sent = await findHistoryRow(account.address, signed.hash, "sent");
+        return sent?.time;
       },
       { timeout: 30000 },
     )
-    .toBe(true);
+    .toBeGreaterThan(0);
   await wallet.close();
   const reopened = await context.newPage();
   await reopened.goto(`chrome-extension://${extensionId}/index.html#/`);
