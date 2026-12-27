@@ -28,6 +28,22 @@ it("uses individual views and retries null ERC20 fields with Token", async () =>
   );
 });
 
+it("keeps valid ERC20 decimals when optional symbol enrichment fails", async () => {
+  const writer = new CxsWriter();
+  writer.writeBool(true);
+  writer.writeUint32(6n);
+  const simulateInvocation = jest
+    .fn()
+    .mockResolvedValueOnce(returned(null))
+    .mockResolvedValueOnce({
+      output: { result: "return", returnData: writer.finish() },
+    })
+    .mockRejectedValue(new Error("RPC unavailable"));
+  await expect(
+    loadThruputToken({ simulateInvocation } as unknown as Client, address),
+  ).resolves.toEqual({ address, symbol: "TOKEN", decimals: 6 });
+});
+
 it("does not retry unsupported responses", async () => {
   const simulateInvocation = jest.fn().mockResolvedValue({
     output: { unsupported: true, raw: {} },

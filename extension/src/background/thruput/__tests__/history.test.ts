@@ -48,6 +48,34 @@ const fixture = () => ({
 type Client = Parameters<typeof loadThruputHistory>[0];
 
 describe("Thruput history pagination", () => {
+  it("advances past a page with only malformed transfers", async () => {
+    const client = fixture();
+    client.getContractEvents.mockImplementationOnce(async (query) => {
+      (query as { onDecodeError: () => void }).onDecodeError();
+      return {
+        events: [],
+        nextCursor: "older",
+        oldestIndexedBlockHeight: blockHeight(1n),
+        latestIndexedBlockHeight: blockHeight(20n),
+      } as never;
+    });
+    const page = await loadThruputHistory(
+      client as unknown as Client,
+      owner,
+      [HOG_TOKEN],
+      { transactions: null, tokens: {} },
+    );
+    expect(client.getContractEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: "older" }),
+    );
+    expect(page).toMatchObject({
+      skippedTransfers: true,
+      unavailable: [],
+      hasMore: false,
+    });
+    expect(page.rows).toHaveLength(1);
+  });
+
   it("round trips cursors for manual and discovered tokens beyond the old limit", async () => {
     const client = fixture();
     const tokens = Array.from({ length: 100 }, (_, index) => ({

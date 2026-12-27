@@ -78,6 +78,7 @@ export interface ThruputHistoryCursors {
 }
 
 export interface ThruputHistoryPage {
+  skippedTransfers?: boolean;
   rows: ThruputHistoryRow[];
   cursors: ThruputHistoryCursors;
   hasMore: boolean;

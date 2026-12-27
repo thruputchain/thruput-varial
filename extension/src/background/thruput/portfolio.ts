@@ -93,8 +93,17 @@ export const loadThruputToken = async (
     results.every((result) => result.kind !== "unsupported") &&
     results.some(needsTokenFallback)
   ) {
-    const token = await read(TokenMetadata);
-    if (token.every((result) => result.kind === "return")) results = token;
+    // A missing ERC20 symbol alone is optional. Keep the generic label if enrichment fails.
+    const [symbol, decimals] = results;
+    const optional =
+      symbol.kind === "return" &&
+      symbol.value === null &&
+      decimals.kind === "return" &&
+      decimals.value !== null;
+    const token = optional
+      ? await read(TokenMetadata).catch(() => undefined)
+      : await read(TokenMetadata);
+    if (token?.every((result) => result.kind === "return")) results = token;
   }
   const [symbol, decimals] = results;
   if (symbol.kind !== "return" || decimals.kind !== "return")

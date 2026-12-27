@@ -70,9 +70,11 @@ const readTransfersTo = (
   token: string,
   owner: string,
   cursor: string | undefined,
+  onDecodeError: () => void,
 ) =>
   client.getContractEvents({
     event: tokenTransferEvent,
+    onDecodeError,
     addresses: [addressFromBase58(token)],
     topics: { to: addressFromBase58(owner) },
     limit: 20,
@@ -140,6 +142,9 @@ export const loadThruputHistory = async (
             token.address,
             owner,
             previous,
+            () => {
+              result.skippedTransfers = true;
+            },
           );
           if (previous && page.nextCursor === previous)
             throw new Error("Event cursor did not advance");
