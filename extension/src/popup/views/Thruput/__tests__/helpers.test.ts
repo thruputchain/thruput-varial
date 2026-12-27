@@ -10,6 +10,16 @@ import { errorText, NETWORK_CHANGED_CODE } from "../helpers";
 const t = ((key: string) => key) as unknown as TFunction;
 
 describe("Thruput error text", () => {
+  it("explains why a token can be tracked but cannot be sent", () => {
+    const text = errorText(
+      t,
+      new ThruputRequestError(-32603, "ERC20 balance unavailable"),
+    );
+    expect(text).toContain("Send requires ERC20");
+    expect(en).toHaveProperty([text]);
+    expect(pt).toHaveProperty([text]);
+  });
+
   it("translates the error for an RPC that is too old", async () => {
     const error = (await requireThruputCompatibility({
       getVersionInfo: async () => ({

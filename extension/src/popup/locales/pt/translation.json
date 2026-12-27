@@ -665,6 +665,7 @@
   "Send Amount": "Quantia a Enviar",
   "Send at least 1 XLM to create account.": "Envie pelo menos 1 XLM para criar a conta.",
   "Send Max": "Enviar Max",
+  "Send requires ERC20. Varial could not read this token’s ERC20 balance.": "O envio requer ERC20. A Varial não conseguiu ler o saldo ERC20 deste token.",
   "Send settings": "Configurações de envio",
   "Send Settings": "Configurações de Envio",
   "Send to": "Enviar para",

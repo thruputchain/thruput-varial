@@ -42,15 +42,6 @@ export const publicThruputAccount = (account: WalletAccount) => ({
   } as const,
 });
 
-const tokenBalance = async (client: Client, token: string, owner: string) => {
-  const request = {
-    client,
-    address: addressFromBase58(token),
-    args: { addr: addressFromBase58(owner) },
-  };
-  return (await readTokenBalance(request)).value;
-};
-
 export const loadThruputPortfolio = async (
   client: Client,
   owner: string,
@@ -69,7 +60,13 @@ export const loadThruputPortfolio = async (
                       address: addressFromBase58(owner),
                     })
                   ).rawBalance
-                : await tokenBalance(client, token.address, owner);
+                : (
+                    await readTokenBalance({
+                      client,
+                      address: addressFromBase58(token.address),
+                      args: { addr: addressFromBase58(owner) },
+                    })
+                  ).value;
             return { ...token, balance: balance.toString() };
           } catch {
             return { ...token, error: "Balance unavailable" };
@@ -130,10 +127,7 @@ export const prepareThruputTransfer = async (
       address: addressFromBase58(token.address),
       args: { addr: publicAccount.address },
     });
-    if (result.kind !== "return")
-      throw new Error(
-        "Send requires an ERC20 balance. This token may be read-only in Varial.",
-      );
+    if (result.kind !== "return") throw new Error("ERC20 balance unavailable");
   }
   const invocation = defaultWalletAdapter.createRootInvocation(
     publicAccount.address,
