@@ -8,7 +8,12 @@ import {
   toHex0x,
   fixedFromBase58,
 } from "@thruputchain/client";
-import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
+import {
+  ERC20,
+  ERC20Metadata,
+  Token,
+  TokenMetadata,
+} from "@thruputchain/client/contracts";
 import {
   AuthClaimType,
   CryptographicScheme,
@@ -36,6 +41,21 @@ export const publicThruputAccount = (account: WalletAccount) => ({
   } as const,
 });
 
+const tokenBalance = async (client: Client, token: string, owner: string) => {
+  const request = {
+    client,
+    address: addressFromBase58(token),
+    args: { addr: addressFromBase58(owner) },
+  };
+  const balance = ERC20.v0_1.getBalanceOf;
+  try {
+    return (await balance.view(request)).value;
+  } catch (error) {
+    if (balance.decodeError(error)?.kind !== "fault") throw error;
+    return (await Token.v0_1.getBalanceOf.view(request)).value;
+  }
+};
+
 export const loadThruputPortfolio = async (
   client: Client,
   owner: string,
@@ -54,13 +74,7 @@ export const loadThruputPortfolio = async (
                       address: addressFromBase58(owner),
                     })
                   ).rawBalance
-                : (
-                    await ERC20.v0_1.getBalanceOf.view({
-                      client,
-                      address: addressFromBase58(token.address),
-                      args: { addr: addressFromBase58(owner) },
-                    })
-                  ).value;
+                : await tokenBalance(client, token.address, owner);
             return { ...token, balance: balance.toString() };
           } catch {
             return { ...token, error: "Balance unavailable" };
@@ -77,16 +91,24 @@ export const loadThruputToken = async (
   address: string,
 ): Promise<ThruputToken> => {
   const contract = addressFromBase58(address);
-  const [symbol, decimals] = await Promise.all([
-    ERC20Metadata.v0_1.symbol.view({ client, address: contract }),
-    ERC20Metadata.v0_1.decimals.view({ client, address: contract }),
-  ]);
+  const read = (metadata: typeof ERC20Metadata | typeof TokenMetadata) =>
+    Promise.all([
+      metadata.v0_1.symbol.view({ client, address: contract }),
+      metadata.v0_1.decimals.view({ client, address: contract }),
+    ]);
+  const [symbol, decimals] = await read(ERC20Metadata).catch((error) => {
+    const { symbol, decimals } = ERC20Metadata.v0_1;
+    const failure = symbol.decodeError(error) ?? decimals.decodeError(error);
+    if (failure?.kind !== "fault") throw error;
+    return read(TokenMetadata);
+  });
+  if (!symbol.value?.trim()) throw new Error("Missing token symbol");
   if (decimals.value === null || decimals.value < 0n || decimals.value > 38n) {
     throw new Error("Unsupported token precision");
   }
   return {
     address,
-    symbol: (symbol.value || "TOKEN").slice(0, 32),
+    symbol: symbol.value.trim().slice(0, 32),
     decimals: Number(decimals.value),
   };
 };

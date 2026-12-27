@@ -6,7 +6,10 @@ import {
   toBase58,
   toHex0x,
 } from "@thruputchain/client";
-import { thruput_erc20_if } from "@thruputchain/client/contracts";
+import {
+  thruput_erc20_if,
+  thruput_token_if,
+} from "@thruputchain/client/contracts";
 import {
   WalletProviderError,
   parseWalletIdentifier,
@@ -64,6 +67,23 @@ export const parseHistoryCursors = (
   };
 };
 
+const erc20 = thruput_erc20_if.v0_1.events.TransferEvent;
+const tokenTransfer = thruput_token_if.v0_1.events.TransferEvent;
+const receivedTransfer: typeof erc20 = {
+  ...erc20,
+  filter(input) {
+    const filter = erc20.filter(input);
+    return {
+      ...filter,
+      topics: {
+        ...filter.topics,
+        topic0: [erc20.signature, tokenTransfer.signature],
+      },
+    };
+  },
+  decode: (event) => erc20.decode(event) ?? tokenTransfer.decode(event),
+};
+
 /** Newest transfers of `token` to `owner`, or the page after `cursor`. */
 const readTransfersTo = (
   client: Client,
@@ -72,7 +92,7 @@ const readTransfersTo = (
   cursor: string | undefined,
 ) =>
   client.getContractEvents({
-    event: thruput_erc20_if.v0_1.events.TransferEvent,
+    event: receivedTransfer,
     addresses: [addressFromBase58(token)],
     topics: { to: addressFromBase58(owner) },
     limit: 20,

@@ -9,7 +9,7 @@ import {
   toBase58,
   type WalletTokenRef,
 } from "@thruputchain/client";
-import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
+import { DefaultWallet, ERC20, Token } from "@thruputchain/client/contracts";
 import {
   authTokenPayload,
   blockHeight,
@@ -108,6 +108,31 @@ describe("Thruput transaction review", () => {
       ),
     ).toThrow("Expected 1 to 16 wallet calls");
   });
+  it("shows a Token transfer in a wallet request", () => {
+    const invocation = Token.v0_1.transfer.invocation(
+      recipient,
+      gasAmount(500_000n),
+      {
+        receiver: recipient,
+        amount: 123n,
+      },
+    );
+    const tx = build(
+      defaultWalletAdapter.createRootInvocation(account.address, {
+        gasLimit: gasAmount(1_000_000n),
+        invocation,
+      }),
+    );
+    const { review } = inspectThruputTransaction(
+      toHex0x(serializeTransaction(tx)),
+      wireAccount,
+    );
+    expect(review.calls[0].transfer).toEqual({
+      recipient: toBase58(recipient),
+      rawAmount: "123",
+    });
+  });
+
   it("decodes a wallet transfer without confusing its root and target", () => {
     const bytes = toHex0x(serializeTransaction(build()));
     const { review, transaction } = inspectThruputTransaction(

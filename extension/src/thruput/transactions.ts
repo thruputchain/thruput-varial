@@ -7,7 +7,7 @@ import {
   type WalletMint,
   type WalletTokenRef,
 } from "@thruputchain/client";
-import { DefaultWallet, ERC20 } from "@thruputchain/client/contracts";
+import { DefaultWallet, ERC20, Token } from "@thruputchain/client/contracts";
 import { deriveContractAddress } from "@thruputchain/client/contract";
 import {
   assertWalletTransaction,
@@ -145,9 +145,9 @@ const callReview = (
   call: { entrypoint: Uint8Array; gas_limit: bigint; calldata: Uint8Array },
   tokens: readonly WalletTokenRef[] = [],
 ): ThruputCallReview => {
-  const transfer = sameBytes(call.entrypoint, ERC20.v0_1.transfer.entrypoint)
-    ? ERC20.v0_1.transfer.decodeArgs(call.calldata)
-    : undefined;
+  const transfer = [ERC20.v0_1.transfer, Token.v0_1.transfer]
+    .find((method) => sameBytes(call.entrypoint, method.entrypoint))
+    ?.decodeArgs(call.calldata);
   return {
     target: toBase58(target),
     entrypoint: toHex0x(call.entrypoint),
