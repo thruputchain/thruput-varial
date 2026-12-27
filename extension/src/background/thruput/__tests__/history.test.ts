@@ -8,7 +8,7 @@ import {
   Ed25519Signer,
   serializeTransaction,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { ERC20, tokenTransferEvent } from "@thruputchain/client/contracts";
 import { gasAmount } from "@thruputchain/protocol";
 import { thruputAccount } from "thruput/accounts";
 import {
@@ -95,14 +95,19 @@ describe("Thruput history pagination", () => {
     // 4LqXYPKp3tvmBStGhxjWbvDBNShS2VejRe3hEVkeYUgC. The pre-rename
     // groundhog-erc20-if signature silently returns no incoming transfers.
     expect(client.getContractEvents).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: expect.objectContaining({
-          signature: fromHex0x(
-            "0x5229153abd7aabc422c9e2217845f087f3819787d3d72375155f4c65f2089cce",
-          ),
-        }),
-      }),
+      expect.objectContaining({ event: tokenTransferEvent }),
     );
+    const filter = tokenTransferEvent.filter({
+      addresses: [addressFromBase58(HOG_TOKEN.address)],
+    });
+    expect(filter.topics?.topic0).toEqual([
+      fromHex0x(
+        "0x5229153abd7aabc422c9e2217845f087f3819787d3d72375155f4c65f2089cce",
+      ),
+      fromHex0x(
+        "0xa573b6e2ba82b03cbaa55f90736c34750bb227fd48e0380418fae66bb8830945",
+      ),
+    ]);
   });
 
   it("does not restart exhausted walks and retains failed sources' cursors", async () => {

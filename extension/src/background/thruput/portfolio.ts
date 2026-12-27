@@ -11,7 +11,8 @@ import {
 import {
   ERC20,
   ERC20Metadata,
-  Token,
+  needsTokenFallback,
+  readTokenBalance,
   TokenMetadata,
 } from "@thruputchain/client/contracts";
 import {
@@ -47,14 +48,7 @@ const tokenBalance = async (client: Client, token: string, owner: string) => {
     address: addressFromBase58(token),
     args: { addr: addressFromBase58(owner) },
   };
-  const balance = ERC20.v0_1.getBalanceOf;
-  try {
-    return (await balance.view(request)).value;
-  } catch (error) {
-    const failure = balance.decodeError(error);
-    if (failure?.kind !== "fault" && failure?.kind !== "abort") throw error;
-    return (await Token.v0_1.getBalanceOf.view(request)).value;
-  }
+  return (await readTokenBalance(request)).value;
 };
 
 export const loadThruputPortfolio = async (
@@ -93,20 +87,18 @@ export const loadThruputToken = async (
 ): Promise<ThruputToken> => {
   const contract = addressFromBase58(address);
   const read = (metadata: typeof ERC20Metadata | typeof TokenMetadata) =>
-    client.readViews({
-      calls: [
-        metadata.v0_1.symbol.viewRequest({ address: contract }),
-        metadata.v0_1.decimals.viewRequest({ address: contract }),
-      ],
-    });
-  let { results } = await read(ERC20Metadata);
+    Promise.all([
+      metadata.v0_1.symbol.viewOutcome({ client, address: contract }),
+      metadata.v0_1.decimals.viewOutcome({ client, address: contract }),
+    ]);
+  let results = await read(ERC20Metadata);
   if (
-    results.some(
-      (result) => result.kind === "fault" || result.kind === "abort",
-    ) &&
-    results.every((result) => result.kind !== "unsupported")
-  )
-    ({ results } = await read(TokenMetadata));
+    results.every((result) => result.kind !== "unsupported") &&
+    results.some(needsTokenFallback)
+  ) {
+    const token = await read(TokenMetadata);
+    if (token.every((result) => result.kind === "return")) results = token;
+  }
   const [symbol, decimals] = results;
   if (symbol.kind !== "return" || decimals.kind !== "return")
     throw new Error("Token metadata unavailable");
@@ -133,11 +125,15 @@ export const prepareThruputTransfer = async (
   const publicAccount = publicThruputAccount(account);
   if (token.address !== HOG_ADDRESS) {
     // The send flow still uses ERC20, even for tokens with a Token view.
-    await ERC20.v0_1.getBalanceOf.view({
+    const result = await ERC20.v0_1.getBalanceOf.viewOutcome({
       client,
       address: addressFromBase58(token.address),
       args: { addr: publicAccount.address },
     });
+    if (result.kind !== "return")
+      throw new Error(
+        "Send requires an ERC20 balance. This token may be read-only in Varial.",
+      );
   }
   const invocation = defaultWalletAdapter.createRootInvocation(
     publicAccount.address,

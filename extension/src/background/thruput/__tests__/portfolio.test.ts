@@ -1,35 +1,39 @@
 import { TokenMetadata } from "@thruputchain/client/contracts";
+import { CxsWriter } from "@thruputchain/protocol";
 import { loadThruputToken } from "../portfolio";
 
 const address = "11111111111111111111111111111113";
 type Client = Parameters<typeof loadThruputToken>[0];
 
-it("reads both Token fields when an ERC20 metadata method is absent", async () => {
-  const readViews = jest
+function returned(value: string | bigint | null) {
+  const writer = new CxsWriter();
+  if (value === null) writer.writeBool(false);
+  else if (typeof value === "string") writer.writeString(value, 32);
+  else writer.writeUint32(value);
+  return { output: { result: "return", returnData: writer.finish() } };
+}
+
+it("uses individual views and retries null ERC20 fields with Token", async () => {
+  const simulateInvocation = jest
     .fn()
-    .mockResolvedValueOnce({
-      results: [{ kind: "return", value: "OLD" }, { kind: "abort" }],
-    })
-    .mockResolvedValueOnce({
-      results: [
-        { kind: "return", value: "NEW" },
-        { kind: "return", value: 0n },
-      ],
-    });
+    .mockResolvedValueOnce(returned(null))
+    .mockResolvedValueOnce(returned(null))
+    .mockResolvedValueOnce(returned("NEW"))
+    .mockResolvedValueOnce(returned(0n));
   await expect(
-    loadThruputToken({ readViews } as unknown as Client, address),
+    loadThruputToken({ simulateInvocation } as unknown as Client, address),
   ).resolves.toEqual({ address, symbol: "NEW", decimals: 0 });
-  expect(readViews.mock.calls[1][0].calls[0].request.entrypoint).toEqual(
+  expect(simulateInvocation.mock.calls[2][0].entrypoint).toEqual(
     TokenMetadata.v0_1.symbol.entrypoint,
   );
 });
 
-it("does not hide an unsupported response with a second metadata request", async () => {
-  const readViews = jest.fn().mockResolvedValue({
-    results: [{ kind: "fault" }, { kind: "unsupported" }],
+it("does not retry unsupported responses", async () => {
+  const simulateInvocation = jest.fn().mockResolvedValue({
+    output: { unsupported: true, raw: {} },
   });
   await expect(
-    loadThruputToken({ readViews } as unknown as Client, address),
+    loadThruputToken({ simulateInvocation } as unknown as Client, address),
   ).rejects.toThrow("Token metadata unavailable");
-  expect(readViews).toHaveBeenCalledTimes(1);
+  expect(simulateInvocation).toHaveBeenCalledTimes(2);
 });
