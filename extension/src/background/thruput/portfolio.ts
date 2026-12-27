@@ -51,7 +51,8 @@ const tokenBalance = async (client: Client, token: string, owner: string) => {
   try {
     return (await balance.view(request)).value;
   } catch (error) {
-    if (balance.decodeError(error)?.kind !== "fault") throw error;
+    const failure = balance.decodeError(error);
+    if (failure?.kind !== "fault" && failure?.kind !== "abort") throw error;
     return (await Token.v0_1.getBalanceOf.view(request)).value;
   }
 };
@@ -100,10 +101,10 @@ export const loadThruputToken = async (
     });
   let { results } = await read(ERC20Metadata);
   if (
-    results.some((result) => result.kind === "fault") &&
-    results.every(
-      (result) => result.kind === "return" || result.kind === "fault",
-    )
+    results.some(
+      (result) => result.kind === "fault" || result.kind === "abort",
+    ) &&
+    results.every((result) => result.kind !== "unsupported")
   )
     ({ results } = await read(TokenMetadata));
   const [symbol, decimals] = results;

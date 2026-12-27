@@ -4,11 +4,11 @@ import { loadThruputToken } from "../portfolio";
 const address = "11111111111111111111111111111113";
 type Client = Parameters<typeof loadThruputToken>[0];
 
-it("reads both Token fields when ERC20 metadata faults", async () => {
+it("reads both Token fields when an ERC20 metadata method is absent", async () => {
   const readViews = jest
     .fn()
     .mockResolvedValueOnce({
-      results: [{ kind: "return", value: "OLD" }, { kind: "fault" }],
+      results: [{ kind: "return", value: "OLD" }, { kind: "abort" }],
     })
     .mockResolvedValueOnce({
       results: [
@@ -24,9 +24,9 @@ it("reads both Token fields when ERC20 metadata faults", async () => {
   );
 });
 
-it("does not hide an abort with a second metadata request", async () => {
+it("does not hide an unsupported response with a second metadata request", async () => {
   const readViews = jest.fn().mockResolvedValue({
-    results: [{ kind: "fault" }, { kind: "abort" }],
+    results: [{ kind: "fault" }, { kind: "unsupported" }],
   });
   await expect(
     loadThruputToken({ readViews } as unknown as Client, address),
