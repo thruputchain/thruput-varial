@@ -11,8 +11,7 @@ import {
 import {
   ERC20,
   ERC20Metadata,
-  needsTokenFallback,
-  readTokenBalance,
+  Token,
   TokenMetadata,
 } from "@thruputchain/client/contracts";
 import {
@@ -53,21 +52,24 @@ export const loadThruputPortfolio = async (
       ...(await Promise.all(
         tokens.slice(offset, offset + 4).map(async (token) => {
           try {
+            const address = addressFromBase58(owner);
+            if (token.address === HOG_ADDRESS) {
+              const { rawBalance } = await client.getBalance({ address });
+              return { ...token, balance: rawBalance.toString() };
+            }
+            const request = {
+              client,
+              address: addressFromBase58(token.address),
+              args: { addr: address },
+            };
+            const erc20 = await ERC20.v0_1.getBalanceOf.viewOutcome(request);
+            if (erc20.kind === "unsupported")
+              return { ...token, error: "Balance unavailable" };
             const balance =
-              token.address === HOG_ADDRESS
-                ? (
-                    await client.getBalance({
-                      address: addressFromBase58(owner),
-                    })
-                  ).rawBalance
-                : (
-                    await readTokenBalance({
-                      client,
-                      address: addressFromBase58(token.address),
-                      args: { addr: addressFromBase58(owner) },
-                    })
-                  ).value;
-            return { ...token, balance: balance.toString() };
+              erc20.kind === "return"
+                ? erc20
+                : await Token.v0_1.getBalanceOf.view(request);
+            return { ...token, balance: balance.value.toString() };
           } catch {
             return { ...token, error: "Balance unavailable" };
           }
@@ -88,24 +90,19 @@ export const loadThruputToken = async (
       metadata.v0_1.symbol.viewOutcome({ client, address: contract }),
       metadata.v0_1.decimals.viewOutcome({ client, address: contract }),
     ]);
-  let results = await read(ERC20Metadata);
+  let [symbol, decimals] = await read(ERC20Metadata);
   if (
-    results.every((result) => result.kind !== "unsupported") &&
-    results.some(needsTokenFallback)
+    symbol.kind !== "unsupported" &&
+    decimals.kind !== "unsupported" &&
+    (symbol.kind !== "return" ||
+      decimals.kind !== "return" ||
+      decimals.value === null)
   ) {
-    // A missing ERC20 symbol alone is optional. Keep the generic label if enrichment fails.
-    const [symbol, decimals] = results;
-    const optional =
-      symbol.kind === "return" &&
-      symbol.value === null &&
-      decimals.kind === "return" &&
-      decimals.value !== null;
-    const token = optional
-      ? await read(TokenMetadata).catch(() => undefined)
-      : await read(TokenMetadata);
-    if (token?.every((result) => result.kind === "return")) results = token;
+    const [tokenSymbol, tokenDecimals] = await read(TokenMetadata);
+    if (symbol.kind !== "return" || symbol.value === null) symbol = tokenSymbol;
+    if (decimals.kind !== "return" || decimals.value === null)
+      decimals = tokenDecimals;
   }
-  const [symbol, decimals] = results;
   if (symbol.kind !== "return" || decimals.kind !== "return")
     throw new Error("Token metadata unavailable");
   if (decimals.value === null || decimals.value < 0n || decimals.value > 38n) {

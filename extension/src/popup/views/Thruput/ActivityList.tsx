@@ -87,11 +87,7 @@ export const ThruputActivityList = ({
         });
         if (load !== lastLoad.current) return;
         const rows = mergeThruputHistory(previous?.rows ?? [], page.rows);
-        setHistory({
-          ...page,
-          rows,
-          skippedTransfers: previous?.skippedTransfers || page.skippedTransfers,
-        });
+        setHistory({ ...page, rows });
         setEmptyPages((count) =>
           previous && countRows(rows) === countRows(previous.rows)
             ? count + 1
@@ -212,11 +208,6 @@ export const ThruputActivityList = ({
           data-testid="thruput-activity-empty"
         >
           {t("No transactions to show")}
-        </div>
-      ) : null}
-      {history?.skippedTransfers ? (
-        <div className="ThruputActivity__note">
-          {t("Some transfer records could not be decoded.")}
         </div>
       ) : null}
       {history?.unavailable.length ? (

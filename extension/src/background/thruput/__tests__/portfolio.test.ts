@@ -1,6 +1,10 @@
-import { TokenMetadata } from "@thruputchain/client/contracts";
+import { ERC20, Token, TokenMetadata } from "@thruputchain/client/contracts";
 import { CxsWriter } from "@thruputchain/protocol";
-import { loadThruputToken } from "../portfolio";
+import {
+  loadThruputPortfolio,
+  loadThruputToken,
+  prepareThruputTransfer,
+} from "../portfolio";
 
 const address = "11111111111111111111111111111113";
 type Client = Parameters<typeof loadThruputToken>[0];
@@ -12,6 +16,30 @@ function returned(value: string | bigint | null) {
   else writer.writeUint32(value);
   return { output: { result: "return", returnData: writer.finish() } };
 }
+
+it("reads a Token balance when the ERC20 view faults", async () => {
+  const writer = new CxsWriter();
+  writer.writeInt128(42n);
+  const simulateInvocation = jest
+    .fn()
+    .mockResolvedValueOnce({ output: { result: "fault" } })
+    .mockResolvedValueOnce({
+      output: { result: "return", returnData: writer.finish() },
+    });
+  const token = { address, symbol: "TOK", decimals: 0 };
+  const balances = await loadThruputPortfolio(
+    { simulateInvocation } as unknown as Client,
+    "11111111111111111111111111111112",
+    [token],
+  );
+  expect(balances).toEqual([{ ...token, balance: "42" }]);
+  expect(
+    simulateInvocation.mock.calls.map(([call]) => call.entrypoint),
+  ).toEqual([
+    ERC20.v0_1.getBalanceOf.entrypoint,
+    Token.v0_1.getBalanceOf.entrypoint,
+  ]);
+});
 
 it("uses individual views and retries null ERC20 fields with Token", async () => {
   const simulateInvocation = jest
@@ -28,7 +56,7 @@ it("uses individual views and retries null ERC20 fields with Token", async () =>
   );
 });
 
-it("keeps valid ERC20 decimals when optional symbol enrichment fails", async () => {
+it("keeps ERC20 decimals and the default label for a missing symbol", async () => {
   const writer = new CxsWriter();
   writer.writeBool(true);
   writer.writeUint32(6n);
@@ -38,10 +66,27 @@ it("keeps valid ERC20 decimals when optional symbol enrichment fails", async () 
     .mockResolvedValueOnce({
       output: { result: "return", returnData: writer.finish() },
     })
-    .mockRejectedValue(new Error("RPC unavailable"));
+    .mockResolvedValueOnce(returned("OTHER"))
+    .mockResolvedValueOnce(returned(9n));
   await expect(
     loadThruputToken({ simulateInvocation } as unknown as Client, address),
   ).resolves.toEqual({ address, symbol: "TOKEN", decimals: 6 });
+  expect(simulateInvocation).toHaveBeenCalledTimes(2);
+});
+
+it("stops before preparing an ERC20 send for a Token-only asset", async () => {
+  const simulateInvocation = jest.fn().mockResolvedValue({
+    output: { result: "fault" },
+  });
+  await expect(
+    prepareThruputTransfer(
+      { simulateInvocation } as unknown as Client,
+      { address, publicKey: address, nonce: "0" },
+      { address, symbol: "TOK", decimals: 0 },
+      "11111111111111111111111111111112",
+      "1",
+    ),
+  ).rejects.toThrow("ERC20 balance unavailable");
 });
 
 it("does not retry unsupported responses", async () => {

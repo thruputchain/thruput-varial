@@ -1,5 +1,4 @@
 import { FUTURENET_RPC_URL } from "@thruputchain/client";
-import { kNativeTokenDivisibility } from "@thruputchain/protocol";
 
 export const RPC_WIRE_RANGE = ">=14.9.0 <15.0.0";
 export const INCOMPATIBLE_RPC_MESSAGE = `This wallet requires RPC wire ${RPC_WIRE_RANGE}. Connect to a compatible Thruput network.`;
@@ -100,7 +99,7 @@ export interface ThruputToken {
 export const HOG_TOKEN: ThruputToken = {
   address: HOG_ADDRESS,
   symbol: "HOG",
-  decimals: kNativeTokenDivisibility.toString().length - 1,
+  decimals: 7,
 };
 
 export const THRUPUT_NETWORKS = {

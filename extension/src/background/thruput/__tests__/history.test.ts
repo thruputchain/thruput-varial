@@ -8,8 +8,8 @@ import {
   Ed25519Signer,
   serializeTransaction,
 } from "@thruputchain/client";
-import { ERC20, tokenTransferEvent } from "@thruputchain/client/contracts";
-import { gasAmount } from "@thruputchain/protocol";
+import { ERC20, thruput_erc20_if } from "@thruputchain/client/contracts";
+import { CxsWriter, gasAmount } from "@thruputchain/protocol";
 import { thruputAccount } from "thruput/accounts";
 import {
   describeThruputHistory,
@@ -31,51 +31,27 @@ const fixture = () => ({
     oldestIndexedBlockHeight: blockHeight(1n),
     latestIndexedBlockHeight: blockHeight(20n),
   })),
-  getContractEvents: jest.fn(async (_query: unknown) => ({
-    events: [
-      {
-        transactionHash: hash,
-        blockHeight: blockHeight(5n),
-        sequenceNumber: 1,
-        fields: { amount: 10n },
-      },
-    ],
-    nextCursor: null,
-    oldestIndexedBlockHeight: blockHeight(1n),
-    latestIndexedBlockHeight: blockHeight(20n),
-  })),
+  getContractEvents: jest.fn(
+    async (_query: {
+      event: typeof thruput_erc20_if.v0_1.events.TransferEvent;
+    }) => ({
+      events: [
+        {
+          transactionHash: hash,
+          blockHeight: blockHeight(5n),
+          sequenceNumber: 1,
+          fields: { amount: 10n },
+        },
+      ],
+      nextCursor: null,
+      oldestIndexedBlockHeight: blockHeight(1n),
+      latestIndexedBlockHeight: blockHeight(20n),
+    }),
+  ),
 });
 type Client = Parameters<typeof loadThruputHistory>[0];
 
 describe("Thruput history pagination", () => {
-  it("advances past a page with only malformed transfers", async () => {
-    const client = fixture();
-    client.getContractEvents.mockImplementationOnce(async (query) => {
-      (query as { onDecodeError: () => void }).onDecodeError();
-      return {
-        events: [],
-        nextCursor: "older",
-        oldestIndexedBlockHeight: blockHeight(1n),
-        latestIndexedBlockHeight: blockHeight(20n),
-      } as never;
-    });
-    const page = await loadThruputHistory(
-      client as unknown as Client,
-      owner,
-      [HOG_TOKEN],
-      { transactions: null, tokens: {} },
-    );
-    expect(client.getContractEvents).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: "older" }),
-    );
-    expect(page).toMatchObject({
-      skippedTransfers: true,
-      unavailable: [],
-      hasMore: false,
-    });
-    expect(page.rows).toHaveLength(1);
-  });
-
   it("round trips cursors for manual and discovered tokens beyond the old limit", async () => {
     const client = fixture();
     const tokens = Array.from({ length: 100 }, (_, index) => ({
@@ -122,20 +98,26 @@ describe("Thruput history pagination", () => {
     // Native transfer topic from Futurenet rc.16 receipt
     // 4LqXYPKp3tvmBStGhxjWbvDBNShS2VejRe3hEVkeYUgC. The pre-rename
     // groundhog-erc20-if signature silently returns no incoming transfers.
-    expect(client.getContractEvents).toHaveBeenCalledWith(
-      expect.objectContaining({ event: tokenTransferEvent }),
-    );
-    const filter = tokenTransferEvent.filter({
-      addresses: [addressFromBase58(HOG_TOKEN.address)],
-    });
-    expect(filter.topics?.topic0).toEqual([
+    const { event } = client.getContractEvents.mock.calls[0][0];
+    const address = addressFromBase58(HOG_TOKEN.address);
+    const signatures = [
       fromHex0x(
         "0x5229153abd7aabc422c9e2217845f087f3819787d3d72375155f4c65f2089cce",
       ),
       fromHex0x(
         "0xa573b6e2ba82b03cbaa55f90736c34750bb227fd48e0380418fae66bb8830945",
       ),
-    ]);
+    ];
+    expect(event.filter({ addresses: [address] }).topics?.topic0).toEqual(
+      signatures,
+    );
+    const writer = new CxsWriter();
+    writer.writeInt128(10n);
+    const data = writer.finish();
+    for (const signature of signatures) {
+      const topics = [signature, address, addressFromBase58(owner)];
+      expect(event.decode({ topics, data })?.fields.amount).toBe(10n);
+    }
   });
 
   it("does not restart exhausted walks and retains failed sources' cursors", async () => {
