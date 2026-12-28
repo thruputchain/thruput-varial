@@ -154,6 +154,23 @@ export const loginToTestAccount = async ({
     "company",
   ];
 
+  if (!isIntegrationMode) {
+    // Recovery runs in the service worker. Only the fixture wallet has funded siblings.
+    const wallet = StellarHDWallet.fromMnemonic(TEST_ACCOUNT_WORDS.join(" "));
+    const funded = new Set([1, 2, 3, 4, 5].map((i) => wallet.getPublicKey(i)));
+    await context.route(
+      /^https:\/\/horizon\.stellar\.org\/accounts\/G[A-Z2-7]{55}$/,
+      async (route) => {
+        const address = route.request().url().split("/").pop()!;
+        if (funded.has(address)) {
+          await route.fulfill({ json: { account_id: address } });
+        } else {
+          await route.fulfill({ status: 404, json: { status: 404 } });
+        }
+      },
+    );
+  }
+
   for (let i = 1; i <= TEST_ACCOUNT_WORDS.length; i++) {
     await page.locator(`#MnemonicPhrase-${i}`).fill(TEST_ACCOUNT_WORDS[i - 1]);
   }
