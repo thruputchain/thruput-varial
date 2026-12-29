@@ -6450,9 +6450,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@thruputchain/client@npm:0.33.0":
-  version: 0.33.0
-  resolution: "@thruputchain/client@npm:0.33.0"
+"@thruputchain/client@npm:0.34.0":
+  version: 0.34.0
+  resolution: "@thruputchain/client@npm:0.34.0"
   dependencies:
     "@noble/ed25519": "npm:^3.1.0"
     "@noble/hashes": "npm:^2.2.0"
@@ -6461,7 +6461,7 @@ __metadata:
     "@thruputchain/contract-spec": "npm:0.23.0"
     "@thruputchain/protocol": "npm:0.23.0"
     "@thruputchain/xdr": "npm:0.23.0"
-  checksum: 10c0/2535bb5ce488e00ae8b46f3712ebd51bf9691f9481a130ce19581003a61e9649f358c6509a34e6e277132d1f73bf02dbd5ddd603699a2291f382481aa76516b7
+  checksum: 10c0/549c3406f22f8c32e3255ff9a5bfb473bc799c0072ffa99dc52515c9f4368d60c79cc62d53212c2cb90b4702f8868ac5ba382cb6926f59e13401c53483cbedee
   languageName: node
   linkType: hard
 
@@ -12423,7 +12423,7 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.3.1"
     "@testing-library/react": "npm:16.3.2"
     "@testing-library/user-event": "npm:14.6.1"
-    "@thruputchain/client": "npm:0.33.0"
+    "@thruputchain/client": "npm:0.34.0"
     "@thruputchain/protocol": "npm:0.23.0"
     "@types/chrome": "npm:0.1.43"
     "@types/js-yaml": "npm:4.0.9"

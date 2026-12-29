@@ -139,6 +139,10 @@ export const errorText = (t: TFunction, error: unknown): string => {
       return t("Token limit reached");
     case "Amount is out of range":
       return t("Amount is out of range");
+    case "ERC20 balance unavailable":
+      return t(
+        "Send requires ERC20. Varial could not read this token’s ERC20 balance.",
+      );
     case "Observe the unresolved transfer before sending again":
       return t("Observe the unresolved transfer before sending again");
     case "Review the transfer again":

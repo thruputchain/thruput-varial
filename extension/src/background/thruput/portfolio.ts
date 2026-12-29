@@ -8,7 +8,12 @@ import {
   toHex0x,
   fixedFromBase58,
 } from "@thruputchain/client";
-import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
+import {
+  ERC20,
+  ERC20Metadata,
+  Token,
+  TokenMetadata,
+} from "@thruputchain/client/contracts";
 import {
   AuthClaimType,
   CryptographicScheme,
@@ -47,21 +52,24 @@ export const loadThruputPortfolio = async (
       ...(await Promise.all(
         tokens.slice(offset, offset + 4).map(async (token) => {
           try {
+            const address = addressFromBase58(owner);
+            if (token.address === HOG_ADDRESS) {
+              const { rawBalance } = await client.getBalance({ address });
+              return { ...token, balance: rawBalance.toString() };
+            }
+            const request = {
+              client,
+              address: addressFromBase58(token.address),
+              args: { addr: address },
+            };
+            const erc20 = await ERC20.v0_1.getBalanceOf.viewOutcome(request);
+            if (erc20.kind === "unsupported")
+              return { ...token, error: "Balance unavailable" };
             const balance =
-              token.address === HOG_ADDRESS
-                ? (
-                    await client.getBalance({
-                      address: addressFromBase58(owner),
-                    })
-                  ).rawBalance
-                : (
-                    await ERC20.v0_1.getBalanceOf.view({
-                      client,
-                      address: addressFromBase58(token.address),
-                      args: { addr: addressFromBase58(owner) },
-                    })
-                  ).value;
-            return { ...token, balance: balance.toString() };
+              erc20.kind === "return"
+                ? erc20
+                : await Token.v0_1.getBalanceOf.view(request);
+            return { ...token, balance: balance.value.toString() };
           } catch {
             return { ...token, error: "Balance unavailable" };
           }
@@ -77,10 +85,26 @@ export const loadThruputToken = async (
   address: string,
 ): Promise<ThruputToken> => {
   const contract = addressFromBase58(address);
-  const [symbol, decimals] = await Promise.all([
-    ERC20Metadata.v0_1.symbol.view({ client, address: contract }),
-    ERC20Metadata.v0_1.decimals.view({ client, address: contract }),
-  ]);
+  const read = (metadata: typeof ERC20Metadata | typeof TokenMetadata) =>
+    Promise.all([
+      metadata.v0_1.symbol.viewOutcome({ client, address: contract }),
+      metadata.v0_1.decimals.viewOutcome({ client, address: contract }),
+    ]);
+  let [symbol, decimals] = await read(ERC20Metadata);
+  if (
+    symbol.kind !== "unsupported" &&
+    decimals.kind !== "unsupported" &&
+    (symbol.kind !== "return" ||
+      decimals.kind !== "return" ||
+      decimals.value === null)
+  ) {
+    const [tokenSymbol, tokenDecimals] = await read(TokenMetadata);
+    if (symbol.kind !== "return" || symbol.value === null) symbol = tokenSymbol;
+    if (decimals.kind !== "return" || decimals.value === null)
+      decimals = tokenDecimals;
+  }
+  if (symbol.kind !== "return" || decimals.kind !== "return")
+    throw new Error("Token metadata unavailable");
   if (decimals.value === null || decimals.value < 0n || decimals.value > 38n) {
     throw new Error("Unsupported token precision");
   }
@@ -102,6 +126,15 @@ export const prepareThruputTransfer = async (
   if (amount <= 0n || amount >= 2n ** 128n)
     throw new Error("Amount is out of range");
   const publicAccount = publicThruputAccount(account);
+  if (token.address !== HOG_ADDRESS) {
+    // The send flow still uses ERC20, even for tokens with a Token view.
+    const result = await ERC20.v0_1.getBalanceOf.viewOutcome({
+      client,
+      address: addressFromBase58(token.address),
+      args: { addr: publicAccount.address },
+    });
+    if (result.kind !== "return") throw new Error("ERC20 balance unavailable");
+  }
   const invocation = defaultWalletAdapter.createRootInvocation(
     publicAccount.address,
     {
