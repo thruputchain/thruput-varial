@@ -1,5 +1,8 @@
 import { FUTURENET_RPC_URL } from "@thruputchain/client";
 
+export const RPC_WIRE_RANGE = ">=14.9.0 <15.0.0";
+export const INCOMPATIBLE_RPC_MESSAGE = `This wallet requires RPC wire ${RPC_WIRE_RANGE}. Connect to a compatible Thruput network.`;
+
 export enum ThruputNetwork {
   FUTURENET = "futurenet",
   LOCALNET = "localnet",

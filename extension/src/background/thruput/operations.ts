@@ -79,7 +79,12 @@ const READ_TIMEOUT_MS = 15_000;
 const typingError = (error: unknown) => {
   // The request can never succeed: the contract does not type it.
   if (isThruputError(error, "signedOperationUntyped"))
-    return new WalletProviderError(-32602, error.message);
+    return new WalletProviderError(
+      -32602,
+      error.context.reason === "noSpec"
+        ? "Signing requires a verifying contract with a readable schema 3 spec."
+        : error.message,
+    );
   if (isThruputError(error, "contractVerificationFailed"))
     return new WalletProviderError(
       -32602,

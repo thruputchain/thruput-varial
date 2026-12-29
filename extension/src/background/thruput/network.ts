@@ -10,6 +10,8 @@ import { WalletProviderError } from "@thruputchain/client/provider";
 import semver from "semver";
 import { AuthClaimType } from "@thruputchain/protocol";
 import {
+  INCOMPATIBLE_RPC_MESSAGE,
+  RPC_WIRE_RANGE,
   thruputNetworkInfo,
   type ThruputCustomNetwork,
   type ThruputNetworkSelection,
@@ -50,14 +52,8 @@ export const requireThruputCompatibility = async (
   client: Pick<CoreThruputClient, "getVersionInfo">,
 ) => {
   const version = await client.getVersionInfo({});
-  if (
-    !semver.valid(version.wireFormat) ||
-    !semver.satisfies(version.wireFormat, ">=14.0.0 <15.0.0")
-  ) {
-    throw new WalletProviderError(
-      4200,
-      "This wallet requires RPC wire 14.x. Connect to a compatible Thruput network.",
-    );
+  if (!semver.satisfies(version.wireFormat, RPC_WIRE_RANGE)) {
+    throw new WalletProviderError(4200, INCOMPATIBLE_RPC_MESSAGE);
   }
 };
 

@@ -122,7 +122,7 @@ describe("Thruput RPC compatibility", () => {
     await expect(waitForThruputRead(read)).rejects.toThrow("Disconnected");
     expect(read).toHaveBeenCalledTimes(1);
   });
-  it.each(["14.0.0", "14.1.0", "14.1.1"])(
+  it.each(["14.9.0", "14.9.1", "14.10.0"])(
     "accepts the qualified compatible wire family %s",
     async (wireFormat) => {
       const getVersionInfo = jest.fn(async () => ({
@@ -135,7 +135,7 @@ describe("Thruput RPC compatibility", () => {
       ).resolves.toBeUndefined();
     },
   );
-  it.each(["13.0.0", "15.0.0", "unknown"])(
+  it.each(["13.0.0", "14.7.0", "14.8.99", "14.9.0-rc.1", "15.0.0", "unknown"])(
     "rejects incompatible or unknown wire format %s",
     async (wireFormat) => {
       const getVersionInfo = jest.fn(async () => ({
