@@ -430,8 +430,7 @@ const resetWalletFromLockScreen = async (page: Page, extensionId: string) => {
 
 const expectOldWalletAccountsCount = async (page: Page) => {
   await page.getByTestId("account-view-account-name").click();
-  // the test seed phrase should have multiple funded accounts
-  expect(await page.getByTestId("wallet-row-select").count()).not.toBe(1);
+  await expect(page.getByTestId("wallet-row-select")).toHaveCount(6);
   await page.getByTestId("AccountSheet__close").click();
 };
 
